@@ -56,12 +56,12 @@ public enum SharedStore {
         let context = ModelContext(try container())
         let items = try context.fetch(FetchDescriptor<TaskItem>())
         guard let task = items.first(where: { $0.uuid == uuid }) else { return }
-        task.completed.toggle()
+        TaskCompletion.toggle(task, in: context)
         try context.save()
     }
 
     private static func makeContainer(inMemory: Bool) throws -> ModelContainer {
-        let schema = Schema([TaskItem.self])
+        let schema = Schema([TaskItem.self, TaskAttachment.self])
         let configuration: ModelConfiguration
         if inMemory {
             configuration = ModelConfiguration(

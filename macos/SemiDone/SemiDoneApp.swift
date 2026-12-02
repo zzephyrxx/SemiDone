@@ -26,7 +26,7 @@ struct SemiDoneApp: App {
                 StoreUnavailableView(message: launchError ?? "待办数据无法打开。")
             }
         }
-        .defaultSize(width: 460, height: 560)
+        .defaultSize(width: 820, height: 560)
     }
 }
 

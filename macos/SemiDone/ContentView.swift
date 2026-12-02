@@ -23,7 +23,7 @@ struct ContentView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationSplitView {
             VStack(spacing: 0) {
                 composer
                 if let saveError {
@@ -38,8 +38,19 @@ struct ContentView: View {
                 taskList
             }
             .navigationTitle("待办")
-            .frame(minWidth: 380, minHeight: 420)
+            .frame(minWidth: 320)
+        } detail: {
+            if let task = ordered.first(where: { $0.uuid == selection }) {
+                TaskDetailView(task: task, onPersist: persist)
+            } else {
+                ContentUnavailableView(
+                    "选择一条待办",
+                    systemImage: "checklist",
+                    description: Text("在左侧添加或选择待办，查看描述、日期、置顶、重复和附件。")
+                )
+            }
         }
+        .frame(minWidth: 760, minHeight: 480)
         .onAppear {
             WidgetCenter.shared.reloadAllTimelines()
         }
@@ -81,10 +92,15 @@ struct ContentView: View {
                 ForEach(ordered) { task in
                     TaskRow(
                         title: task.title,
+                        notes: task.notes,
                         completed: task.completed,
                         priority: task.priority,
+                        dueDate: task.dueDate,
+                        isPinned: task.isPinned,
+                        repeatLabel: task.recurrence?.listLabel,
                         onToggle: { toggle(task) },
                         onPriority: { setPriority($0, on: task) },
+                        onPin: { setPinned(!task.isPinned, on: task) },
                         onDelete: { delete(task) }
                     )
                     .tag(task.uuid)
@@ -106,17 +122,27 @@ struct ContentView: View {
     }
 
     private func toggle(_ task: TaskItem) {
-        task.completed.toggle()
+        TaskCompletion.toggle(task, in: modelContext)
         persist()
     }
 
     private func setPriority(_ priority: TaskPriority, on task: TaskItem) {
         task.priority = priority
+        task.updatedAt = Date()
+        persist()
+    }
+
+    private func setPinned(_ pinned: Bool, on task: TaskItem) {
+        task.isPinned = pinned
+        task.updatedAt = Date()
         persist()
     }
 
     private func delete(_ task: TaskItem) {
         if selection == task.uuid { selection = nil }
+        for attachment in task.attachments {
+            AttachmentFiles.remove(storedName: attachment.storedName)
+        }
         modelContext.delete(task)
         persist()
     }
