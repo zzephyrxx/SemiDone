@@ -12,10 +12,16 @@ struct ContentView: View {
     @State private var draftPriority: TaskPriority = .medium
     @State private var selection: UUID?
     @State private var saveError: String?
+    @State private var statusFilter: TaskStatusFilter = .all
+    @State private var searchText = ""
+    @State private var taskSort = TaskSort()
     @FocusState private var composerFocused: Bool
 
-    private var ordered: [TaskItem] {
-        tasks.sorted { TaskOrdering.isBefore($0.snapshot, $1.snapshot) }
+    private var visible: [TaskItem] {
+        let items = tasks.map(\.listItem)
+        let order = TaskQuery.apply(items, filter: statusFilter, search: searchText, sort: taskSort)
+        let byID = Dictionary(uniqueKeysWithValues: tasks.map { ($0.uuid, $0) })
+        return order.compactMap { byID[$0.id] }
     }
 
     private var trimmedDraft: String {
@@ -34,13 +40,14 @@ struct ContentView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, 8)
                 }
+                filters
                 Divider()
                 taskList
             }
             .navigationTitle("待办")
             .frame(minWidth: 320)
         } detail: {
-            if let task = ordered.first(where: { $0.uuid == selection }) {
+            if let task = visible.first(where: { $0.uuid == selection }) {
                 TaskDetailView(task: task, onPersist: persist)
             } else {
                 ContentUnavailableView(
@@ -78,18 +85,101 @@ struct ContentView: View {
         .padding(.vertical, 12)
     }
 
+    private var filters: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("搜索待办…", text: $searchText)
+                    .textFieldStyle(.plain)
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("清除搜索")
+                }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(TaskStatusFilter.allCases) { filter in
+                        Button(filter.label) { statusFilter = filter }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .tint(statusFilter == filter ? Color.accentColor : Color.secondary)
+                    }
+                }
+            }
+            .accessibilityLabel("筛选待办")
+            HStack {
+                Text(summaryText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Menu {
+                    ForEach(TaskSortField.allCases) { field in
+                        Button {
+                            taskSort.select(field)
+                        } label: {
+                            if taskSort.field == field {
+                                Label(field.label, systemImage: taskSort.descending ? "arrow.down" : "arrow.up")
+                            } else {
+                                Text(field.label)
+                            }
+                        }
+                    }
+                } label: {
+                    Label(taskSort.field.label, systemImage: "arrow.up.arrow.down")
+                        .font(.caption)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .accessibilityLabel("排序")
+            }
+            if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text("搜索“\(searchText.trimmingCharacters(in: .whitespacesAndNewlines))”的结果")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 10)
+    }
+
+    private var summaryText: String {
+        let count = statusFilter == .all ? tasks.count : visible.count
+        return "\(statusFilter.label) · \(count) 个待办"
+    }
+
+    private var emptyMessage: String {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !query.isEmpty {
+            return "没有找到包含“\(query)”的待办"
+        }
+        switch statusFilter {
+        case .completed: return "还没有完成的待办"
+        case .pending: return "没有待完成的待办"
+        case .overdue: return "没有逾期的待办"
+        case .today: return "今天没有到期的待办"
+        case .all: return "还没有待办哦，要不要添加一个？"
+        }
+    }
+
     @ViewBuilder
     private var taskList: some View {
-        if ordered.isEmpty {
+        if visible.isEmpty {
             ContentUnavailableView(
                 "没有待办",
                 systemImage: "checklist",
-                description: Text("在上方输入标题，回车即可添加。")
+                description: Text(emptyMessage)
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             List(selection: $selection) {
-                ForEach(ordered) { task in
+                ForEach(visible) { task in
                     TaskRow(
                         title: task.title,
                         notes: task.notes,
@@ -98,6 +188,7 @@ struct ContentView: View {
                         dueDate: task.dueDate,
                         isPinned: task.isPinned,
                         repeatLabel: task.recurrence?.listLabel,
+                        createdAt: task.createdAt,
                         onToggle: { toggle(task) },
                         onPriority: { setPriority($0, on: task) },
                         onPin: { setPinned(!task.isPinned, on: task) },
@@ -148,7 +239,7 @@ struct ContentView: View {
     }
 
     private func deleteSelected() {
-        guard let selection, let task = ordered.first(where: { $0.uuid == selection }) else { return }
+        guard let selection, let task = visible.first(where: { $0.uuid == selection }) else { return }
         delete(task)
     }
 

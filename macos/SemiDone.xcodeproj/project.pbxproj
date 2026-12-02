@@ -20,6 +20,7 @@
 		F1000000000000000000000B /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000000E /* SharedStore.swift */; };
 		F10000000000000000000020 /* Recurrence.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000013 /* Recurrence.swift */; };
 		F10000000000000000000021 /* TaskAttachment.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000014 /* TaskAttachment.swift */; };
+		F10000000000000000000024 /* TaskQuery.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000017 /* TaskQuery.swift */; };
 		F10000000000000000000022 /* TaskDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000015 /* TaskDetailView.swift */; };
 		F10000000000000000000023 /* AttachmentFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000016 /* AttachmentFiles.swift */; };
 		F1000000000000000000000C /* SemiDoneShared.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E10000000000000000000012 /* SemiDoneShared.framework */; };
@@ -94,6 +95,7 @@
 		E1000000000000000000000E /* SharedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedStore.swift; sourceTree = "<group>"; };
 		E10000000000000000000013 /* Recurrence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recurrence.swift; sourceTree = "<group>"; };
 		E10000000000000000000014 /* TaskAttachment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskAttachment.swift; sourceTree = "<group>"; };
+		E10000000000000000000017 /* TaskQuery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskQuery.swift; sourceTree = "<group>"; };
 		E10000000000000000000015 /* TaskDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDetailView.swift; sourceTree = "<group>"; };
 		E10000000000000000000016 /* AttachmentFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentFiles.swift; sourceTree = "<group>"; };
 		E1000000000000000000000F /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
@@ -185,6 +187,7 @@
 				E1000000000000000000000E /* SharedStore.swift */,
 				E10000000000000000000013 /* Recurrence.swift */,
 				E10000000000000000000014 /* TaskAttachment.swift */,
+				E10000000000000000000017 /* TaskQuery.swift */,
 			);
 			path = SemiDoneShared;
 			sourceTree = "<group>";
@@ -332,6 +335,7 @@
 				F1000000000000000000000B /* SharedStore.swift in Sources */,
 				F10000000000000000000020 /* Recurrence.swift in Sources */,
 				F10000000000000000000021 /* TaskAttachment.swift in Sources */,
+				F10000000000000000000024 /* TaskQuery.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -9,6 +9,7 @@ struct TaskRow: View {
     let dueDate: Date?
     let isPinned: Bool
     let repeatLabel: String?
+    let createdAt: Date
     var onToggle: () -> Void
     var onPriority: (TaskPriority) -> Void
     var onPin: () -> Void
@@ -46,18 +47,18 @@ struct TaskRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                if dueDate != nil || repeatLabel != nil {
-                    HStack(spacing: 8) {
-                        if let dueDate {
-                            Label(dueDate.formatted(date: .abbreviated, time: .omitted), systemImage: "calendar")
-                        }
-                        if let repeatLabel {
-                            Label(repeatLabel, systemImage: "repeat")
-                        }
+                HStack(spacing: 8) {
+                    if let dueDate {
+                        Label(dueDate.formatted(date: .abbreviated, time: .omitted), systemImage: "calendar")
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    if let repeatLabel {
+                        Label(repeatLabel, systemImage: "repeat")
+                    }
+                    Label("创建于 \(createdAt.formatted(.relative(presentation: .named)))", systemImage: "clock")
                 }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
