@@ -2,22 +2,20 @@ import Foundation
 import SwiftData
 
 public enum StoreError: LocalizedError, Equatable {
-    case missingAppGroup
     case openFailed(String)
 
     public var errorDescription: String? {
         switch self {
-        case .missingAppGroup:
-            "需要 App Group「\(SharedStore.appGroupID)」。请在 Xcode 中为 SemiDone、SemiDoneWidget 和 SemiDoneShared 选择同一个开发团队，并确认应用和小组件都启用了该 App Group。"
         case .openFailed(let detail):
             "待办数据无法打开。\(detail)"
         }
     }
 }
 
-/// 应用和桌面小组件共用的 SwiftData 存储。文件放在 App Group 容器里，两边打开同一路径。
+/// SwiftData 存储放在当前进程的沙盒容器里。
+/// 开发描述文件没有包含 App Group 时，往 Group Containers 写文件会被沙盒拒绝
+///（NSCocoaErrorDomain 513，界面上是 SwiftData 错误 1）。应用自己的容器允许写入。
 public enum SharedStore {
-    public static let appGroupID = "group.com.semidone.macos"
     public static let storeName = "SemiDone"
 
     private static let lock = NSLock()
@@ -72,11 +70,10 @@ public enum SharedStore {
                 cloudKitDatabase: .none
             )
         } else {
-            let url = try storeURL()
             configuration = ModelConfiguration(
                 storeName,
                 schema: schema,
-                url: url,
+                groupContainer: .none,
                 cloudKitDatabase: .none
             )
         }
@@ -87,16 +84,5 @@ public enum SharedStore {
         } catch {
             throw StoreError.openFailed(error.localizedDescription)
         }
-    }
-
-    private static func storeURL() throws -> URL {
-        guard let root = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: appGroupID
-        ) else {
-            throw StoreError.missingAppGroup
-        }
-        let folder = root.appending(path: "Library/Application Support", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder.appending(path: "\(storeName).store")
     }
 }
