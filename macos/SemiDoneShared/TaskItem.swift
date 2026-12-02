@@ -37,6 +37,20 @@ public final class TaskItem {
         set { repeatUnit = newValue?.rawValue ?? "" }
     }
 
+    public var listItem: TaskListItem {
+        TaskListItem(
+            id: uuid,
+            title: title,
+            notes: notes,
+            completed: completed,
+            priority: priority,
+            dueDate: dueDate,
+            isPinned: isPinned,
+            createdAt: createdAt,
+            updatedAt: updatedAt
+        )
+    }
+
     public var snapshot: TaskSnapshot {
         TaskSnapshot(
             id: uuid,
