@@ -60,6 +60,7 @@ struct ContentView: View {
         .frame(minWidth: 760, minHeight: 480)
         .onAppear {
             WidgetCenter.shared.reloadAllTimelines()
+            ReminderScheduler.reschedule(tasks: tasks)
         }
     }
 
@@ -251,6 +252,7 @@ struct ContentView: View {
             saveError = error.localizedDescription
         }
         WidgetCenter.shared.reloadAllTimelines()
+        ReminderScheduler.reschedule(tasks: tasks)
     }
 }
 
