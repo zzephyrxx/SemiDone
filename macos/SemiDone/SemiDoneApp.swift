@@ -10,7 +10,21 @@ struct SemiDoneApp: App {
 
     init() {
         do {
-            container = try SharedStore.container()
+            let placement = StorePlacement.prepare()
+            if let storeURL = placement.url {
+                do {
+                    container = try SharedStore.container(at: storeURL)
+                    if let sandboxStore = placement.sandboxStoreToRemove {
+                        StorePlacement.removeStore(at: sandboxStore)
+                    }
+                    StorePlacement.noteCustomOpenSuccess()
+                } catch {
+                    StorePlacement.noteCustomOpenFailure(error.localizedDescription)
+                    container = try SharedStore.container()
+                }
+            } else {
+                container = try SharedStore.container()
+            }
             launchError = nil
         } catch {
             container = nil

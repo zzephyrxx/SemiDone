@@ -48,8 +48,8 @@ enum AppPreferences {
         if stale {
             try? saveDataDirectory(url)
         }
-        if startAccess {
-            _ = url.startAccessingSecurityScopedResource()
+        if startAccess, !url.startAccessingSecurityScopedResource() {
+            return nil
         }
         return url
     }
