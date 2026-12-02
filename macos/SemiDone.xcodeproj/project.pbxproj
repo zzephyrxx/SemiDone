@@ -18,6 +18,10 @@
 		F10000000000000000000009 /* TaskItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000000C /* TaskItem.swift */; };
 		F1000000000000000000000A /* TaskSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000000D /* TaskSnapshot.swift */; };
 		F1000000000000000000000B /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000000E /* SharedStore.swift */; };
+		F10000000000000000000020 /* Recurrence.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000013 /* Recurrence.swift */; };
+		F10000000000000000000021 /* TaskAttachment.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000014 /* TaskAttachment.swift */; };
+		F10000000000000000000022 /* TaskDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000015 /* TaskDetailView.swift */; };
+		F10000000000000000000023 /* AttachmentFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000016 /* AttachmentFiles.swift */; };
 		F1000000000000000000000C /* SemiDoneShared.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E10000000000000000000012 /* SemiDoneShared.framework */; };
 		F1000000000000000000000D /* SemiDoneShared.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E10000000000000000000012 /* SemiDoneShared.framework */; };
 		F1000000000000000000000E /* SemiDoneShared.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E10000000000000000000012 /* SemiDoneShared.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -88,6 +92,10 @@
 		E1000000000000000000000C /* TaskItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskItem.swift; sourceTree = "<group>"; };
 		E1000000000000000000000D /* TaskSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskSnapshot.swift; sourceTree = "<group>"; };
 		E1000000000000000000000E /* SharedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedStore.swift; sourceTree = "<group>"; };
+		E10000000000000000000013 /* Recurrence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recurrence.swift; sourceTree = "<group>"; };
+		E10000000000000000000014 /* TaskAttachment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskAttachment.swift; sourceTree = "<group>"; };
+		E10000000000000000000015 /* TaskDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDetailView.swift; sourceTree = "<group>"; };
+		E10000000000000000000016 /* AttachmentFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentFiles.swift; sourceTree = "<group>"; };
 		E1000000000000000000000F /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		E10000000000000000000010 /* SemiDone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SemiDone.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E10000000000000000000011 /* SemiDoneWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SemiDoneWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -148,6 +156,8 @@
 				E10000000000000000000001 /* SemiDoneApp.swift */,
 				E10000000000000000000002 /* ContentView.swift */,
 				E10000000000000000000003 /* TaskRow.swift */,
+				E10000000000000000000015 /* TaskDetailView.swift */,
+				E10000000000000000000016 /* AttachmentFiles.swift */,
 				E10000000000000000000005 /* Assets.xcassets */,
 				E10000000000000000000004 /* SemiDone.entitlements */,
 			);
@@ -173,6 +183,8 @@
 				E1000000000000000000000C /* TaskItem.swift */,
 				E1000000000000000000000D /* TaskSnapshot.swift */,
 				E1000000000000000000000E /* SharedStore.swift */,
+				E10000000000000000000013 /* Recurrence.swift */,
+				E10000000000000000000014 /* TaskAttachment.swift */,
 			);
 			path = SemiDoneShared;
 			sourceTree = "<group>";
@@ -295,6 +307,8 @@
 				F10000000000000000000001 /* SemiDoneApp.swift in Sources */,
 				F10000000000000000000002 /* ContentView.swift in Sources */,
 				F10000000000000000000003 /* TaskRow.swift in Sources */,
+				F10000000000000000000022 /* TaskDetailView.swift in Sources */,
+				F10000000000000000000023 /* AttachmentFiles.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -316,6 +330,8 @@
 				F10000000000000000000009 /* TaskItem.swift in Sources */,
 				F1000000000000000000000A /* TaskSnapshot.swift in Sources */,
 				F1000000000000000000000B /* SharedStore.swift in Sources */,
+				F10000000000000000000020 /* Recurrence.swift in Sources */,
+				F10000000000000000000021 /* TaskAttachment.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

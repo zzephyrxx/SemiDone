@@ -2,7 +2,7 @@
 
 Open `macos/SemiDone.xcodeproj` in Xcode 15 or later.
 
-本地 macOS 待办，最低系统 macOS 14。主窗口用 SwiftUI，数据用 SwiftData，桌面小组件用 WidgetKit。只保存标题、完成状态和优先级（高 / 中 / 低，默认中）。不与 Windows / Tauri 版同步，也不读取 `native/macos` 的 JSON。
+本地 macOS 待办，最低系统 macOS 14。主窗口是一条平铺列表，选中后在右侧编辑描述、截止日期、置顶、重复（天 / 周 / 月）和附件。优先级仍是高 / 中 / 低，默认中。不与 Windows / Tauri 版同步，也不读取 `native/macos` 的 JSON。
 
 ## 打开并运行
 
