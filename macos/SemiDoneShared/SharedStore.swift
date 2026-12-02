@@ -12,11 +12,20 @@ public enum StoreError: LocalizedError, Equatable {
     }
 }
 
-/// SwiftData 存储放在当前进程的沙盒容器里。
-/// 开发描述文件没有包含 App Group 时，往 Group Containers 写文件会被沙盒拒绝
-///（NSCocoaErrorDomain 513，界面上是 SwiftData 错误 1）。应用自己的容器允许写入。
+/// 默认同一个 App Group 里的 SwiftData 文件，应用和桌面小组件都能打开。
+/// 描述文件没有授予 App Group 时退回本进程自己的沙盒容器。
 public enum SharedStore {
+    public static let appGroupID = "group.com.semidone.macos"
     public static let storeName = "SemiDone"
+
+    public static func groupStoreURL() -> URL? {
+        guard let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) else {
+            return nil
+        }
+        let folder = root.appending(path: "Library/Application Support", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appending(path: "\(storeName).store")
+    }
 
     private static let lock = NSLock()
     private static var cached: ModelContainer?
@@ -25,12 +34,12 @@ public enum SharedStore {
         try container(at: nil)
     }
 
-    /// `storeURL` 为空时使用应用沙盒。有值时打开该文件，调用方须已取得沙盒访问权。
-    public static func container(at storeURL: URL?) throws -> ModelContainer {
+    /// `storeURL` 有值时打开该文件。否则优先打开 App Group 里的同一份库。
+    public static func container(at storeURL: URL? = nil, shareWithWidget: Bool = true) throws -> ModelContainer {
         lock.lock()
         defer { lock.unlock() }
         if let cached { return cached }
-        let made = try makeContainer(inMemory: false, storeURL: storeURL)
+        let made = try makeContainer(inMemory: false, storeURL: storeURL, shareWithWidget: shareWithWidget)
         cached = made
         return made
     }
@@ -65,7 +74,7 @@ public enum SharedStore {
         try context.save()
     }
 
-    private static func makeContainer(inMemory: Bool, storeURL: URL? = nil) throws -> ModelContainer {
+    private static func makeContainer(inMemory: Bool, storeURL: URL? = nil, shareWithWidget: Bool = true) throws -> ModelContainer {
         let schema = Schema([TaskItem.self, TaskAttachment.self])
         let configuration: ModelConfiguration
         if inMemory {
@@ -79,6 +88,13 @@ public enum SharedStore {
                 storeName,
                 schema: schema,
                 url: storeURL,
+                cloudKitDatabase: .none
+            )
+        } else if shareWithWidget, let groupURL = groupStoreURL() {
+            configuration = ModelConfiguration(
+                storeName,
+                schema: schema,
+                url: groupURL,
                 cloudKitDatabase: .none
             )
         } else {

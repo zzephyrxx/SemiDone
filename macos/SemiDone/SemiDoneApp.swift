@@ -11,6 +11,9 @@ struct SemiDoneApp: App {
     init() {
         do {
             let placement = StorePlacement.prepare()
+            if placement.url == nil {
+                StorePlacement.migrateSandboxStoreToGroupIfNeeded()
+            }
             if let storeURL = placement.url {
                 do {
                     container = try SharedStore.container(at: storeURL)
@@ -20,10 +23,14 @@ struct SemiDoneApp: App {
                     StorePlacement.noteCustomOpenSuccess()
                 } catch {
                     StorePlacement.noteCustomOpenFailure(error.localizedDescription)
-                    container = try SharedStore.container()
+                    container = try SharedStore.container(shareWithWidget: false)
                 }
             } else {
-                container = try SharedStore.container()
+                do {
+                    container = try SharedStore.container()
+                } catch {
+                    container = try SharedStore.container(shareWithWidget: false)
+                }
             }
             launchError = nil
         } catch {

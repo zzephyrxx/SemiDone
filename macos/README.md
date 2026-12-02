@@ -22,4 +22,4 @@ xcodebuild -project macos/SemiDone.xcodeproj -scheme SemiDone -destination 'plat
 
 应用至少成功打开一次后，在桌面空白处打开小组件浏览器，添加「待办」。
 
-待办存在当前进程的沙盒容器里。开发描述文件里没有 App Group 时，系统不允许在 Group Containers 中创建 SwiftData 文件，所以主窗口和小组件各自一份列表。描述文件授予 `group.com.semidone.macos` 之后，才能改成两边共用。
+未改数据目录时，待办放在 App Group `group.com.semidone.macos` 里，桌面小组件读写同一份列表。描述文件没有授予该 App Group 时，应用退回自己的沙盒，小组件就看不到这些待办。自定义数据目录仍只对应用有效。
