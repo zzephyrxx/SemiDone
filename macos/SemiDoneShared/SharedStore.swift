@@ -22,10 +22,15 @@ public enum SharedStore {
     private static var cached: ModelContainer?
 
     public static func container() throws -> ModelContainer {
+        try container(at: nil)
+    }
+
+    /// `storeURL` 为空时使用应用沙盒。有值时打开该文件，调用方须已取得沙盒访问权。
+    public static func container(at storeURL: URL?) throws -> ModelContainer {
         lock.lock()
         defer { lock.unlock() }
         if let cached { return cached }
-        let made = try makeContainer(inMemory: false)
+        let made = try makeContainer(inMemory: false, storeURL: storeURL)
         cached = made
         return made
     }
@@ -60,13 +65,20 @@ public enum SharedStore {
         try context.save()
     }
 
-    private static func makeContainer(inMemory: Bool) throws -> ModelContainer {
+    private static func makeContainer(inMemory: Bool, storeURL: URL? = nil) throws -> ModelContainer {
         let schema = Schema([TaskItem.self, TaskAttachment.self])
         let configuration: ModelConfiguration
         if inMemory {
             configuration = ModelConfiguration(
                 schema: schema,
                 isStoredInMemoryOnly: true,
+                cloudKitDatabase: .none
+            )
+        } else if let storeURL {
+            configuration = ModelConfiguration(
+                storeName,
+                schema: schema,
+                url: storeURL,
                 cloudKitDatabase: .none
             )
         } else {

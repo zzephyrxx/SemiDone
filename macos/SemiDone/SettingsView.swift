@@ -53,13 +53,18 @@ struct SettingsView: View {
                     }
                     Button("更改…") { choosingDirectory = true }
                     Button("使用沙盒目录") {
-                        AppPreferences.clearDataDirectory()
-                        directoryPath = AppPreferences.dataDirectoryDisplay
+                        UserDefaults.standard.set(true, forKey: StorePlacement.revertKey)
+                        message = "下次打开应用时，待办数据库会移回应用沙盒。"
                     }
                 }
-                Text("待办数据库仍在应用沙盒里。这里选择的是访达中打开、以及你自己存放备份的文件夹。")
+                Text("更改后请重新打开事半。下次启动会把待办数据库移到所选文件夹，并继续使用那里。数据库打开时不能立刻搬家。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let locationError = UserDefaults.standard.string(forKey: StorePlacement.locationErrorKey) {
+                    Text(locationError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
             }
             if let message {
                 Text(message)
@@ -113,8 +118,9 @@ struct SettingsView: View {
         case .success(let url):
             do {
                 try AppPreferences.saveDataDirectory(url)
+                UserDefaults.standard.set(false, forKey: StorePlacement.revertKey)
                 directoryPath = AppPreferences.dataDirectoryDisplay
-                message = nil
+                message = "已记住这个文件夹。请重新打开事半，待办数据库会移到这里并继续使用。"
             } catch {
                 message = error.localizedDescription
             }
