@@ -40,6 +40,16 @@ export interface Attachment {
   createdAt: string;
 }
 
+// 子任务数据结构
+export interface Subtask {
+  id: string;
+  title: string;
+  completed: boolean;
+  order: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 // 待办数据结构
 export interface Task {
   id: string;
@@ -53,6 +63,7 @@ export interface Task {
   completedAt?: string; // 实际完成时间；旧数据缺失时兼容使用 updatedAt
   isPinned?: boolean; // 是否置顶显示；旧数据缺失时按未置顶处理
   attachments?: Attachment[];
+  subtasks?: Subtask[];
   recurrence?: RecurrenceRule;  // 循环规则
   isRecurrenceChild?: boolean; // 是否是循环任务的子任务
   parentTaskId?: string;        // 父任务ID（用于标识循环任务的子任务）
@@ -118,6 +129,7 @@ export interface CreateTaskRequest {
   priority?: Priority;
   dueDate?: string;
   attachments?: Attachment[];
+  subtasks?: Subtask[];
   recurrence?: RecurrenceRule;
 }
 
@@ -131,6 +143,7 @@ export interface UpdateTaskRequest {
   dueDate?: string;
   clearDueDate?: boolean;
   attachments?: Attachment[];
+  subtasks?: Subtask[];
   recurrence?: RecurrenceRule | null;
   clearRecurrence?: boolean;
   isRecurrenceChild?: boolean;

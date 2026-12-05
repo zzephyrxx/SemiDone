@@ -223,3 +223,44 @@ describe('TaskItem quick due date editing', () => {
     expect(screen.queryByRole('button', { name: '设日期' })).not.toBeInTheDocument();
   });
 });
+
+describe('TaskItem subtask progress badge', () => {
+  it('renders a compact progress badge in metadata only when subtasks exist, highlights when complete, and never expands subtask items', () => {
+    const { container, rerender } = renderWithRoutes(baseTask);
+    expect(container.querySelector('.task-card-subtasks-badge')).not.toBeInTheDocument();
+
+    const partialTask: Task = {
+      ...baseTask,
+      subtasks: [
+        { id: 's1', title: '子任务一', completed: true, order: 0 },
+        { id: 's2', title: '子任务二', completed: false, order: 1 },
+        { id: 's3', title: '子任务三', completed: false, order: 2 },
+      ],
+    };
+
+    cleanup();
+    const partialView = renderWithRoutes(partialTask);
+    const badge = partialView.container.querySelector('.task-card-subtasks-badge')!;
+    expect(badge).toBeInTheDocument();
+    expect(badge).toHaveTextContent('1/3');
+    expect(badge).not.toHaveClass('is-complete');
+    expect(partialView.container.querySelector('.task-card-metadata')).toContainElement(badge as HTMLElement);
+    // Card must never expand subtask titles inline (preserves fixed ROW = 95px)
+    expect(screen.queryByText('子任务一')).not.toBeInTheDocument();
+
+    cleanup();
+    const completeTask: Task = {
+      ...baseTask,
+      subtasks: [
+        { id: 's1', title: '子任务一', completed: true, order: 0 },
+        { id: 's2', title: '子任务二', completed: true, order: 1 },
+      ],
+    };
+    const completeView = renderWithRoutes(completeTask);
+    const completeBadge = completeView.container.querySelector('.task-card-subtasks-badge')!;
+    expect(completeBadge).toHaveTextContent('2/2');
+    expect(completeBadge).toHaveClass('is-complete');
+    expect(completeBadge).toHaveAttribute('aria-label', '子任务进度：2/2，已全部完成');
+    void rerender;
+  });
+});

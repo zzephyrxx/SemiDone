@@ -16,6 +16,7 @@ import { Surface } from '../ui/Surface';
 import { useNativeZenPanel } from './useNativeZenPanel';
 import zenOffSvg from '../assets/icons/zen-off.svg?raw';
 import { isZenTaskAvailable } from '../utils/zenTaskAvailability';
+import { getSubtaskProgress } from '../utils/subtasks';
 
 interface Props { onClose: () => void }
 interface Completion { task: Task; index: number; phase: 'saving' | 'exiting'; saved: boolean }
@@ -159,6 +160,7 @@ export default function ZenMode({ onClose }: Props) {
           : <ul>
             {displayedTasks.map((task, index) => {
               const current = completion?.task.id === task.id ? completion : null;
+              const subtaskProgress = getSubtaskProgress(task.subtasks);
               return (
                 <li key={task.id} className={`zen-task-row${current?.phase === 'exiting' ? ' is-exiting' : ''}`}
                   onAnimationEnd={(event) => {
@@ -182,6 +184,15 @@ export default function ZenMode({ onClose }: Props) {
                     </span>
                     {task.recurrence && <span className="zen-task-recurrence" role="img" aria-label="周期待办" title="周期待办"><Repeat size={13} /></span>}
                     <span className="zen-task-title">{task.title}</span>
+                    {subtaskProgress.total > 0 && (
+                      <span
+                        className={`zen-task-subtasks${subtaskProgress.allCompleted ? ' is-complete' : ''}`}
+                        aria-label={`子任务 ${subtaskProgress.completed}/${subtaskProgress.total}`}
+                        title={`子任务已完成 ${subtaskProgress.completed}/${subtaskProgress.total}`}
+                      >
+                        {subtaskProgress.completed}/{subtaskProgress.total}
+                      </span>
+                    )}
                   </div>
                 </li>
               );

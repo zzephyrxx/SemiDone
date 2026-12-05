@@ -1,6 +1,72 @@
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Subtask {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub completed: bool,
+    #[serde(default)]
+    pub order: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+}
+
+pub fn normalize_subtasks(subtasks: &[Subtask]) -> Option<Vec<Subtask>> {
+    let now = Utc::now().to_rfc3339();
+    let cleaned: Vec<Subtask> = subtasks
+        .iter()
+        .filter_map(|item| {
+            let title = item.title.trim();
+            if title.is_empty() {
+                return None;
+            }
+            let id = if item.id.trim().is_empty() {
+                uuid::Uuid::new_v4().to_string()
+            } else {
+                item.id.trim().to_string()
+            };
+            let created_at = item
+                .created_at
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+                .or_else(|| Some(now.clone()));
+            let updated_at = item
+                .updated_at
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+                .or_else(|| Some(now.clone()));
+            Some(Subtask {
+                id,
+                title: title.to_string(),
+                completed: item.completed,
+                order: 0,
+                created_at,
+                updated_at,
+            })
+        })
+        .enumerate()
+        .map(|(index, mut item)| {
+            item.order = index as i32;
+            item
+        })
+        .collect();
+
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Attachment {
     pub id: String,
@@ -131,6 +197,8 @@ pub struct Task {
     pub is_pinned: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<Attachment>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtasks: Option<Vec<Subtask>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recurrence: Option<RecurrenceRule>,
     #[serde(rename = "isRecurrenceChild", default)]
@@ -165,11 +233,17 @@ impl Task {
             completed_at: None,
             is_pinned: false,
             attachments,
+            subtasks: None,
             recurrence,
             is_recurrence_child,
             parent_task_id,
             recurrence_child_created: false,
         }
+    }
+
+    pub fn with_subtasks(mut self, subtasks: Option<Vec<Subtask>>) -> Self {
+        self.subtasks = subtasks.as_deref().and_then(normalize_subtasks);
+        self
     }
 
     pub fn update(&mut self) {
@@ -346,6 +420,8 @@ pub struct CreateTaskRequest {
     #[serde(rename = "dueDate")]
     pub due_date: Option<String>,
     pub attachments: Option<Vec<Attachment>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtasks: Option<Vec<Subtask>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recurrence: Option<RecurrenceRule>,
 }
@@ -363,6 +439,8 @@ pub struct UpdateTaskRequest {
     #[serde(rename = "clearDueDate", default)]
     pub clear_due_date: bool,
     pub attachments: Option<Vec<Attachment>>,
+    #[serde(default)]
+    pub subtasks: Option<Vec<Subtask>>,
     #[serde(default, rename = "recurrence")]
     pub recurrence: Option<Option<RecurrenceRule>>,
     #[serde(rename = "clearRecurrence", default)]

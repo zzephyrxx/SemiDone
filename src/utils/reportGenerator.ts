@@ -1,4 +1,5 @@
-import type { Task } from '../types';
+import type { Subtask, Task } from '../types';
+import { sortSubtasks } from './subtasks';
 
 export interface ReportOptions {
   type: 'week' | 'month';
@@ -90,7 +91,7 @@ ${data.insights.mostProductiveDay ? `- **最高效日期**: ${data.insights.most
       const completedDate = new Date(task.updatedAt).toLocaleDateString('zh-CN');
       
       markdown += `### ${index + 1}. ${priorityIcon} ${task.title}
-${formatTaskDescriptionForReport(task.description)}**完成日期**: ${completedDate}
+${formatTaskDescriptionForReport(task.description)}${formatTaskSubtasksForReport(task.subtasks)}**完成日期**: ${completedDate}
 ${task.dueDate ? `**原定期限**: ${new Date(task.dueDate).toLocaleDateString('zh-CN')}\n` : ''}
 `;
     });
@@ -107,7 +108,7 @@ ${task.dueDate ? `**原定期限**: ${new Date(task.dueDate).toLocaleDateString(
       const dueDate = task.dueDate ? new Date(task.dueDate).toLocaleDateString('zh-CN') : '无期限';
       
       markdown += `### ${index + 1}. ${priorityIcon} ${task.title}
-${formatTaskDescriptionForReport(task.description)}**期限**: ${dueDate}
+${formatTaskDescriptionForReport(task.description)}${formatTaskSubtasksForReport(task.subtasks)}**期限**: ${dueDate}
 **创建时间**: ${new Date(task.createdAt).toLocaleDateString('zh-CN')}
 
 `;
@@ -128,7 +129,7 @@ ${formatTaskDescriptionForReport(task.description)}**期限**: ${dueDate}
       const overdueDays = task.dueDate ? Math.ceil((Date.now() - new Date(task.dueDate).getTime()) / (1000 * 60 * 60 * 24)) : 0;
       
       markdown += `### ${index + 1}. ${priorityIcon} ${task.title}
-${formatTaskDescriptionForReport(task.description)}**逾期期限**: ${dueDate}
+${formatTaskDescriptionForReport(task.description)}${formatTaskSubtasksForReport(task.subtasks)}**逾期期限**: ${dueDate}
 **逾期天数**: ${overdueDays} 天
 **创建时间**: ${new Date(task.createdAt).toLocaleDateString('zh-CN')}
 
@@ -226,6 +227,20 @@ export function formatTaskDescriptionForReport(description?: string): string {
 
   const quoted = safeLines.map((line) => (line.length > 0 ? `> ${line}` : '>')).join('\n');
   return `**描述**:\n\n${quoted}\n\n`;
+}
+
+/**
+ * Format task subtasks as an indented Markdown checklist under a task entry.
+ */
+export function formatTaskSubtasksForReport(subtasks?: Subtask[]): string {
+  const valid = sortSubtasks(subtasks).filter((item) => item.title.trim().length > 0);
+  if (valid.length === 0) return '';
+
+  const completedCount = valid.filter((item) => item.completed).length;
+  const lines = valid.map(
+    (item) => `  - [${item.completed ? 'x' : ' '}] ${item.title.replace(/[\r\n]+/g, ' ').trim()}`,
+  );
+  return `**子任务** (${completedCount}/${valid.length}):\n${lines.join('\n')}\n\n`;
 }
 
 function getPriorityIcon(priority: 'high' | 'medium' | 'low'): string {

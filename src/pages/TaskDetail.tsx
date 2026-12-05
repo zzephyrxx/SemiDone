@@ -15,11 +15,13 @@ import DeleteConfirmDialog from '../components/DeleteConfirmDialog';
 import RecurrenceEditor from '../components/RecurrenceEditor';
 import DueDateDialog from '../components/DueDateDialog';
 import TaskAttachmentsSection from '../components/TaskAttachmentsSection';
+import TaskSubtasksSection from '../components/TaskSubtasksSection';
 import AutosizeTextarea from '../components/AutosizeTextarea';
 import MarkdownContent from '../components/MarkdownContent';
-import type { Task, Priority, UpdateTaskRequest, Attachment, RecurrenceRule } from '../types';
+import type { Task, Priority, UpdateTaskRequest, Attachment, RecurrenceRule, Subtask } from '../types';
 import { api } from '../api/tauri';
 import { formatRecurrenceText } from '../utils/recurrence';
+import { normalizeSubtasks, sortSubtasks } from '../utils/subtasks';
 
 export interface TaskDetailDraft {
   title: string;
@@ -28,6 +30,7 @@ export interface TaskDetailDraft {
   dueDate: string;
   recurrence: RecurrenceRule | undefined;
   attachments: Attachment[];
+  subtasks?: Subtask[];
 }
 
 function normalizeOptionalString(value?: string): string {
@@ -72,6 +75,21 @@ function areAttachmentsEqual(a?: Attachment[], b?: Attachment[]): boolean {
   });
 }
 
+function areSubtasksEqual(draftSubtasks?: Subtask[], originalSubtasks?: Subtask[]): boolean {
+  if (draftSubtasks === undefined) return true;
+  const left = draftSubtasks;
+  const right = sortSubtasks(originalSubtasks);
+  if (left.length !== right.length) return false;
+  return left.every((item, index) => {
+    const other = right[index];
+    return (
+      item.id === other.id &&
+      item.title.trim() === other.title.trim() &&
+      Boolean(item.completed) === Boolean(other.completed)
+    );
+  });
+}
+
 export function hasTaskDetailChanges(original: Task, draft: TaskDetailDraft): boolean {
   if (normalizeOptionalString(draft.title) !== normalizeOptionalString(original.title)) return true;
   if (normalizeOptionalString(draft.description) !== normalizeOptionalString(original.description)) return true;
@@ -79,6 +97,7 @@ export function hasTaskDetailChanges(original: Task, draft: TaskDetailDraft): bo
   if (normalizeOptionalString(draft.dueDate) !== normalizeOptionalString(original.dueDate)) return true;
   if (!areRecurrencesEqual(draft.recurrence, original.recurrence)) return true;
   if (!areAttachmentsEqual(draft.attachments, original.attachments)) return true;
+  if (!areSubtasksEqual(draft.subtasks, original.subtasks)) return true;
   return false;
 }
 
@@ -143,6 +162,7 @@ export default function TaskDetail() {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [originalAttachments, setOriginalAttachments] = useState<Attachment[]>([]); // 编辑前的附件列表
   const [newlyAddedAttachments, setNewlyAddedAttachments] = useState<Attachment[]>([]); // 编辑时新上传的附件
+  const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [recurrence, setRecurrence] = useState<RecurrenceRule | undefined>(undefined);
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({}); // 预加载的图片预览
 
@@ -156,6 +176,7 @@ export default function TaskDetail() {
         dueDate,
         recurrence,
         attachments,
+        subtasks,
       }),
   );
 
@@ -214,6 +235,7 @@ export default function TaskDetail() {
         setPriority(foundTask.priority);
         setDueDate(foundTask.dueDate || '');
         setAttachments(foundTask.attachments || []);
+        setSubtasks(sortSubtasks(foundTask.subtasks));
         setRecurrence(foundTask.recurrence);
         if (switchedTask) {
           setIsEditing(false);
@@ -255,6 +277,7 @@ export default function TaskDetail() {
     setAttachments(sourceTask.attachments || []);
     setOriginalAttachments([]);
     setNewlyAddedAttachments([]);
+    setSubtasks(sortSubtasks(sourceTask.subtasks));
     setRecurrence(sourceTask.recurrence);
   }, []);
 
@@ -318,6 +341,7 @@ export default function TaskDetail() {
       }
     }
 
+    const normalizedSubtasks = normalizeSubtasks(subtasks);
     const request: UpdateTaskRequest = {
       title: title.trim(),
       description: description.trim() || undefined,
@@ -325,13 +349,17 @@ export default function TaskDetail() {
       dueDate: dueDate || undefined,
       clearDueDate: !dueDate && Boolean(task.dueDate),
       attachments: attachments, // 始终传递，即使是空数组也会清空附件
+      subtasks: normalizedSubtasks, // 始终传递，确保删除最后一个子任务能持久化清空
       recurrence,
     };
 
     console.log('[TaskDetail] handleSave - request.attachments:', request.attachments?.length);
 
     try {
-      await updateTask(task.id, request);
+      const result = await updateTask(task.id, request);
+      if (result === false) {
+        return false;
+      }
       setIsEditing(false);
       setDescriptionMode('edit');
       setShowDatePicker(false);
@@ -454,6 +482,18 @@ export default function TaskDetail() {
     }
   };
 
+  const handleQuickUpdateSubtasks = async (nextSubtasks: Subtask[]): Promise<boolean> => {
+    const normalized = normalizeSubtasks(nextSubtasks);
+    try {
+      const result = await updateTask(task.id, { subtasks: normalized });
+      return result !== false;
+    } catch (error) {
+      console.error('Update subtasks error:', error);
+      toast.error('更新子任务失败');
+      return false;
+    }
+  };
+
   const getPriorityColor = (p: Priority) => {
     switch (p) {
       case 'high':
@@ -567,6 +607,7 @@ export default function TaskDetail() {
                   bypassBlockerRef.current = false;
                   setOriginalAttachments(task.attachments || []);
                   setNewlyAddedAttachments([]);
+                  setSubtasks(sortSubtasks(task.subtasks));
                   setDescriptionMode('edit');
                   setIsEditing(true);
                 }}
@@ -709,6 +750,14 @@ export default function TaskDetail() {
               </div>
             )}
           </div>
+
+          <TaskSubtasksSection
+            taskSubtasks={task.subtasks ?? []}
+            editingSubtasks={subtasks}
+            isEditing={isEditing}
+            onEditingSubtasksChange={setSubtasks}
+            onQuickUpdateSubtasks={handleQuickUpdateSubtasks}
+          />
 
           <TaskAttachmentsSection
             taskId={task.id}

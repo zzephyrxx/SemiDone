@@ -444,6 +444,9 @@ impl Storage {
             if let Some(attachments) = &updates.attachments {
                 task.attachments = Some(attachments.clone());
             }
+            if let Some(subtasks) = &updates.subtasks {
+                task.subtasks = crate::models::normalize_subtasks(subtasks);
+            }
             if updates.clear_recurrence {
                 task.recurrence = None;
             } else if let Some(recurrence) = &updates.recurrence {
@@ -646,6 +649,117 @@ mod tests {
         let reloaded = storage.load_tasks().unwrap();
         assert!(reloaded[0].due_date.is_none());
         assert_eq!(reloaded[0].title, "仅修改标题");
+        std::fs::remove_dir_all(data_dir).expect("remove test data directory");
+    }
+
+    #[test]
+    fn legacy_tasks_without_subtasks_deserialize_and_subtasks_crud_and_clear_survive_reload() {
+        let data_dir =
+            std::env::temp_dir().join(format!("semidone-subtasks-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&data_dir).expect("create test data directory");
+        let storage = Storage {
+            data_dir: data_dir.clone(),
+        };
+
+        // 1. Legacy tasks.json without subtasks key deserializes cleanly
+        let legacy_json = json!([{
+            "id": "legacy-1",
+            "title": "旧版任务",
+            "description": "无子任务字段",
+            "completed": false,
+            "priority": "medium",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z"
+        }]);
+        std::fs::write(
+            storage.get_tasks_file(),
+            serde_json::to_string_pretty(&legacy_json).unwrap(),
+        )
+        .unwrap();
+        let loaded_legacy = storage.load_tasks().expect("load legacy tasks");
+        assert_eq!(loaded_legacy.len(), 1);
+        assert!(loaded_legacy[0].subtasks.is_none());
+
+        // 2. Create task with subtasks: strips blank titles, trims text, normalizes sequential order
+        let created_request: crate::models::CreateTaskRequest = serde_json::from_value(json!({
+            "title": "带子任务的待办",
+            "priority": "high",
+            "subtasks": [
+                { "id": "sub-1", "title": "  第一步  ", "completed": false, "order": 9 },
+                { "id": "sub-blank", "title": "   ", "completed": false, "order": 10 },
+                { "id": "sub-2", "title": "第二步", "completed": true, "order": 3 }
+            ]
+        }))
+        .expect("deserialize create request");
+        let created = storage
+            .add_task(
+                Task::new(
+                    created_request.title,
+                    created_request.description,
+                    created_request.priority.as_deref().map(crate::models::Priority::from_string),
+                    created_request.due_date,
+                    created_request.attachments,
+                    created_request.recurrence,
+                    false,
+                    None,
+                )
+                .with_subtasks(created_request.subtasks),
+            )
+            .expect("create task with subtasks");
+        let created_subtasks = created.subtasks.as_ref().expect("subtasks should exist");
+        assert_eq!(created_subtasks.len(), 2);
+        assert_eq!(created_subtasks[0].id, "sub-1");
+        assert_eq!(created_subtasks[0].title, "第一步");
+        assert_eq!(created_subtasks[0].order, 0);
+        assert!(!created_subtasks[0].completed);
+        assert_eq!(created_subtasks[1].id, "sub-2");
+        assert_eq!(created_subtasks[1].title, "第二步");
+        assert_eq!(created_subtasks[1].order, 1);
+        assert!(created_subtasks[1].completed);
+
+        // 3. Omitting subtasks in UpdateTaskRequest preserves existing subtasks
+        let title_only: UpdateTaskRequest =
+            serde_json::from_value(json!({ "title": "仅修改标题保留子任务" })).unwrap();
+        let kept = storage.update_task(&created.id, &title_only).unwrap().unwrap();
+        assert_eq!(kept.subtasks.as_ref().map(Vec::len), Some(2));
+
+        // 4. Updating subtasks persists reordered/updated items
+        let updated_req: UpdateTaskRequest = serde_json::from_value(json!({
+            "subtasks": [
+                { "id": "sub-2", "title": "第二步（已提前）", "completed": true, "order": 5 },
+                { "id": "sub-1", "title": "第一步", "completed": true, "order": 8 }
+            ]
+        }))
+        .unwrap();
+        let updated = storage.update_task(&created.id, &updated_req).unwrap().unwrap();
+        let updated_subtasks = updated.subtasks.as_ref().unwrap();
+        assert_eq!(updated_subtasks[0].id, "sub-2");
+        assert_eq!(updated_subtasks[0].order, 0);
+        assert_eq!(updated_subtasks[1].id, "sub-1");
+        assert_eq!(updated_subtasks[1].order, 1);
+
+        // 5. Export/import JSON round-trip preserves subtasks
+        let exported_json = serde_json::to_string_pretty(&storage.load_tasks().unwrap()).unwrap();
+        let mut imported_tasks: Vec<Task> = serde_json::from_str(&exported_json).unwrap();
+        for item in &mut imported_tasks {
+            if let Some(subtasks) = item.subtasks.as_deref() {
+                item.subtasks = crate::models::normalize_subtasks(subtasks);
+            }
+        }
+        storage.save_tasks(&imported_tasks).unwrap();
+        let after_import = storage.load_tasks().unwrap();
+        let imported_task = after_import.iter().find(|t| t.id == created.id).unwrap();
+        assert_eq!(imported_task.subtasks.as_ref().unwrap().len(), 2);
+        assert_eq!(imported_task.subtasks.as_ref().unwrap()[0].title, "第二步（已提前）");
+
+        // 6. Passing explicit empty array clears subtasks and survives reload
+        let clear_req: UpdateTaskRequest = serde_json::from_value(json!({ "subtasks": [] })).unwrap();
+        let cleared = storage.update_task(&created.id, &clear_req).unwrap().unwrap();
+        assert!(cleared.subtasks.is_none());
+        let reloaded = storage.load_tasks().unwrap();
+        let reloaded_task = reloaded.iter().find(|t| t.id == created.id).unwrap();
+        assert!(reloaded_task.subtasks.is_none());
+
         std::fs::remove_dir_all(data_dir).expect("remove test data directory");
     }
 }

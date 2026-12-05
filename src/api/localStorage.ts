@@ -4,6 +4,7 @@ import { DEFAULT_LIQUID_GLASS_SETTINGS, normalizeGlassPresetSettings } from '../
 import { DEFAULT_ZEN_MODE_SETTINGS, normalizeZenModeSettings } from '../utils/zenModeSettings';
 import { normalizeAccentColor } from '../utils/accentColor';
 import { normalizeFontScale } from '../utils/interfaceSettings';
+import { normalizeSubtasks } from '../utils/subtasks';
 import { isAppStore } from '../platform/distribution';
 
 // localStorage键名常量
@@ -69,6 +70,8 @@ export const taskApi = {
       const tasksJson = localStorage.getItem(STORAGE_KEYS.TASKS);
       const tasks = safeJsonParse(tasksJson, []);
       
+      const now = new Date().toISOString();
+      const normalizedSubtasks = normalizeSubtasks(request.subtasks, now);
       const newTask: Task = {
         id: uuidv4(),
         title: request.title,
@@ -77,9 +80,10 @@ export const taskApi = {
         isPinned: false,
         priority: request.priority || 'medium',
         dueDate: request.dueDate,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        createdAt: now,
+        updatedAt: now,
         attachments: request.attachments || [],
+        ...(normalizedSubtasks.length > 0 ? { subtasks: normalizedSubtasks } : {}),
         recurrence: request.recurrence,
       };
       
@@ -103,9 +107,9 @@ export const taskApi = {
         return createResponse(null, false, '待办不存在');
       }
 
-      const { clearDueDate, ...normalizedUpdates } = updates;
+      const { clearDueDate, clearRecurrence, subtasks: incomingSubtasks, ...normalizedUpdates } = updates;
       if (clearDueDate) normalizedUpdates.dueDate = undefined;
-      if (updates.clearRecurrence) {
+      if (clearRecurrence) {
         normalizedUpdates.recurrence = undefined;
       }
 
@@ -122,13 +126,21 @@ export const taskApi = {
         completedAt = existingTask.updatedAt;
       }
 
+      let nextSubtasks = existingTask.subtasks;
+      if (incomingSubtasks !== undefined) {
+        const normalized = normalizeSubtasks(incomingSubtasks, now);
+        nextSubtasks = normalized.length > 0 ? normalized : undefined;
+      }
+
       const updatedTask: Task = {
         ...existingTask,
         ...normalizedUpdates,
+        subtasks: nextSubtasks,
         completedAt,
         updatedAt: now,
       };
       if (!completedAt) delete updatedTask.completedAt;
+      if (!nextSubtasks) delete updatedTask.subtasks;
       
       tasks[taskIndex] = updatedTask;
       localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
@@ -275,15 +287,29 @@ export const dataApi = {
   async importData(jsonData: string): Promise<ApiResponse<boolean>> {
     try {
       const data = JSON.parse(jsonData);
-      
-      if (data.tasks) {
-        localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(data.tasks));
+      const now = new Date().toISOString();
+      const sanitizeTasks = (rawTasks: Task[]): Task[] =>
+        rawTasks.map((task) => {
+          if (!Array.isArray(task.subtasks)) return task;
+          const normalized = normalizeSubtasks(task.subtasks, now);
+          if (normalized.length > 0) {
+            return { ...task, subtasks: normalized };
+          }
+          const cleanedTask: Task = { ...task };
+          delete cleanedTask.subtasks;
+          return cleanedTask;
+        });
+
+      if (Array.isArray(data)) {
+        localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(sanitizeTasks(data)));
+      } else if (Array.isArray(data?.tasks)) {
+        localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(sanitizeTasks(data.tasks)));
       }
-      
-      if (data.settings) {
+
+      if (data && !Array.isArray(data) && data.settings) {
         localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(data.settings));
       }
-      
+
       return createResponse(true);
     } catch (error) {
       return createResponse(false, false, `导入数据失败: ${error}`);

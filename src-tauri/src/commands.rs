@@ -141,7 +141,8 @@ pub async fn create_task(
         request.recurrence,
         false, // is_recurrence_child
         None,  // parent_task_id
-    );
+    )
+    .with_subtasks(request.subtasks);
 
     match storage.add_task(task) {
         Ok(task) => Ok(ApiResponse::success(task)),
@@ -275,10 +276,17 @@ pub async fn import_data(
     let storage = storage.lock().map_err(|e| e.to_string())?;
 
     match serde_json::from_str::<Vec<Task>>(&json_data) {
-        Ok(tasks) => match storage.save_tasks(&tasks) {
-            Ok(_) => Ok(ApiResponse::success(true)),
-            Err(e) => Ok(ApiResponse::error(format!("导入数据失败: {}", e))),
-        },
+        Ok(mut tasks) => {
+            for task in &mut tasks {
+                if let Some(subtasks) = task.subtasks.as_deref() {
+                    task.subtasks = normalize_subtasks(subtasks);
+                }
+            }
+            match storage.save_tasks(&tasks) {
+                Ok(_) => Ok(ApiResponse::success(true)),
+                Err(e) => Ok(ApiResponse::error(format!("导入数据失败: {}", e))),
+            }
+        }
         Err(e) => Ok(ApiResponse::error(format!("解析数据失败: {}", e))),
     }
 }
