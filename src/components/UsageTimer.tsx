@@ -7,9 +7,15 @@ import { Overlay } from '../ui/Overlay';
 
 interface UsageTimerProps {
   onShowDetails?: () => void;
+  usageTrackingEnabled?: boolean;
+  footerAction?: React.ReactNode;
 }
 
-export default function UsageTimer({ onShowDetails }: UsageTimerProps) {
+export default function UsageTimer({
+  onShowDetails,
+  usageTrackingEnabled = true,
+  footerAction,
+}: UsageTimerProps) {
   const {
     stats,
     pomodoro,
@@ -25,8 +31,9 @@ export default function UsageTimer({ onShowDetails }: UsageTimerProps) {
   const settingsButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    if (!usageTrackingEnabled) return;
     loadUsageData();
-  }, [loadUsageData]);
+  }, [loadUsageData, usageTrackingEnabled]);
 
   const getModeColor = () => {
     switch (pomodoro.currentMode) {
@@ -144,16 +151,24 @@ export default function UsageTimer({ onShowDetails }: UsageTimerProps) {
           </div>
 
           {/* 番茄钟统计 */}
-          <div className="pomodoro-summary grid grid-cols-2 gap-3 text-center text-sm">
+          <div className={`pomodoro-summary grid ${usageTrackingEnabled ? 'grid-cols-2' : 'grid-cols-1'} gap-3 text-center text-sm`}>
             <div className="p-2 bg-accent rounded-lg">
               <div className="font-semibold text-foreground">{pomodoro.cycle}</div>
               <div className="text-muted-foreground">已完成</div>
             </div>
-            <div className="p-2 bg-accent rounded-lg">
-              <div className="font-semibold text-foreground">{formatMinutes(stats.today)}</div>
-              <div className="text-muted-foreground">今日专注</div>
-            </div>
+            {usageTrackingEnabled && (
+              <div className="p-2 bg-accent rounded-lg">
+                <div className="font-semibold text-foreground">{formatMinutes(stats.today)}</div>
+                <div className="text-muted-foreground">今日专注</div>
+              </div>
+            )}
           </div>
+
+          {footerAction && (
+            <div className="pomodoro-footer-action flex justify-end">
+              {footerAction}
+            </div>
+          )}
         </div>
 
       <Overlay label="番茄钟设置" open={showSettings} onClose={() => setShowSettings(false)} returnFocus={settingsButton}

@@ -11,6 +11,7 @@ import {
   loadPersistedUsageData,
   savePersistedUsageData,
 } from '../services/usagePersistence';
+import { useSettingsStore } from './settingsStore';
 
 interface UsageStore {
   // 使用时长数据
@@ -79,7 +80,12 @@ function getPersistedData(state: UsageStore): UsagePersistedData {
   };
 }
 
+function isUsageTrackingAllowed(): boolean {
+  return useSettingsStore.getState().settings.usageTrackingEnabled !== false;
+}
+
 function persistUsageState(state: UsageStore): void {
+  if (!isUsageTrackingAllowed()) return;
   void savePersistedUsageData(getPersistedData(state));
 }
 
@@ -174,6 +180,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
   dailyStartDate: null,
 
   startTracking: () => {
+    if (!isUsageTrackingAllowed()) return;
     if (get().isTrackingEnabled) return;
 
     const now = Date.now();
@@ -201,14 +208,15 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
 
   stopTracking: () => {
     const state = get();
+    const trackingAllowed = isUsageTrackingAllowed();
 
-    // 先把最后一个完整分钟计入统计，再结束本次会话。
-    if (state.isTrackingEnabled) state.calculateStats();
-    
-    if (state.currentSession && state.isTrackingEnabled) {
+    // 仅在仍允许使用记录时落盘最后一段完整分钟；关闭统计开关时立即停止且禁止写盘。
+    if (trackingAllowed && state.isTrackingEnabled) state.calculateStats();
+
+    if (trackingAllowed && state.currentSession && state.isTrackingEnabled) {
       const now = Date.now();
       const duration = Math.floor((now - state.sessionStartTime) / (1000 * 60));
-      
+
       if (duration >= 1) { // 至少使用1分钟才记录
         const completedSession: UsageRecord = {
           ...state.currentSession,
@@ -239,10 +247,13 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
       currentSession: null,
       sessionStartTime: 0
     });
-    persistUsageState(get());
+    if (trackingAllowed) {
+      persistUsageState(get());
+    }
   },
 
   saveCurrentSession: () => {
+    if (!isUsageTrackingAllowed()) return;
     const state = get();
     if (state.currentSession) {
       const existingRecords = [...state.usageRecords];
@@ -304,8 +315,10 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
     } = get();
     const now = Date.now();
     const today = getLocalDate(now);
+    const trackingAllowed = isUsageTrackingAllowed();
+    const shouldAdvanceSession = trackingAllowed && isTrackingEnabled;
     const dailyUsage = mergeSanitizedUsage(weeklyUsage, monthlyUsage, now);
-    const nextSessionStartTime = isTrackingEnabled
+    const nextSessionStartTime = shouldAdvanceSession
       ? addElapsedMinutes(dailyUsage, sessionStartTime, now)
       : sessionStartTime;
     
@@ -606,18 +619,49 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
   }
 }));
 
+// 响应设置中「使用统计」开关变化与初始设置加载完成
+useSettingsStore.subscribe((state, prevState) => {
+  const enabled = state.settings.usageTrackingEnabled !== false;
+  const prevEnabled = prevState.settings.usageTrackingEnabled !== false;
+  const justLoaded = !prevState.settingsLoaded && state.settingsLoaded;
+
+  if (!enabled) {
+    if (prevEnabled || justLoaded || useUsageStore.getState().isTrackingEnabled) {
+      useUsageStore.getState().stopTracking();
+    }
+    return;
+  }
+
+  if (prevEnabled === enabled && !justLoaded) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+
+  const usageStore = useUsageStore.getState();
+  void usageStore.loadUsageData().then(() => {
+    if (isUsageTrackingAllowed() && (typeof document === 'undefined' || !document.hidden)) {
+      useUsageStore.getState().startTracking();
+    }
+  });
+});
+
 // 页面可见性变化处理
 if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
+    if (!isUsageTrackingAllowed()) {
+      if (useUsageStore.getState().isTrackingEnabled) {
+        useUsageStore.getState().stopTracking();
+      }
+      return;
+    }
+
     const store = useUsageStore.getState();
-    
+
     if (document.hidden) {
       // 页面隐藏，暂停追踪但不停止
       if (store.isTrackingEnabled) {
         // 记录隐藏时间，但继续会话
       }
     } else {
-      // 页面显示，如果之前在追踪则继续
+      // 页面显示，仅在允许使用统计时恢复追踪
       if (!store.isTrackingEnabled) {
         store.startTracking();
       }
@@ -632,10 +676,14 @@ if (typeof window !== 'undefined') {
     }
   });
 
-  // 应用启动时自动开始追踪
+  // 应用启动时仅在设置已确认启用使用统计后自动开始追踪
   window.addEventListener('load', async () => {
+    const settingsState = useSettingsStore.getState();
+    if (!settingsState.settingsLoaded || !isUsageTrackingAllowed()) return;
     const store = useUsageStore.getState();
     await store.loadUsageData();
-    useUsageStore.getState().startTracking();
+    if (isUsageTrackingAllowed() && !document.hidden) {
+      useUsageStore.getState().startTracking();
+    }
   });
 }

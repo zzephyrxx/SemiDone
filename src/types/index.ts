@@ -113,12 +113,11 @@ export interface Settings {
   useCapsuleMode: boolean;       // 是否启用胶囊模式
   username?: string;
   avatar?: string;
-  transparentEnabled?: boolean;  // 是否开启透明模式
-  transparentLevel?: number;     // 透明度级别 0-100 (100为完全不透明)
   isEdgeSnapped?: boolean;       // 是否吸附到边缘
   edgePosition?: 'left' | 'right'; // 吸附边缘位置
   autoStart?: boolean;            // 开机自启
   closeToTray?: boolean;          // 关闭窗口时保留在托盘；旧配置默认开启
+  usageTrackingEnabled?: boolean; // 是否启用使用时长统计与记录；旧配置默认开启
   dataDir?: string;              // 自定义数据目录
 }
 
@@ -164,7 +163,7 @@ export interface TaskStats {
 }
 
 // API响应基础结构
-export interface ApiResponse<T = any> {
+export interface ApiResponse<T = unknown> {
   success: boolean;
   data?: T;
   error?: string;
@@ -235,9 +234,9 @@ export interface SortConfig {
 }
 
 // Tauri命令响应类型
-export interface TasksResponse extends ApiResponse<Task[]> {}
-export interface TaskResponse extends ApiResponse<Task> {}
-export interface SettingsResponse extends ApiResponse<Settings> {}
-export interface StatsResponse extends ApiResponse<TaskStats> {}
-export interface UsageResponse extends ApiResponse<UsageRecord[]> {}
-export interface UsageStatsResponse extends ApiResponse<UsageStats> {}
+export type TasksResponse = ApiResponse<Task[]>;
+export type TaskResponse = ApiResponse<Task>;
+export type SettingsResponse = ApiResponse<Settings>;
+export type StatsResponse = ApiResponse<TaskStats>;
+export type UsageResponse = ApiResponse<UsageRecord[]>;
+export type UsageStatsResponse = ApiResponse<UsageStats>;

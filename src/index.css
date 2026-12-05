@@ -109,67 +109,6 @@ body {
   transition: background-color 0.3s ease, color 0.3s ease;
 }
 
-/* 透明模式 - 窗口透明效果 */
-:root {
-  --window-opacity: 1;
-}
-
-/* 透明模式下的背景 */
-body.transparent-mode {
-  background-color: transparent !important;
-  /* 透明背景会随桌面内容变化，使用更亮的弱化文字并保留深色描边。 */
-  --transparent-muted-foreground: 214 32% 82%;
-  --muted-foreground: var(--transparent-muted-foreground);
-}
-
-body.transparent-mode .text-muted-foreground,
-body.transparent-mode .text-gray-500,
-body.transparent-mode .text-gray-600,
-body.transparent-mode .text-gray-700 {
-  color: hsl(var(--transparent-muted-foreground)) !important;
-  text-shadow: 0 1px 2px hsl(var(--background) / 0.95);
-}
-
-body.transparent-mode input::placeholder,
-body.transparent-mode textarea::placeholder {
-  color: hsl(var(--transparent-muted-foreground) / 0.88) !important;
-  opacity: 1;
-  text-shadow: 0 1px 2px hsl(var(--background) / 0.95);
-}
-
-body.transparent-mode #root {
-  background-color: transparent !important;
-}
-
-body.transparent-mode .h-screen {
-  background-color: hsla(var(--background) / var(--window-opacity)) !important;
-}
-
-body.transparent-mode .bg-background {
-  background-color: hsla(var(--background) / var(--window-opacity)) !important;
-}
-
-body.transparent-mode .bg-card {
-  background-color: hsla(var(--card) / var(--window-opacity)) !important;
-}
-
-body.transparent-mode .card {
-  background-color: hsla(var(--card) / var(--window-opacity)) !important;
-  backdrop-filter: blur(1px);
-}
-
-/* 标题栏透明 */
-body.transparent-mode .titlebar {
-  background-color: hsla(var(--background) / var(--window-opacity)) !important;
-  border-bottom-color: hsla(var(--border) / var(--window-opacity)) !important;
-  backdrop-filter: blur(1px);
-}
-
-/* 内容区域透明 */
-body.transparent-mode .overflow-y-auto {
-  background-color: hsla(var(--background) / var(--window-opacity)) !important;
-}
-
 /* 滚动条样式 - 通用（浅色主题） */
 ::-webkit-scrollbar {
   width: 6px;
@@ -228,25 +167,6 @@ input[type="date"],
 input[type="time"],
 input[type="datetime-local"] {
   cursor: pointer;
-}
-
-/* 移除透明模式下可能出现的白边 */
-body.transparent-mode * {
-  border-color: hsla(var(--border) / var(--window-opacity));
-}
-
-/* 透明模式下弹窗蒙版 - 增强可读性；公告弹窗可显式选择不使用蒙版 */
-body.transparent-mode .fixed.inset-0:not([data-no-overlay]):not([data-liquid-glass-overlay]) {
-  background-color: rgba(0, 0, 0, 0.7) !important;
-  backdrop-filter: blur(4px);
-}
-
-/* 透明模式下弹窗内容 - 不透明背景 */
-body.transparent-mode .fixed.inset-0:not([data-liquid-glass-overlay]) > div,
-body.transparent-mode [role="dialog"]:not([data-liquid-glass-dialog]),
-body.transparent-mode [role="alertdialog"] {
-  background-color: hsl(var(--card)) !important;
-  backdrop-filter: none;
 }
 
 /* 主题切换动画 */

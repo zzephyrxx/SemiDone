@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Palette, Check } from '../../ui/icons';
+import { Paintbrush, Check } from '../../ui/icons';
 import { GlassButton } from '../../ui/GlassButton';
 import { ACCENT_PRESETS } from '../../utils/accentColor';
 import ZenColorPicker from './ZenColorPicker';
@@ -11,7 +11,7 @@ export default function AccentColorControls({ value, onChange }: {
   const [draft, setDraft] = useState(value ?? '#3b82f6');
   return <div className="accent-color-controls appearance-setting-row">
     <div className="flex items-center gap-2">
-      <Palette className="h-5 w-5 text-violet-600 dark:text-violet-400" />
+      <Paintbrush className="h-5 w-5 text-violet-600 dark:text-violet-400" />
       <div className="min-w-0 flex-1"><p className="text-sm font-semibold">主题色</p>
         <p className="mt-0.5 text-xs text-muted-foreground">点缀按钮与进度，保留主题本色</p></div>
     </div>

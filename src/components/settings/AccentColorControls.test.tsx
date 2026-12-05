@@ -4,9 +4,11 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import AccentColorControls from './AccentColorControls';
 afterEach(cleanup);
-it('saves preset colors immediately, commits a custom color once, and resets to default', () => {
+it('uses the paintbrush icon, saves preset colors immediately, commits a custom color once, and resets to default', () => {
   const change = vi.fn();
-  render(<AccentColorControls onChange={change} />);
+  const { container } = render(<AccentColorControls onChange={change} />);
+  expect(container.querySelector('[data-animated-icon="paintbrush"]')).toBeInTheDocument();
+  expect(container.querySelector('[data-animated-icon="palette"]')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '紫色主题色' }));
   expect(change).toHaveBeenLastCalledWith('#8b5cf6');
   fireEvent.click(screen.getByRole('button', { name: '自定义' }));

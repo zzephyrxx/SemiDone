@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
 import { isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import { Palette, Database, Info } from '../ui/icons';
+import { SlidersHorizontal, Palette, Database, Info } from '../ui/icons';
 import ZenIcon from '../components/icons/ZenIcon';
 import { toast } from 'sonner';
 import ClearCacheDialog from '../components/ClearCacheDialog';
 import ReportExportDialog from '../components/ReportExportDialog';
 import AboutSettingsSection from '../components/settings/AboutSettingsSection';
+import GeneralSettingsSection from '../components/settings/GeneralSettingsSection';
 import AppearanceSettingsSection from '../components/settings/AppearanceSettingsSection';
 import ZenModeSettingsSection from '../components/settings/ZenModeSettingsSection';
 import DataDirectoryDialog from '../components/settings/DataDirectoryDialog';
@@ -21,11 +22,18 @@ import { APP_VERSION } from '../data/release';
 
 const BROWSER_DATA_DIR = '浏览器本地存储';
 
+const SETTINGS_INDEX_ITEMS = [
+  { id: 'general', label: '通用', icon: SlidersHorizontal, iconClass: 'text-blue-500' },
+  { id: 'appearance', label: '外观', icon: Palette, iconClass: 'text-violet-500' },
+  { id: 'zen', label: 'Zen', icon: ZenIcon, iconClass: 'text-purple-500' },
+  { id: 'data', label: '数据', icon: Database, iconClass: 'text-cyan-600 dark:text-cyan-400' },
+  { id: 'about', label: '关于', icon: Info, iconClass: 'text-amber-600 dark:text-amber-400' },
+] as const;
+
 export default function Other() {
   const {
     settings,
     updateSettings,
-    setTransparency,
     setLiquidGlass,
     toggleCapsuleMode,
     toggleAutoStart,
@@ -66,26 +74,7 @@ export default function Other() {
   }, []);
 
   const handleThemeChange = async (theme: Theme) => {
-    if (theme !== 'dark') {
-      if (settings.transparentEnabled) await setTransparency(false, 100);
-      document.documentElement.style.setProperty('--window-opacity', '1');
-      document.body.classList.remove('transparent-mode');
-    }
     await updateSettings({ theme });
-  };
-
-  const handleTransparencyToggle = async (enabled: boolean) => {
-    if (enabled && settings.theme !== 'dark') {
-      toast.error('透明模式仅支持在深色主题下开启', { duration: 3000 });
-      return;
-    }
-    await setTransparency(enabled, 100);
-  };
-
-  const handleTransparencyLevelChange = async (level: number) => {
-    if (!useSettingsStore.getState().settings.transparentEnabled) return;
-    document.documentElement.style.setProperty('--window-opacity', String(level / 100));
-    await setTransparency(true, level);
   };
 
   const handleClearCache = async () => {
@@ -184,43 +173,66 @@ export default function Other() {
     <div className="workspace-page settings-page">
       <div className="settings-container">
         <nav className="settings-index" aria-label="设置分组">
-          {[{ id: 'appearance', label: '外观', icon: Palette }, { id: 'zen', label: 'Zen', icon: ZenIcon },
-            { id: 'data', label: '数据', icon: Database }, { id: 'about', label: '关于', icon: Info }].map(({ id, label, icon: Icon }) => (
-            <button key={id} type="button" onClick={() => document.getElementById(`settings-${id}`)?.scrollIntoView({ block: 'start', behavior: 'instant' })}>
-              <Icon size={15} className={({ appearance: 'text-violet-500', zen: 'text-purple-500', data: 'text-cyan-600 dark:text-cyan-400', about: 'text-amber-600 dark:text-amber-400' })[id]} /><span>{label}</span>
+          {SETTINGS_INDEX_ITEMS.map(({ id, label, icon: Icon, iconClass }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById(`settings-${id}`)
+                  ?.scrollIntoView({ block: 'start', behavior: 'instant' })
+              }
+            >
+              <Icon size={15} className={iconClass} />
+              <span>{label}</span>
             </button>
           ))}
         </nav>
         <div className="settings-sections">
+          <div id="settings-general">
+            <GeneralSettingsSection
+              settings={settings}
+              onToggleAutoStart={() => void toggleAutoStart()}
+              autoStartAvailable={isTauri() && !import.meta.env.DEV}
+              onToggleCapsuleMode={() => void toggleCapsuleMode()}
+              onCloseToTrayChange={(closeToTray) => void updateSettings({ closeToTray })}
+              onAnimationsChange={(animationsEnabled) => void updateSettings({ animationsEnabled })}
+              onFloatingBallAnimationChange={(floatingBallAnimationEnabled) =>
+                void updateSettings({ floatingBallAnimationEnabled })
+              }
+            />
+          </div>
           <div id="settings-appearance">
-          <AppearanceSettingsSection
-            settings={settings}
-            onAccentColorChange={(accentColor) => void updateSettings({ accentColor })}
-            onThemeChange={(theme) => void handleThemeChange(theme)}
-            onFontScaleChange={(fontScale) => void updateSettings({ fontScale })}
-            onAnimationsChange={(animationsEnabled) => void updateSettings({ animationsEnabled })}
-            onFloatingBallAnimationChange={(floatingBallAnimationEnabled) => void updateSettings({ floatingBallAnimationEnabled })}
-            onWindowShadowChange={(windowShadowEnabled) => void updateSettings({ windowShadowEnabled })}
-            onLiquidGlassChange={(updates) => void setLiquidGlass(updates)}
-            onToggleAutoStart={() => void toggleAutoStart()}
-            autoStartAvailable={isTauri() && !import.meta.env.DEV}
-            onTransparencyToggle={(enabled) => void handleTransparencyToggle(enabled)}
-            onTransparencyLevelChange={(level) => void handleTransparencyLevelChange(level)}
-            onToggleCapsuleMode={() => void toggleCapsuleMode()}
-            onCloseToTrayChange={(closeToTray) => void updateSettings({ closeToTray })}
-          />
+            <AppearanceSettingsSection
+              settings={settings}
+              onAccentColorChange={(accentColor) => void updateSettings({ accentColor })}
+              onThemeChange={(theme) => void handleThemeChange(theme)}
+              onFontScaleChange={(fontScale) => void updateSettings({ fontScale })}
+              onWindowShadowChange={(windowShadowEnabled) =>
+                void updateSettings({ windowShadowEnabled })
+              }
+              onLiquidGlassChange={(updates) => void setLiquidGlass(updates)}
+            />
           </div>
-          <div id="settings-zen"><ZenModeSettingsSection /></div>
+          <div id="settings-zen">
+            <ZenModeSettingsSection />
+          </div>
           <div id="settings-data">
-          <DataSettingsSection
-            dataDir={dataDir}
-            onOpenDirectory={() => void handleOpenDataFolder()}
-            onChangeDirectory={openDataDirectoryDialog}
-            onExport={() => setShowExportDialog(true)}
-            onClear={() => setShowClearDialog(true)}
-          />
+            <DataSettingsSection
+              dataDir={dataDir}
+              usageTrackingEnabled={settings.usageTrackingEnabled !== false}
+              onUsageTrackingChange={(usageTrackingEnabled) =>
+                void updateSettings({ usageTrackingEnabled })
+              }
+              onOpenDirectory={() => void handleOpenDataFolder()}
+              onChangeDirectory={openDataDirectoryDialog}
+              onExport={() => setShowExportDialog(true)}
+              onClear={() => setShowClearDialog(true)}
+            />
           </div>
-          <div id="settings-about"><AboutSettingsSection appVersion={appVersion} /></div>
+          <div id="settings-about">
+            <AboutSettingsSection appVersion={appVersion} />
+          </div>
         </div>
       </div>
 

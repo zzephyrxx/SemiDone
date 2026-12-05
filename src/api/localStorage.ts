@@ -31,6 +31,7 @@ const DEFAULT_SETTINGS: Settings = {
   collapseMode: 'expanded',
   useCapsuleMode: false,
   closeToTray: true,
+  usageTrackingEnabled: true,
 };
 
 // 辅助函数：安全的JSON解析
@@ -211,6 +212,7 @@ export const settingsApi = {
         fontScale: normalizeFontScale(currentSettings.fontScale),
         animationsEnabled: currentSettings.animationsEnabled !== false,
         floatingBallAnimationEnabled: currentSettings.floatingBallAnimationEnabled !== false,
+        usageTrackingEnabled: currentSettings.usageTrackingEnabled !== false,
       };
       return createResponse(settings);
     } catch (error) {

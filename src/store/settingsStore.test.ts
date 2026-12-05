@@ -87,11 +87,10 @@ const defaultSettings: Settings = {
   isCollapsed: false,
   collapseMode: 'expanded',
   useCapsuleMode: false,
-  transparentEnabled: false,
-  transparentLevel: 100,
   isEdgeSnapped: false,
   edgePosition: 'right',
   autoStart: false,
+  usageTrackingEnabled: true,
 };
 
 describe('settings action notifications', () => {
@@ -134,6 +133,28 @@ describe('settings action notifications', () => {
     mocks.getSettings.mockResolvedValue({ success: true, data: { ...defaultSettings, closeToTray: false } });
     await useSettingsStore.getState().loadSettings();
     expect(useSettingsStore.getState().settings.closeToTray).toBe(false);
+  });
+
+  it('defaults usageTrackingEnabled to true for legacy settings and ignores removed transparent fields', async () => {
+    const legacyPayload = {
+      ...defaultSettings,
+      usageTrackingEnabled: undefined,
+      transparentEnabled: true,
+      transparentLevel: 50,
+    };
+    mocks.getSettings.mockResolvedValue({ success: true, data: legacyPayload as unknown as Settings });
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().settings.usageTrackingEnabled).toBe(true);
+    expect(useSettingsStore.getState().settingsLoaded).toBe(true);
+    expect(document.body.classList.contains('transparent-mode')).toBe(false);
+    expect(document.documentElement.style.getPropertyValue('--window-opacity')).toBe('');
+
+    mocks.getSettings.mockResolvedValue({
+      success: true,
+      data: { ...defaultSettings, usageTrackingEnabled: false },
+    });
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().settings.usageTrackingEnabled).toBe(false);
   });
 
   it('does not change close-to-tray when saving the preference fails', async () => {

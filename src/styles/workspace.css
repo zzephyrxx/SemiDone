@@ -82,9 +82,10 @@ html[data-theme] body { background-image: none; }
 .workspace-body { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .workspace-navigation { position: absolute; z-index: 30; top: 10px; left: 18px; right: 18px; }
 .workspace-nav { display: flex; padding: 4px; gap: 4px; border-radius: 16px; }
-.workspace-nav-link { display: flex; align-items: center; justify-content: center; gap: 7px; flex: 1; min-width: 0; padding: 9px 6px; border-radius: 12px; color: hsl(var(--muted-foreground)); font-size: calc(12px * var(--ui-font-scale, 1)); font-weight: 500; transition: background-color 107ms, color 107ms; }
+.workspace-nav-link { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; flex: 1; min-width: 0; padding: 9px 6px; border-radius: 12px; color: hsl(var(--muted-foreground)); font-size: calc(12px * var(--ui-font-scale, 1)); font-weight: 500; transition: background-color 107ms, color 107ms; }
 .workspace-nav-link:hover { color: hsl(var(--foreground)); background: hsl(var(--card) / .6); }
 .workspace-nav-link.is-active { color: hsl(var(--primary)); }
+.workspace-nav-update-dot { position: absolute; top: 6px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 1.5px hsl(var(--card)); pointer-events: none; }
 .workspace-nav-footer { display: none; }
 .workspace-content { padding-top: 65.4px; flex: 1; min-height: 0; min-width: 0; overflow: auto; scrollbar-gutter: stable; }
 
@@ -101,6 +102,7 @@ html[data-theme] body { background-image: none; }
 .page-eyebrow { margin-bottom: 5px; font-size: calc(11px * var(--ui-font-scale, 1)); color: hsl(var(--muted-foreground)); }
 .page-heading-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; background: hsl(var(--accent)); color: hsl(var(--primary)); }
 .home-overview { flex-shrink: 0; border-radius: 20px; padding: 13px 15px 0; background: hsl(var(--card)); border: 1px solid hsl(var(--border) / .5); }
+.home-overview--compact { padding-bottom: 13px; }
 .task-overview-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: hsl(var(--muted-foreground)); font-size: calc(11px * var(--ui-font-scale, 1)); }
 .overview-toggle { display: flex; gap: 5px; align-items: center; padding: 2px 0 2px 6px; border-radius: 6px; color: hsl(var(--muted-foreground)); font-size: calc(11px * var(--ui-font-scale, 1)); }
 .overview-toggle:hover { color: hsl(var(--primary)); }
@@ -245,11 +247,6 @@ html[data-theme='dark'] .task-card-subtasks-badge.is-complete[aria-expanded='tru
 .theme-selection-dot { width: 12px; height: 12px; margin-left: auto; border: 1px solid hsl(var(--border)); border-radius: 50%; }
 .is-selected .theme-selection-dot { border: 3px solid hsl(var(--primary)); background: hsl(var(--card)); }
 
-/* Use the existing opacity setting; glass remains an independent optional effect. */
-body.transparent-mode .workspace-shell { background: hsl(var(--background) / var(--window-opacity)) !important; }
-body.transparent-mode .workspace-shell :is(.workspace-navigation, .workspace-content) { background: transparent; }
-body.transparent-mode .workspace-shell :is(.home-overview, .home-task-row .task-card, .settings-sections .card) { background: hsl(var(--card) / var(--window-opacity)); }
-
 @media (min-width: 840px) {
   .workspace-shell { --page-inset-top: 12.8px; --page-inset-inline: 28px; }
   .workspace-body { flex-direction: row; }
@@ -258,6 +255,7 @@ body.transparent-mode .workspace-shell :is(.home-overview, .home-task-row .task-
   .workspace-nav { flex-direction: column; padding: 6px; gap: 6px; background: transparent; border-radius: 0; }
   .workspace-nav-link { flex: none; justify-content: flex-start; padding: 12px 16px; gap: 12px; font-size: calc(13px * var(--ui-font-scale, 1)); }
   .workspace-nav-link.is-active { color: hsl(var(--primary)); }
+  .workspace-nav-update-dot { top: 10px; right: 12px; }
   .workspace-nav-footer { display: flex; align-items: center; gap: 6px; margin-top: auto; padding: 20px 8px 0; color: hsl(var(--muted-foreground)); font-size: calc(10px * var(--ui-font-scale, 1)); }
   .workspace-status-dot { width: 5px; height: 5px; border-radius: 50%; background: hsl(var(--primary)); }
   .workspace-content--home { padding-top: 0; }
@@ -282,6 +280,7 @@ body.transparent-mode .workspace-shell :is(.home-overview, .home-task-row .task-
   .home-page-content { gap: 10px; }
   .page-heading h1 { font-size: calc(22px * var(--ui-font-scale, 1)); }
   .home-overview { padding: 9px 12px 0; }
+  .home-overview--compact { padding-bottom: 9px; }
   .overview-metrics { margin-block: 6px; }
   .overview-metric { flex-direction: row; align-items: baseline; justify-content: space-between; padding-inline: 10px; }
   .overview-metric:last-child { padding-right: 0; }

@@ -1,9 +1,19 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   checkForGithubUpdate,
+  clearCachedUpdateCheck,
   compareVersions,
+  readCachedUpdateCheck,
   SEMIDONE_RELEASES_URL,
+  writeCachedUpdateCheck,
+  type UpdateCheckResult,
 } from './githubUpdateService';
+
+beforeEach(() => {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.clear();
+  }
+});
 
 describe('GitHub update service', () => {
   it('compares semantic versions with an optional v prefix', () => {
@@ -90,5 +100,46 @@ describe('GitHub update service', () => {
     await expect(
       checkForGithubUpdate('5.0.0', apiFetcher, releasePageFetcher),
     ).rejects.toThrow('GitHub 请求频率受限');
+  });
+
+  it('caches update check results per local calendar day and invalidates on next day or app upgrade', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+      removeItem: (key: string) => { store.delete(key); },
+      clear: () => { store.clear(); },
+    });
+
+    try {
+      const sample: UpdateCheckResult = {
+        status: 'available',
+        currentVersion: '7.0.0',
+        latestVersion: '7.1.0',
+        releaseName: 'SemiDone 7.1.0',
+        notes: '',
+        releaseUrl: 'https://github.com/zzephyrxx/SemiDone/releases/tag/v7.1.0',
+        publishedAt: null,
+      };
+      const dayOne = new Date(2026, 11, 6, 9, 0, 0);
+      const dayOneLater = new Date(2026, 11, 6, 23, 30, 0);
+      const dayTwo = new Date(2026, 11, 7, 0, 5, 0);
+
+      writeCachedUpdateCheck('7.0.0', sample, dayOne);
+
+      expect(readCachedUpdateCheck('7.0.0', dayOneLater)).toMatchObject({
+        dateKey: '2026-12-06',
+        result: { status: 'available', latestVersion: '7.1.0' },
+      });
+      // Next local day expires cache
+      expect(readCachedUpdateCheck('7.0.0', dayTwo)).toBeNull();
+      // Upgraded app version invalidates cache on the same day
+      expect(readCachedUpdateCheck('7.1.0', dayOneLater)).toBeNull();
+
+      clearCachedUpdateCheck();
+      expect(readCachedUpdateCheck('7.0.0', dayOneLater)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

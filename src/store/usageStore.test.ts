@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const persistenceMocks = vi.hoisted(() => ({
@@ -9,6 +10,7 @@ const persistenceMocks = vi.hoisted(() => ({
 vi.mock('../services/usagePersistence', () => persistenceMocks);
 
 import { useUsageStore } from './usageStore';
+import { useSettingsStore } from './settingsStore';
 
 const defaultPomodoro = { ...useUsageStore.getState().pomodoro };
 
@@ -47,6 +49,10 @@ describe('usage tracking statistics', () => {
     persistenceMocks.clearPersistedUsageData.mockResolvedValue(true);
     persistenceMocks.savePersistedUsageData.mockResolvedValue(true);
     persistenceMocks.loadPersistedUsageData.mockReset();
+    useSettingsStore.setState(state => ({
+      settings: { ...state.settings, usageTrackingEnabled: true },
+      settingsLoaded: false,
+    }));
     resetStore();
   });
 
@@ -143,5 +149,61 @@ describe('usage tracking statistics', () => {
     const state = useUsageStore.getState();
     expect(state.stats.today).toBe(2);
     expect(state.sessionStartTime).toBe(new Date(2026, 6, 21, 10, 2, 0).getTime());
+  });
+
+  it('stops tracking without writing disk, blocks visibilitychange/load auto-restart, and preserves history when usageTrackingEnabled is disabled', async () => {
+    const today = localDate(2026, 7, 21);
+    useUsageStore.setState({
+      isUsageDataLoaded: true,
+      weeklyUsage: { [today]: 42 },
+      monthlyUsage: { [today]: 42 },
+      stats: {
+        today: 42,
+        thisWeek: 42,
+        thisMonth: 42,
+        averageDaily: 42,
+        totalSessions: 1,
+        longestSession: 42,
+      },
+    });
+
+    useUsageStore.getState().startTracking();
+    expect(useUsageStore.getState().isTrackingEnabled).toBe(true);
+    persistenceMocks.savePersistedUsageData.mockClear();
+
+    // Disable usage tracking via settingsStore
+    useSettingsStore.setState(state => ({
+      settings: { ...state.settings, usageTrackingEnabled: false },
+      settingsLoaded: true,
+    }));
+
+    expect(useUsageStore.getState().isTrackingEnabled).toBe(false);
+    expect(persistenceMocks.savePersistedUsageData).not.toHaveBeenCalled();
+    // Historical data is preserved in memory
+    expect(useUsageStore.getState().weeklyUsage[today]).toBe(42);
+    expect(useUsageStore.getState().stats.today).toBe(42);
+
+    // Direct startTracking, visibilitychange, and window load must all be gated
+    useUsageStore.getState().startTracking();
+    expect(useUsageStore.getState().isTrackingEnabled).toBe(false);
+
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('load'));
+    await Promise.resolve();
+
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(useUsageStore.getState().isTrackingEnabled).toBe(false);
+    expect(useUsageStore.getState().stats.today).toBe(42);
+    expect(persistenceMocks.savePersistedUsageData).not.toHaveBeenCalled();
+
+    // Re-enabling usage tracking resumes recording and keeps history intact
+    useSettingsStore.setState(state => ({
+      settings: { ...state.settings, usageTrackingEnabled: true },
+    }));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(useUsageStore.getState().isTrackingEnabled).toBe(true);
+    expect(useUsageStore.getState().weeklyUsage[today]).toBe(42);
   });
 });

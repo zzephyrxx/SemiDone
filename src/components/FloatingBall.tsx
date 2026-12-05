@@ -1,7 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  getCurrentWindow,
-} from '@tauri-apps/api/window';
 import { useSettingsStore } from '../store/settingsStore';
 import { isDesktopRuntime } from '../api/tauri';
 import { dragFloatingWindow } from '../services/floatingWindowDrag';
@@ -16,30 +13,6 @@ interface FloatingBallProps {
 
 export default function FloatingBall({ onExpand }: FloatingBallProps) {
   const { settings, setEdgeSnap } = useSettingsStore();
-
-  // 应用透明效果
-  useEffect(() => {
-    // 保存原始设置
-    const originalTheme = document.documentElement.getAttribute('data-theme') || 'light';
-    const wasTransparent = document.body.classList.contains('transparent-mode');
-    const originalOpacity = document.documentElement.style.getPropertyValue('--window-opacity');
-    
-    // 始终应用深色主题和100%透明效果
-    document.documentElement.setAttribute('data-theme', 'dark');
-    document.documentElement.style.setProperty('--window-opacity', '0');
-    document.body.classList.add('transparent-mode');
-    
-    // 组件卸载时恢复原始设置
-    return () => {
-      document.documentElement.setAttribute('data-theme', originalTheme);
-      if (wasTransparent) {
-        document.documentElement.style.setProperty('--window-opacity', originalOpacity);
-      } else {
-        document.documentElement.style.setProperty('--window-opacity', '1');
-        document.body.classList.remove('transparent-mode');
-      }
-    };
-  }, []);
 
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
@@ -160,7 +133,7 @@ export default function FloatingBall({ onExpand }: FloatingBallProps) {
   const ballSize = isSnapped ? 30 : isAppStore ? 60 : 55;
   const logoCanvas = Math.round(ballSize * 1.9);
   const logoOffset = Math.round((ballSize - logoCanvas) / 2);
-  const animateLogo = settings.animationsEnabled !== false && settings.floatingBallAnimationEnabled !== false;
+  const animateLogo = settings.floatingBallAnimationEnabled !== false;
 
   return (
     <button

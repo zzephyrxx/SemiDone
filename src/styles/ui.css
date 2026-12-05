@@ -90,6 +90,7 @@ html[data-theme='dark'][data-liquid-glass-dialogs='true'] .ui-overlay.ui-overlay
 [data-dragging='true'] .dialog-drag-handle { cursor: grabbing; }
 .dialog-drag-handle:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; border-radius: 8px; }
 html, body { background: transparent; }
+html[data-window-shape='floating'] #root { background: transparent; }
 body { font-size: calc(16px * var(--ui-font-scale)); }
 html:not([data-window-shape='floating']), html:not([data-window-shape='floating']) body, html:not([data-window-shape='floating']) #root { border-radius: var(--window-radius); }
 html:not([data-window-shape='floating']) { clip-path: inset(0 round var(--window-radius)); background: transparent; }
@@ -97,7 +98,7 @@ html:not([data-window-shape='floating']) body { background-color: transparent; }
 .workspace-shell { border-radius: var(--window-radius); overflow: hidden; }
 html[data-window-shape='bar'] { clip-path: none; }
 html[data-window-shape='bar'] #root { clip-path: inset(1px round var(--window-radius)); isolation: isolate; }
-.workspace-bar { border-radius: var(--window-radius); background: hsl(var(--background) / var(--window-opacity, 1)); border: 1px solid hsl(var(--border) / .6); }
+.workspace-bar { border-radius: var(--window-radius); background: hsl(var(--background)); border: 1px solid hsl(var(--border) / .6); }
 .workspace-bar .titlebar { height: 100%; min-height: 0; border-bottom: 0; }
 .home-task-row .task-card.is-editing { height: auto; min-height: 0; cursor: default; }
 .task-edit-form .task-description-input { font-size: calc(12px * var(--ui-font-scale)); line-height: 1.5; }

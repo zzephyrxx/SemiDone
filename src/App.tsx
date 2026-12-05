@@ -10,6 +10,8 @@ import StartupTip from './components/StartupTip';
 import { useGlobalInteractionGuards } from './hooks/useGlobalInteractionGuards';
 import { usePinnedWindowGuard } from './hooks/usePinnedWindowGuard';
 import { useSettingsStore } from './store/settingsStore'
+import { useUpdateStore } from './store/updateStore'
+import { isAppStore } from './platform/distribution'
 import { Toaster } from 'sonner'
 import { TooltipLayer } from './ui/TooltipLayer';
 import { useNativePinMode } from './hooks/useNativePinMode';
@@ -42,6 +44,11 @@ function App() {
   useEffect(() => {
     loadSettings()
   }, [loadSettings])
+
+  useEffect(() => {
+    if (isAppStore) return;
+    void useUpdateStore.getState().checkOnStartup();
+  }, [])
 
   useNativePinMode(zenModeActive || compact);
   useEffect(() => {

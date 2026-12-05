@@ -343,10 +343,6 @@ pub struct Settings {
     pub username: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub avatar: Option<String>,
-    #[serde(rename = "transparentEnabled", default)]
-    pub transparent_enabled: bool,
-    #[serde(rename = "transparentLevel", default = "default_transparent_level")]
-    pub transparent_level: u8,
     #[serde(rename = "isEdgeSnapped", default)]
     pub is_edge_snapped: bool,
     #[serde(rename = "edgePosition", default = "default_edge_position")]
@@ -355,6 +351,8 @@ pub struct Settings {
     pub auto_start: bool,
     #[serde(rename = "closeToTray", default = "default_close_to_tray")]
     pub close_to_tray: bool,
+    #[serde(rename = "usageTrackingEnabled", default = "default_usage_tracking_enabled")]
+    pub usage_tracking_enabled: bool,
     #[serde(rename = "dataDir", skip_serializing_if = "Option::is_none")]
     pub data_dir: Option<String>,
 }
@@ -374,8 +372,8 @@ fn default_close_to_tray() -> bool {
     true
 }
 
-fn default_transparent_level() -> u8 {
-    100
+fn default_usage_tracking_enabled() -> bool {
+    true
 }
 
 fn default_edge_position() -> String {
@@ -401,12 +399,11 @@ impl Default for Settings {
             use_capsule_mode: false,
             username: None,
             avatar: None,
-            transparent_enabled: false,
-            transparent_level: default_transparent_level(),
             is_edge_snapped: false,
             edge_position: default_edge_position(),
             auto_start: false,
             close_to_tray: true,
+            usage_tracking_enabled: true,
             data_dir: None,
         }
     }
@@ -556,6 +553,35 @@ mod interface_settings_tests {
         assert!(!loaded.animations_enabled);
         assert!(!loaded.floating_ball_animation_enabled);
         assert_eq!(loaded.window_shadow_enabled, Some(false));
+    }
+
+    #[test]
+    fn legacy_transparent_fields_are_ignored_and_usage_tracking_defaults_to_enabled() {
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        let obj = legacy.as_object_mut().unwrap();
+        obj.remove("usageTrackingEnabled");
+        obj.insert("transparentEnabled".to_string(), serde_json::json!(true));
+        obj.insert("transparentLevel".to_string(), serde_json::json!(55));
+
+        let loaded: Settings = serde_json::from_value(legacy).unwrap();
+        assert!(loaded.usage_tracking_enabled);
+
+        let saved = serde_json::to_value(loaded).unwrap();
+        assert!(saved.get("transparentEnabled").is_none());
+        assert!(saved.get("transparentLevel").is_none());
+        assert_eq!(saved["usageTrackingEnabled"], true);
+    }
+
+    #[test]
+    fn usage_tracking_preference_survives_round_trip() {
+        let settings = Settings {
+            usage_tracking_enabled: false,
+            ..Settings::default()
+        };
+        let saved = serde_json::to_value(settings).unwrap();
+        assert_eq!(saved["usageTrackingEnabled"], false);
+        let loaded: Settings = serde_json::from_value(saved).unwrap();
+        assert!(!loaded.usage_tracking_enabled);
     }
 }
 
