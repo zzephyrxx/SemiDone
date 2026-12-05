@@ -936,6 +936,40 @@ mod store_safety_tests {
     }
 
     #[test]
+    fn settings_file_defaults_legacy_language_and_round_trips_each_choice() {
+        use crate::models::LanguageSetting;
+
+        let (root, storage) = container();
+        let settings_file = storage.get_settings_file();
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("language");
+        fs::write(&settings_file, serde_json::to_vec(&legacy).unwrap()).unwrap();
+        assert_eq!(
+            storage.load_settings().unwrap().language,
+            LanguageSetting::System
+        );
+
+        for (language, serialized) in [
+            (LanguageSetting::System, "system"),
+            (LanguageSetting::ZhCn, "zh-CN"),
+            (LanguageSetting::EnUs, "en-US"),
+        ] {
+            storage
+                .save_settings(&Settings {
+                    language,
+                    ..Settings::default()
+                })
+                .unwrap();
+            let json: serde_json::Value =
+                serde_json::from_slice(&fs::read(&settings_file).unwrap()).unwrap();
+            assert_eq!(json["language"], serialized);
+            assert_eq!(storage.load_settings().unwrap().language, language);
+        }
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn settings_file_loads_legacy_json_and_round_trips_font_config_on_disk() {
         use crate::models::{FontConfig, SceneFontSelection, Settings};
 

@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import React, { useId, type RefObject } from 'react';
 import { AlertTriangle, X } from '../ui/icons';
 import { Overlay } from '../ui/Overlay';
@@ -36,9 +37,10 @@ export default function ConfirmDialog({
   onClose,
   icon,
   role = 'alertdialog',
-  closeLabel = '关闭确认弹窗',
+  closeLabel,
   returnFocus,
 }: ConfirmDialogProps) {
+  const { t } = useI18n();
   const titleId = useId();
   const descriptionId = useId();
 
@@ -63,7 +65,7 @@ export default function ConfirmDialog({
           <button
             type="button"
             onClick={onClose}
-            aria-label={closeLabel}
+            aria-label={closeLabel ?? t('dialog.confirmCloseAria')}
             className="dialog-close-button p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
           >
             <X className="w-4 h-4" />

@@ -42,6 +42,7 @@
             "core:path:default",
             "core:event:default",
             "core:window:default",
+            "core:window:allow-set-title",
             "core:window:allow-set-always-on-top",
             "core:window:allow-set-size",
             "core:window:allow-set-size-constraints",

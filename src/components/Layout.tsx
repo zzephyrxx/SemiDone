@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import React, { useContext, useState, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { NavLink, UNSAFE_DataRouterStateContext, useLocation, useNavigate } from 'react-router-dom';
@@ -23,6 +24,7 @@ import { PageTransition } from '../ui/PageTransition';
 const INACTIVE_CLOCK = { isActive: false, currentMode: 'work', timeLeft: 0, cycle: 0 };
 
 export default function Layout() {
+  const { t } = useI18n();
   const nav = useRef<HTMLElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
@@ -56,19 +58,19 @@ export default function Layout() {
   const handleCloseApp = () => {
     if (settings.closeToTray !== false) {
       if (!isTauri()) {
-        toast.info('关闭到托盘仅在桌面应用中可用');
+        toast.info(t('nav.closeToTrayDesktopOnly'));
         return;
       }
       // Route every window shape through Rust's native close policy.
       // exit_app bypasses CloseRequested and destroys the tray as well.
       void invoke('close_main_window').catch((error) => {
         console.error('Failed to close window to tray:', error);
-        toast.error('关闭到托盘失败，请重试');
+        toast.error(t('nav.closeToTrayFailed'));
       });
       return;
     }
     if (settings.collapseMode !== 'expanded') {
-      void Promise.resolve(toggleIsCollapsed()).then(() => setShowCloseConfirm(true)).catch(() => toast.error('请先展开窗口再退出应用'));
+      void Promise.resolve(toggleIsCollapsed()).then(() => setShowCloseConfirm(true)).catch(() => toast.error(t('nav.expandBeforeExit')));
       return;
     }
     setShowCloseConfirm(true);
@@ -79,7 +81,7 @@ export default function Layout() {
       await invoke('exit_app');
     } catch (error) {
       console.error('Failed to close app:', error);
-      toast.error('退出应用失败，请重试或从托盘退出');
+      toast.error(t('nav.exitAppFailed'));
     }
   };
 
@@ -92,7 +94,7 @@ export default function Layout() {
       return (
         <img 
           src={settings.avatar} 
-          alt="Avatar" 
+          alt=""
           className="w-8 h-8 shrink-0 rounded-full object-cover"
         />
       );
@@ -174,7 +176,7 @@ export default function Layout() {
           >
             <img
               src="/Logo3D.png"
-              alt="Logo3D"
+              alt=""
               className="w-10 h-10 flex-shrink-0"
             />
             
@@ -188,15 +190,15 @@ export default function Layout() {
                   pomodoro.currentMode === 'break' ? 'bg-green-100 text-green-700' :
                   'bg-purple-100 text-purple-700'
                 }`}>
-                  {pomodoro.currentMode === 'work' ? '专注' :
-                   pomodoro.currentMode === 'break' ? '短休息' :
-                   '长休息'}
+                  {pomodoro.currentMode === 'work' ? t('nav.pomodoroWork') :
+                   pomodoro.currentMode === 'break' ? t('nav.pomodoroBreak') :
+                   t('nav.pomodoroLongBreak')}
                 </div>
                 <div className="bar-pomodoro-timer font-mono text-lg font-bold text-foreground">
                   {formatTime(pomodoro.timeLeft)}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  第 {pomodoro.cycle + 1} 个
+                  {t('nav.pomodoroCycle', { cycle: pomodoro.cycle + 1 })}
                 </div>
                 <div
                   data-testid="pomodoro-status-dot"
@@ -209,17 +211,17 @@ export default function Layout() {
                 quote={currentQuote}
                 className="bar-quote text-sm font-medium text-foreground"
                 align="left"
-                aria-label="励志短语"
+                aria-label={t('nav.quoteAriaLabel')}
               />
             )}
           </div>
         ) : (
           <div
-            aria-label="拖动 SemiDone 窗口"
+            aria-label={t('nav.dragWindow')}
             className="workspace-brand flex items-center gap-2 cursor-grab active:cursor-grabbing"
             style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           >
-            <img src="/Logo3D.png" alt="Logo3D" className="w-10 h-10" />
+            <img src="/Logo3D.png" alt="" className="w-10 h-10" />
             <span className="workspace-wordmark font-semibold text-foreground">SemiDone</span>
           </div>
         )}
@@ -234,11 +236,11 @@ export default function Layout() {
               setIsUserProfileOpen(true);
             }}
             className="workspace-profile flex items-center gap-2 p-1 rounded-lg hover:bg-accent transition-colors"
-            title="我的信息"
+            title={t('nav.profile')}
           >
             {getUserAvatarDisplay()}
             <span className="max-w-[120px] truncate text-sm text-muted-foreground hidden sm:block">
-              {settings.username || '用户'}
+              {settings.username || t('nav.defaultUser')}
             </span>
           </button>
           )}
@@ -252,8 +254,8 @@ export default function Layout() {
                 ? 'text-primary hover:bg-accent'
                 : 'hover:bg-accent text-muted-foreground hover:text-foreground'
             }`}
-            title={settings.collapseMode === 'bar' ? '展开窗口' :
-                  settings.useCapsuleMode ? '折叠为悬浮球' : '折叠为条状'}
+            title={settings.collapseMode === 'bar' ? t('nav.expandWindow') :
+                  settings.useCapsuleMode ? t('nav.collapseToBall') : t('nav.collapseToBar')}
           >
             {settings.collapseMode === 'bar' ? (
               <ChevronsDown className="w-5 h-5" />
@@ -273,7 +275,7 @@ export default function Layout() {
                 ? 'text-primary hover:bg-accent'
                 : 'hover:bg-accent text-muted-foreground hover:text-foreground'
             }`}
-            title={settings.isPinned ? '取消置顶' : '置顶窗口'}
+            title={settings.isPinned ? t('nav.unpinWindow') : t('nav.pinWindow')}
           >
             {settings.isPinned ? (
               <Pin className="w-5 h-5" />
@@ -287,7 +289,7 @@ export default function Layout() {
             <>
               {settings.zenMode?.enabled && <button type="button" onClick={() => void setZenMode({ active: true })}
                 className="p-2 rounded-full text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                title="进入 Zen 模式" aria-label="进入 Zen 模式" aria-pressed={false}>
+                title={t('nav.enterZenMode')} aria-label={t('nav.enterZenMode')} aria-pressed={false}>
                 <ZenIcon className="w-5 h-5" />
               </button>}
             </>
@@ -297,7 +299,7 @@ export default function Layout() {
           <button
             onClick={handleCloseApp}
             className="p-2 rounded-full hover:bg-destructive/10 hover:text-destructive transition-colors"
-            title={settings.closeToTray !== false ? '关闭到托盘' : settings.collapseMode === 'bar' ? '展开并关闭应用' : '关闭应用'}
+            title={settings.closeToTray !== false ? t('nav.closeToTray') : settings.collapseMode === 'bar' ? t('nav.expandAndClose') : t('nav.closeApp')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -309,16 +311,18 @@ export default function Layout() {
         <div className="workspace-body">
           <aside className="workspace-navigation">
             <Surface role="navigation">
-            <nav ref={nav} className="workspace-nav ui-selection-host" aria-label="主导航">
+            <nav ref={nav} className="workspace-nav ui-selection-host" aria-label={t('nav.ariaLabel')}>
               <span className="ui-selection-indicator ui-selection-indicator--fill" aria-hidden="true" />
               <span className="ui-selection-indicator ui-selection-indicator--optics" aria-hidden="true"><Surface role="selection" /></span>
               {[
-                { to: '/', label: '待办', icon: ListTodo },
-                { to: '/task-calendar', label: '日历', icon: CalendarDays },
-                { to: '/usage-stats', label: settings.usageTrackingEnabled ? '统计' : '番茄钟', icon: settings.usageTrackingEnabled ? ChartNoAxesCombined : Timer },
-                { to: '/settings', label: '设置', icon: Settings, showUpdateDot: hasUpdate },
+                { to: '/', label: t('nav.tasks'), icon: ListTodo },
+                { to: '/task-calendar', label: t('nav.calendar'), icon: CalendarDays },
+                { to: '/usage-stats', label: settings.usageTrackingEnabled ? t('nav.stats') : t('nav.pomodoro'), icon: settings.usageTrackingEnabled ? ChartNoAxesCombined : Timer },
+                { to: '/settings', label: t('nav.settings'), icon: Settings, showUpdateDot: hasUpdate },
               ].map(({ to, label, icon: Icon, showUpdateDot }) => (
                 <NavLink key={to} to={to} end={to === '/'} data-nav-to={to} draggable={false}
+                  title={showUpdateDot ? t('update.availableHint') : undefined}
+                  aria-description={showUpdateDot ? t('update.availableHint') : undefined}
                   className={({ isActive }) => `workspace-nav-link ${isActive ? 'is-active' : ''}`}>
                   <Icon size={19} strokeWidth={1.8} />
                   <span>{label}</span>
@@ -333,7 +337,7 @@ export default function Layout() {
               ))}
             </nav>
             </Surface>
-            <div className="workspace-nav-footer"><span className="workspace-status-dot" />本地保存，安心专注</div>
+            <div className="workspace-nav-footer"><span className="workspace-status-dot" />{t('app.footerTagline')}</div>
           </aside>
           <main className={`workspace-content ${location.pathname === '/' ? 'workspace-content--home' : ''}`}>
             <PageTransition />

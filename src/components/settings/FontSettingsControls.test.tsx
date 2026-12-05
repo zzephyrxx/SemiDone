@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import GeneralSettingsSection from './GeneralSettingsSection';
 import AppearanceSettingsSection from './AppearanceSettingsSection';
 import LiquidGlassRuntime from '../LiquidGlassRuntime';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -157,24 +158,60 @@ describe('4-scene font settings controls', () => {
     });
   });
 
+  it('switches the settings copy and all four font previews in place from the language selector', async () => {
+    function SettingsHarness() {
+      const settings = useSettingsStore(state => state.settings);
+      const updateSettings = useSettingsStore(state => state.updateSettings);
+      return (
+        <>
+          <GeneralSettingsSection settings={settings} onToggleAutoStart={() => {}} onToggleCapsuleMode={() => {}}
+            onLanguageChange={language => void updateSettings({ language })} />
+          <AppearanceSettingsSection settings={settings} {...noopActions} />
+        </>
+      );
+    }
+
+    render(<SettingsHarness />);
+    const language = screen.getByRole('combobox', { name: '界面语言' });
+    expect(language).toHaveValue('system');
+    expect(screen.getAllByRole('button', { name: /中文字体$/ })).toHaveLength(4);
+    expect(screen.getByTestId('font-preview-ui')).toHaveTextContent('今日专注与设置');
+
+    fireEvent.change(language, { target: { value: 'en-US' } });
+
+    const englishSelector = await screen.findByRole('combobox', { name: 'Language' });
+    expect(englishSelector).toBe(language);
+    expect(englishSelector).toHaveValue('en-US');
+    expect(screen.queryByRole('button', { name: /中文字体|Chinese Font/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: / Font$/ })).toHaveLength(4);
+    expect(screen.getByTestId('font-preview-ui')).toHaveTextContent('Navigation & Settings');
+    expect(screen.getByTestId('font-preview-zen')).toHaveTextContent('Focus on one thing at a time');
+    expect((await settingsApi.getSettings()).data?.language).toBe('en-US');
+
+    fireEvent.change(englishSelector, { target: { value: 'zh-CN' } });
+    await screen.findByRole('combobox', { name: '界面语言' });
+    expect(screen.getAllByRole('button', { name: /中文字体$/ })).toHaveLength(4);
+  });
+
   it('shows only English font pickers when language is English', () => {
     const onFontConfigChange = vi.fn();
+    useSettingsStore.setState({ settings: { ...baseSettings, language: 'en-US' } });
     render(
       <AppearanceSettingsSection
-        settings={{ ...baseSettings, language: 'en' }}
+        settings={useSettingsStore.getState().settings}
         {...noopActions}
         onFontConfigChange={onFontConfigChange}
       />,
     );
 
-    for (const label of ['界面字体', '待办字体', '数字字体', 'Zen 专注字体']) {
-      expect(screen.queryByRole('button', { name: `${label}中文字体` })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: `${label}英文字体` })).toBeVisible();
+    for (const label of ['Interface', 'Tasks', 'Numbers', 'Zen Focus']) {
+      expect(screen.queryByRole('button', { name: `${label} Chinese Font` })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: `${label} Font` })).toBeVisible();
     }
 
-    fireEvent.click(screen.getByRole('button', { name: '界面字体英文字体' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Interface Font' }));
     fireEvent.click(
-      within(screen.getByRole('listbox', { name: '界面字体英文字体' })).getByRole('option', {
+      within(screen.getByRole('listbox', { name: 'Interface Font' })).getByRole('option', {
         name: /Inter/,
       }),
     );

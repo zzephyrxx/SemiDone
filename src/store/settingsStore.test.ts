@@ -119,6 +119,37 @@ describe('settings action notifications', () => {
     useSettingsStore.setState({ settings: { ...defaultSettings }, loading: false });
   });
 
+  it('defaults legacy settings to the system language and restores explicit choices from storage', async () => {
+    mocks.getSettings.mockResolvedValueOnce({ success: true, data: defaultSettings });
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().settings.language).toBe('system');
+
+    await useSettingsStore.getState().updateSettings({ language: 'en-US' });
+    const persisted = mocks.updateSettings.mock.lastCall?.[0];
+    expect(persisted.language).toBe('en-US');
+
+    mocks.getSettings.mockResolvedValueOnce({ success: true, data: persisted });
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().settings.language).toBe('en-US');
+
+    await useSettingsStore.getState().resetSettings();
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ language: 'system' }));
+    expect(useSettingsStore.getState().settings.language).toBe('system');
+  });
+
+  it('persists rapid changes in order without losing a simultaneous appearance change', async () => {
+    const settings = useSettingsStore.getState();
+    await Promise.all([
+      settings.updateSettings({ language: 'zh-CN' }),
+      settings.updateSettings({ accentColor: '#8b5cf6' }),
+      settings.updateSettings({ language: 'en-US' }),
+    ]);
+
+    const final = { language: 'en-US', accentColor: '#8b5cf6' };
+    expect(useSettingsStore.getState().settings).toMatchObject(final);
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith(expect.objectContaining(final));
+  });
+
   it('toggles capsule mode without a success popup', async () => {
     await useSettingsStore.getState().toggleCapsuleMode();
 

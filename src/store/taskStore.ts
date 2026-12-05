@@ -1,3 +1,4 @@
+import { t, tAppError } from '../i18n/runtime';
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import type { Task, TaskStats, CreateTaskRequest, UpdateTaskRequest, TaskFilter, RecurrenceRule, SortConfig } from '../types';
@@ -323,11 +324,11 @@ export const useTaskStore = create<TaskState>()(devtools(
           set({ tasks: response.data, filteredTasks });
           get().refreshStats();
         } else {
-          toast.error(response.error || '加载待办失败');
+          toast.error(tAppError(response.error, 'task.loadFailed'));
         }
       } catch (error) {
         console.error('Load tasks error:', error);
-        toast.error('加载待办失败');
+        toast.error(t('task.loadFailed'));
       } finally {
         set({ loading: false });
       }
@@ -344,11 +345,11 @@ export const useTaskStore = create<TaskState>()(devtools(
           });
           get().refreshStats();
         } else {
-          toast.error(response.error || '创建待办失败');
+          toast.error(tAppError(response.error, 'task.createFailed'));
         }
       } catch (error) {
         console.error('Create task error:', error);
-        toast.error('创建待办失败');
+        toast.error(t('task.createFailed'));
       }
     },
     
@@ -366,12 +367,12 @@ export const useTaskStore = create<TaskState>()(devtools(
           get().refreshStats();
           return true;
         } else {
-          toast.error(response.error || '更新待办失败');
+          toast.error(tAppError(response.error, 'task.updateFailed'));
           return false;
         }
       } catch (error) {
         console.error('Update task error:', error);
-        toast.error('更新待办失败');
+        toast.error(t('task.updateFailed'));
         return false;
       }
     },
@@ -391,11 +392,11 @@ export const useTaskStore = create<TaskState>()(devtools(
           });
           get().refreshStats();
         } else {
-          toast.error(response.error || '删除待办失败');
+          toast.error(tAppError(response.error, 'task.deleteFailed'));
         }
       } catch (error) {
         console.error('Delete task error:', error);
-        toast.error('删除待办失败');
+        toast.error(t('task.deleteFailed'));
       }
     },
     
@@ -455,7 +456,7 @@ export const useTaskStore = create<TaskState>()(devtools(
       if (!wasCompleted && get().tasks.find(item => item.id === id)?.completed) {
         const currentTasks = get().tasks;
         if (currentTasks.length > 0 && currentTasks.every(item => item.completed)) {
-          get().showCelebration('所有待办已完成', true);
+          get().showCelebration(t('task.allCompletedCelebration'), true);
         }
       }
       } finally { completingTaskIds.delete(id); }

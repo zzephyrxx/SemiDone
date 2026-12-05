@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { Surface } from '../ui/Surface';
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Search, X, ListTodo } from '../ui/icons';
@@ -14,6 +15,7 @@ import UsageButton from '../components/UsageButton';
 import HomeContextHeader from '../components/HomeContextHeader';
 
 export default function Home() {
+  const { t } = useI18n();
   const {
     filteredTasks,
     loading,
@@ -65,31 +67,31 @@ export default function Home() {
 
   const getEmptyStateMessage = () => {
     if (searchQuery) {
-      return `没有找到包含 "${searchQuery}" 的待办`;
+      return t('home.emptySearch', { query: searchQuery });
     }
     
     switch (filter) {
       case 'completed':
-        return '还没有完成的待办';
+        return t('home.emptyCompleted');
       case 'pending':
-        return '没有待完成的待办';
+        return t('home.emptyPending');
       case 'overdue':
-        return '没有逾期的待办';
+        return t('home.emptyOverdue');
       case 'today':
-        return '今天没有到期的待办';
+        return t('home.emptyToday');
       default:
-        return theme === 'light' ? '暂无待办，点击添加新待办' : '还没有待办哦，要不要添加一个？';
+        return theme === 'light' ? t('home.emptyAllLight') : t('home.emptyAllDark');
     }
   };
 
   return (
-    <div ref={setScrollRoot} className="home-page h-full min-h-0 overflow-y-auto bg-transparent text-foreground" role="region" aria-label="待办页面">
+    <div ref={setScrollRoot} className="home-page h-full min-h-0 overflow-y-auto bg-transparent text-foreground" role="region" aria-label={t('home.regionLabel')}>
       <div className="home-page-content workspace-page">
       <HomeContextHeader />
       <Surface
         htmlRole="region"
         className={`home-overview${usageTrackingEnabled ? '' : ' home-overview--compact'}`}
-        aria-label={usageTrackingEnabled ? '任务与使用概览' : '任务概览'}
+        aria-label={usageTrackingEnabled ? t('home.overviewAndUsageLabel') : t('home.overviewLabel')}
       >
         <TaskStats collapsed={statsBarCollapsed} onCollapsedChange={setStatsBarCollapsed} />
         {usageTrackingEnabled && <UsageButton />}
@@ -101,8 +103,8 @@ export default function Home() {
           <Search className="home-search-icon absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <input
             type="text"
-            placeholder="搜索待办…"
-            aria-label="搜索待办"
+            placeholder={t('home.searchPlaceholder')}
+            aria-label={t('home.searchAriaLabel')}
             value={searchQuery}
             onChange={(e) => useTaskStore.getState().setSearchQuery(e.target.value)}
             className="w-full pl-10 pr-9 py-2 bg-card border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary text-foreground placeholder-muted-foreground text-sm"
@@ -110,7 +112,7 @@ export default function Home() {
           {searchQuery && (
             <button
               onClick={() => useTaskStore.getState().setSearchQuery('')}
-              aria-label="清除搜索"
+              aria-label={t('home.clearSearch')}
               className="home-search-clear absolute right-3 top-1/2 transform -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
             >
               <X size={15} />
@@ -123,7 +125,7 @@ export default function Home() {
           className="home-add-button px-3 py-2 bg-primary text-primary-foreground rounded-xl hover:bg-primary/90 transition-colors flex items-center gap-1.5 text-sm font-medium flex-shrink-0"
         >
           <Plus className="w-4 h-4" />
-          <span>新建待办</span>
+          <span>{t('home.newTask')}</span>
         </button>
       </div>
 
@@ -134,7 +136,7 @@ export default function Home() {
 
       {/* Task List */}
       <AnimatedTaskList tasks={filteredTasks} editingTaskId={editingTaskId} resetKey={taskListResetKey} scrollRoot={scrollRoot} scrollInset={narrowWindow ? 107.4 : 42}
-        empty={loading ? <div className="home-loading" role="status">正在载入待办…</div> : (
+        empty={loading ? <div className="home-loading" role="status">{t('home.loading')}</div> : (
         <div className="home-empty">
           <div className="text-center py-8">
             <div className="home-empty-icon" aria-hidden="true"><ListTodo size={28} strokeWidth={1.5} /></div>
@@ -146,7 +148,7 @@ export default function Home() {
                 onClick={() => setShowQuickAdd(true)}
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors shadow-sm text-sm"
               >
-                {completedCount > 0 ? '继续添加待办' : theme === 'light' ? '创建第一个待办' : '开始添加待办吧'}
+                {completedCount > 0 ? t('home.addMoreTasks') : theme === 'light' ? t('home.createFirstTask') : t('home.startAddingTasks')}
               </button>
             )}
           </div>
@@ -154,7 +156,7 @@ export default function Home() {
       )} />
       </div>
 
-      <Overlay open={showQuickAdd} label="新建待办" onClose={() => setShowQuickAdd(false)} returnFocus={newTaskButton}>
+      <Overlay open={showQuickAdd} label={t('home.newTask')} onClose={() => setShowQuickAdd(false)} returnFocus={newTaskButton}>
         <QuickAddTask onClose={() => setShowQuickAdd(false)} />
       </Overlay>
     </div>

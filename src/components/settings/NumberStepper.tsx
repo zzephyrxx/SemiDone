@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp } from '../../ui/icons';
 
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export default function NumberStepper({ label, min, max, value, suffix = '', onChange }: Props) {
+  const { t } = useI18n();
   const id = useId();
   const [draft, setDraft] = useState(String(value));
   const draftRef = useRef(String(value));
@@ -154,7 +156,7 @@ export default function NumberStepper({ label, min, max, value, suffix = '', onC
       </div>
       <div className="zen-stepper-buttons">
         {[1, -1].map((direction) => <button key={direction} type="button"
-          aria-label={`${direction > 0 ? '增加' : '减少'}${label}`}
+          aria-label={t(direction > 0 ? 'settings.zen.stepperIncrease' : 'settings.zen.stepperDecrease', { label })}
           disabled={direction > 0 ? displayedNumber >= max : displayedNumber <= min}
           onPointerDown={(event) => {
             if (event.button !== 0) return;

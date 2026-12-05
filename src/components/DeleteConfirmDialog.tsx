@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from '../ui/icons';
@@ -13,6 +14,7 @@ interface DeleteConfirmDialogProps {
 }
 
 export default function DeleteConfirmDialog({ isOpen, task, onConfirm, onCancel }: DeleteConfirmDialogProps) {
+  const { t } = useI18n();
   const { root, present } = useDialogMotion(isOpen && Boolean(task));
   if (!present || !task) return null;
 
@@ -28,7 +30,7 @@ export default function DeleteConfirmDialog({ isOpen, task, onConfirm, onCancel 
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-5 h-5 text-red-500" />
-            <h3 id="delete-task-title" className="text-lg font-semibold text-foreground">确认删除</h3>
+            <h3 id="delete-task-title" className="text-lg font-semibold text-foreground">{t('dialog.deleteTitle')}</h3>
           </div>
           <button
             onClick={onCancel}
@@ -41,7 +43,7 @@ export default function DeleteConfirmDialog({ isOpen, task, onConfirm, onCancel 
         {/* Content */}
         <div className="mb-4">
           <p className="text-sm text-muted-foreground mb-2">
-            确定要删除以下待办事项吗？此操作无法撤销。
+            {t('dialog.deleteMessage')}
           </p>
           <div className="bg-accent/50 rounded-md p-3 border-l-4 border-red-500">
             <p className="font-medium text-foreground text-sm">{task.title}</p>
@@ -59,13 +61,13 @@ export default function DeleteConfirmDialog({ isOpen, task, onConfirm, onCancel 
             onClick={onCancel}
             className="flex-1 px-3 py-1.5 text-sm border border-border rounded-md text-foreground hover:bg-accent transition-colors"
           >
-            取消
+            {t('common.cancel')}
           </button>
           <button
             onClick={onConfirm}
             className="flex-1 px-3 py-1.5 text-sm bg-red-500 text-white rounded-md hover:bg-red-600 transition-colors"
           >
-            删除
+            {t('common.delete')}
           </button>
         </div>
       </Surface>

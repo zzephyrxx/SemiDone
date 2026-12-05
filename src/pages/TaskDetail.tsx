@@ -1,3 +1,4 @@
+import { formatLocalizedDate, formatLocalizedDateTime, formatShortDateTime, useI18n } from '../i18n';
 import { Surface } from '../ui/Surface';
 import React, { useCallback, useContext, useState, useEffect, useId, useRef } from 'react';
 import {
@@ -62,6 +63,7 @@ function NavigationBlockerBridge({
 type PendingLeaveAction = 'back' | 'cancel' | null;
 
 export default function TaskDetail() {
+  const { resolvedLanguage, t } = useI18n();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const dataRouterContext = useContext(UNSAFE_DataRouterContext);
@@ -234,12 +236,12 @@ export default function TaskDetail() {
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
           <div className="text-6xl mb-4">🔍</div>
-          <div className="text-lg text-muted-foreground mb-4">待办不存在</div>
+          <div className="text-lg text-muted-foreground mb-4">{t('task.notFound')}</div>
           <button
             onClick={() => navigate('/')}
             className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
           >
-            返回首页
+            {t('task.backHome')}
           </button>
         </div>
       </div>
@@ -248,7 +250,7 @@ export default function TaskDetail() {
 
   const handleSave = async (): Promise<boolean> => {
     if (!title.trim()) {
-      toast.error('请输入待办标题');
+      toast.error(t('task.titleRequired'));
       return false;
     }
 
@@ -383,7 +385,7 @@ export default function TaskDetail() {
   const handleSaveAndLeave = async () => {
     if (isSaving || isDiscarding) return;
     if (!title.trim()) {
-      toast.error('请输入待办标题');
+      toast.error(t('task.titleRequired'));
       closeUnsavedDialog();
       document.getElementById('task-detail-title')?.focus();
       return;
@@ -438,7 +440,7 @@ export default function TaskDetail() {
       return result !== false;
     } catch (error) {
       console.error('Update subtasks error:', error);
-      toast.error('更新子任务失败');
+      toast.error(t('task.updateSubtasksFailed'));
       return false;
     }
   };
@@ -472,7 +474,7 @@ export default function TaskDetail() {
           className="flex items-center space-x-2 text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft className="w-5 h-5" />
-          <span>返回</span>
+          <span>{t('common.back')}</span>
         </button>
         
         <div className="flex items-center gap-2">
@@ -482,7 +484,7 @@ export default function TaskDetail() {
                 onClick={() => void handleCancelEdit()}
                 className="px-4 py-2 text-muted-foreground hover:text-foreground transition-colors"
               >
-                取消
+                {t('common.cancel')}
               </button>
               
               <button
@@ -493,12 +495,12 @@ export default function TaskDetail() {
                 {isSaving ? (
                   <>
                     <div className="w-4 h-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin"></div>
-                    <span>保存中...</span>
+                    <span>{t('common.saving')}</span>
                   </>
                 ) : (
                   <>
                     <Save className="w-4 h-4" />
-                    <span>保存</span>
+                    <span>{t('common.save')}</span>
                   </>
                 )}
               </button>
@@ -515,8 +517,8 @@ export default function TaskDetail() {
                   setSubtasks(sortSubtasks(task.subtasks));
                   setIsEditing(true);
                 }}
-                aria-label="编辑待办"
-                title="编辑待办"
+                aria-label={t('task.editTask')}
+                title={t('task.editTask')}
                 className="task-detail-icon-button text-primary"
               >
                 <Edit3 className="w-4 h-4" aria-hidden="true" />
@@ -525,9 +527,9 @@ export default function TaskDetail() {
               <button
                 onClick={() => setShowDeleteDialog(true)}
                 disabled={isDeleting}
-                aria-label={isDeleting ? '正在删除待办' : '删除待办'}
+                aria-label={isDeleting ? t('task.deletingTask') : t('task.deleteTask')}
                 aria-busy={isDeleting}
-                title="删除待办"
+                title={t('task.deleteTask')}
                 className="task-detail-icon-button task-detail-icon-button--danger disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isDeleting ? (
@@ -549,7 +551,7 @@ export default function TaskDetail() {
           <div>
             <label htmlFor="task-detail-title" className="block text-sm font-medium text-muted-foreground mb-2 flex items-center">
               <Type className="w-4 h-4 mr-2" />
-              待办标题
+              {t('task.titleLabel')}
             </label>
             {isEditing ? (
               <AutosizeTextarea
@@ -561,7 +563,7 @@ export default function TaskDetail() {
                 maxHeight={240}
                 resetKey={`${task.id}:${isEditing}`}
                 className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-xl font-semibold"
-                placeholder="输入待办标题..."
+                placeholder={t('task.titlePlaceholder')}
                 maxLength={100}
               />
             ) : (
@@ -575,7 +577,7 @@ export default function TaskDetail() {
           <div>
             <label htmlFor="task-detail-description" className="block text-sm font-medium text-muted-foreground mb-2 flex items-center">
               <AlignLeft className="w-4 h-4 mr-2" />
-              待办描述
+              {t('task.descriptionLabel')}
             </label>
             {isEditing ? (
               <div>
@@ -587,9 +589,9 @@ export default function TaskDetail() {
                   resizable
                   minHeight={64}
                   resetKey={`${task.id}:${isEditing}`}
-                  resizeHandleLabel="拖动调整待办描述高度"
+                  resizeHandleLabel={t('task.resizeDescriptionLabel')}
                   className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground min-h-16 max-h-[40vh]"
-                  placeholder="添加待办描述..."
+                  placeholder={t('task.descriptionPlaceholder')}
                   rows={task.description?.trim() ? 3 : 2}
                   maxLength={500}
                 />
@@ -600,7 +602,7 @@ export default function TaskDetail() {
             ) : (
               <div className="task-detail-text task-detail-description task-detail-selectable text-foreground whitespace-pre-wrap" data-empty={!task.description?.trim()}>
                 {task.description?.trim() ? task.description : (
-                  <span className="text-muted-foreground italic">暂无描述</span>
+                  <span className="text-muted-foreground italic">{t('task.noDescription')}</span>
                 )}
               </div>
             )}
@@ -638,13 +640,13 @@ export default function TaskDetail() {
         <div className="lg:col-span-1 space-y-3">
           {/* 详情模块 */}
           <Surface className="bg-card border border-border rounded-lg p-3 space-y-3">
-            <h3 className="task-detail-section-heading flex items-center gap-2 font-semibold text-foreground"><Info className="h-4 w-4 text-muted-foreground" />详情</h3>
+            <h3 className="task-detail-section-heading flex items-center gap-2 font-semibold text-foreground"><Info className="h-4 w-4 text-muted-foreground" />{t('task.detailsHeading')}</h3>
             
             {/* 优先级 */}
             <div className="flex items-center justify-between">
               <div className="flex items-center text-sm text-foreground">
                 <Flag className="w-4 h-4 mr-2 text-muted-foreground" />
-                <span>优先级</span>
+                <span>{t('task.priorityLabel')}</span>
               </div>
               {isEditing ? (
                 <div className="flex space-x-1 w-3/5">
@@ -669,14 +671,14 @@ export default function TaskDetail() {
             <div className="task-detail-due-row task-detail-field-row flex items-center justify-between gap-3">
               <div className="flex shrink-0 items-center text-sm text-foreground">
                 <Calendar className="w-4 h-4 mr-2 text-muted-foreground" />
-                <span>截止日期</span>
+                <span>{t('task.dueDateLabel')}</span>
               </div>
               {isEditing ? (
                 <div className="task-detail-field-control">
                   <button
                     type="button"
                     ref={dateButtonRef}
-                    aria-label="设置截止日期"
+                    aria-label={t('task.setDueDate')}
                     aria-haspopup="dialog"
                     aria-expanded={showDatePicker}
                     aria-controls={showDatePicker ? datePickerId : undefined}
@@ -685,8 +687,8 @@ export default function TaskDetail() {
                   >
                     {dueDate ? (() => {
                       const date = parseDueDate(dueDate)?.date ?? new Date(dueDate);
-                      return isNaN(date.getTime()) ? '设置日期' : date.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-                    })() : '设置日期'}
+                      return isNaN(date.getTime()) ? t('task.setDate') : formatShortDateTime(date, resolvedLanguage);
+                    })() : t('task.setDate')}
                   </button>
                   
                   <DueDateDialog open={showDatePicker} id={datePickerId} value={dueDate} returnFocus={dateButtonRef}
@@ -698,7 +700,7 @@ export default function TaskDetail() {
                 <div className="text-right">
                   {task.dueDate ? (
                     <div className="space-y-0.5">
-                      <div className="text-sm font-medium text-foreground">{(parseDueDate(task.dueDate)?.date ?? new Date(task.dueDate)).toLocaleDateString()}</div>
+                      <div className="text-sm font-medium text-foreground">{formatLocalizedDate(parseDueDate(task.dueDate)?.date ?? new Date(task.dueDate), resolvedLanguage)}</div>
                       {!task.completed && (
                         <div className={`text-sm ${getDateColor(task.dueDate)}`}>
                           {formatDate(task.dueDate)}
@@ -706,7 +708,7 @@ export default function TaskDetail() {
                       )}
                     </div>
                   ) : (
-                    <span className="text-sm text-muted-foreground italic">未设置</span>
+                    <span className="text-sm text-muted-foreground italic">{t('task.dueNotSet')}</span>
                   )}
                 </div>
               )}
@@ -716,7 +718,7 @@ export default function TaskDetail() {
             <div className="task-detail-field-row flex items-center justify-between gap-3">
               <div className="flex items-center text-sm text-foreground">
                 <Repeat className="w-4 h-4 mr-2 text-muted-foreground" />
-                <span>重复</span>
+                <span>{t('task.repeatLabel')}</span>
               </div>
               {isEditing ? (
                 <div className="task-detail-field-control">
@@ -733,7 +735,7 @@ export default function TaskDetail() {
                       {formatRecurrenceText(task.recurrence)}
                     </span>
                   ) : (
-                    <span className="text-sm text-muted-foreground italic">不重复</span>
+                    <span className="text-sm text-muted-foreground italic">{t('task.noRepeat')}</span>
                   )}
                 </div>
               )}
@@ -743,13 +745,13 @@ export default function TaskDetail() {
             <div className="flex items-center justify-between">
               <div className="flex items-center text-sm text-foreground">
                 <Clock className="w-4 h-4 mr-2 text-muted-foreground" />
-                <span>创建时间</span>
+                <span>{t('task.createdAtLabel')}</span>
               </div>
               <div className="text-sm text-muted-foreground">
                 {task.createdAt ? (() => {
                   const date = new Date(task.createdAt);
-                  return isNaN(date.getTime()) ? '日期格式错误' : date.toLocaleString();
-                })() : '未知'}
+                  return isNaN(date.getTime()) ? t('task.invalidDate') : formatLocalizedDateTime(date, resolvedLanguage);
+                })() : t('common.unknown')}
               </div>
             </div>
 
@@ -758,12 +760,12 @@ export default function TaskDetail() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center text-sm text-foreground">
                   <Clock12 className="w-4 h-4 mr-2 text-muted-foreground" />
-                  <span>更新时间</span>
+                  <span>{t('task.updatedAtLabel')}</span>
                 </div>
                 <div className="text-sm text-muted-foreground">
                   {(() => {
                     const date = new Date(task.updatedAt);
-                    return isNaN(date.getTime()) ? '日期格式错误' : date.toLocaleString();
+                    return isNaN(date.getTime()) ? t('task.invalidDate') : formatLocalizedDateTime(date, resolvedLanguage);
                   })()}
                 </div>
               </div>
@@ -772,7 +774,7 @@ export default function TaskDetail() {
 
           {/* 状态模块 - 移到下面 */}
           <Surface className="bg-card border border-border rounded-lg p-3">
-            <label className="block text-sm font-medium text-muted-foreground mb-3">状态</label>
+            <label className="block text-sm font-medium text-muted-foreground mb-3">{t('task.statusLabel')}</label>
             <button
               onClick={handleToggleComplete}
               className={`w-full flex items-center justify-center space-x-2 px-3 py-2 rounded-lg transition-colors font-medium text-sm ${
@@ -782,7 +784,7 @@ export default function TaskDetail() {
               }`}
             >
               {task.completed ? <CheckCircle className="w-4 h-4" /> : <Circle className="w-4 h-4" />}
-              <span>{task.completed ? '已完成' : '标记为完成'}</span>
+              <span>{task.completed ? t('task.completedStatus') : t('task.markAsComplete')}</span>
             </button>
           </Surface>
         </div>
@@ -791,25 +793,25 @@ export default function TaskDetail() {
       {/* Unsaved Changes Confirmation Dialog */}
       <ConfirmDialog
         isOpen={showUnsavedDialog}
-        title="放弃未保存的修改？"
-        description="当前待办有未保存的编辑内容。你可以先保存再离开，或直接放弃修改。"
+        title={t('task.unsavedTitle')}
+        description={t('task.unsavedDescription')}
         onClose={closeUnsavedDialog}
         actions={[
           {
-            label: '继续编辑',
+            label: t('task.continueEditing'),
             variant: 'secondary',
             onClick: closeUnsavedDialog,
             disabled: isSaving || isDiscarding,
           },
           {
-            label: '放弃修改',
+            label: t('task.discardChanges'),
             variant: 'danger',
             onClick: () => void handleDiscardAndLeave(),
             disabled: isSaving,
             loading: isDiscarding,
           },
           {
-            label: '保存并离开',
+            label: t('task.saveAndLeave'),
             variant: 'primary',
             onClick: () => void handleSaveAndLeave(),
             disabled: isDiscarding,

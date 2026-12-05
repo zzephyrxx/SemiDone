@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import { isAppStore } from '../../platform/distribution';
 import { GlassButton } from '../../ui/GlassButton';
 import { Surface } from '../../ui/Surface';
@@ -61,6 +62,7 @@ export default function DataSettingsSection({
   onExport,
   onClear,
 }: DataSettingsSectionProps) {
+  const { t } = useI18n();
   return (
     <Surface
       as="section"
@@ -71,7 +73,7 @@ export default function DataSettingsSection({
       <div className="mb-3 flex items-center gap-2 px-1">
         <Database className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
         <h2 id="data-settings-title" className="text-base font-semibold text-foreground">
-          数据与同步
+          {t('settings.data.title')}
         </h2>
       </div>
 
@@ -79,11 +81,11 @@ export default function DataSettingsSection({
         <DataRow
           icon={<ChartNoAxesCombined className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />}
           iconClass="bg-emerald-500/10"
-          title="使用统计"
-          description="记录使用时长并展示统计图表，关闭后保留历史数据与番茄钟"
+          title={t('settings.data.usageTitle')}
+          description={t('settings.data.usageDesc')}
           actions={(
             <SettingSwitch
-              label="使用统计"
+              label={t('settings.data.usageAria')}
               checked={usageTrackingEnabled}
               onChange={() => onUsageTrackingChange?.(!usageTrackingEnabled)}
               accentClass="bg-primary"
@@ -94,16 +96,16 @@ export default function DataSettingsSection({
         <DataRow
           icon={<Cloud className="h-5 w-5 text-sky-600 dark:text-sky-400" />}
           iconClass="bg-sky-500/10"
-          title="启用同步"
+          title={t('settings.data.syncTitle')}
           badge={(
             <span className="settings-coming-soon-badge inline-flex items-center rounded-full border border-border/70 bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-              敬请期待
+              {t('common.comingSoon')}
             </span>
           )}
-          description="局域网多端同步功能规划中，敬请期待"
+          description={t('settings.data.syncDesc')}
           actions={(
             <SettingSwitch
-              label="启用同步"
+              label={t('settings.data.syncAria')}
               checked={false}
               disabled
               onChange={() => {}}
@@ -115,15 +117,15 @@ export default function DataSettingsSection({
         <DataRow
           icon={<FileDown className="h-5 w-5 text-blue-600 dark:text-blue-400" />}
           iconClass="bg-blue-500/10"
-          title="记录导出"
-          description="导出待办记录为 Markdown 格式"
+          title={t('settings.data.exportTitle')}
+          description={t('settings.data.exportDesc')}
           actions={(
             <GlassButton
               type="button"
               onClick={onExport}
               className={`${baseButtonClass} text-primary hover:text-primary/80`}
             >
-              导出
+              {t('common.export')}
             </GlassButton>
           )}
         />
@@ -131,10 +133,10 @@ export default function DataSettingsSection({
         <DataRow
           icon={<Folder className="h-5 w-5 text-orange-600 dark:text-orange-400" />}
           iconClass="bg-orange-500/10"
-          title="数据目录"
+          title={t('settings.data.dirTitle')}
           description={(
             <span title={dataDir}>
-              {isAppStore ? '数据保存在本机应用容器中' : (dataDir || '正在读取数据目录…')}
+              {isAppStore ? t('settings.data.dirAppStore') : (dataDir || t('settings.data.dirLoading'))}
             </span>
           )}
           actions={(
@@ -143,8 +145,8 @@ export default function DataSettingsSection({
                 type="button"
                 onClick={onOpenDirectory}
                 className={`${baseButtonClass} text-primary hover:text-primary/80`}
-                aria-label="打开数据目录"
-                title="在文件管理器中打开"
+                aria-label={t('settings.data.openDirAria')}
+                title={t('settings.data.openDirTooltip')}
               >
                 <ExternalLink className="h-4 w-4" />
               </GlassButton>
@@ -153,9 +155,9 @@ export default function DataSettingsSection({
                   type="button"
                   onClick={onChangeDirectory}
                   className={`${baseButtonClass} text-primary hover:text-primary/80`}
-                  title="更改数据目录"
+                  title={t('settings.data.changeDirTooltip')}
                 >
-                  更改
+                  {t('common.change')}
                 </GlassButton>
               )}
             </>
@@ -165,15 +167,15 @@ export default function DataSettingsSection({
         <DataRow
           icon={<FolderLock className="h-5 w-5 text-red-600 dark:text-red-400" />}
           iconClass="bg-red-500/10"
-          title="数据管理"
-          description="清除应用数据和缓存"
+          title={t('settings.data.manageTitle')}
+          description={t('settings.data.manageDesc')}
           actions={(
             <GlassButton
               type="button"
               onClick={onClear}
               className={`${baseButtonClass} text-destructive hover:text-destructive/80`}
             >
-              清除数据
+              {t('settings.data.clearBtn')}
             </GlassButton>
           )}
         />

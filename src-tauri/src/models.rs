@@ -347,6 +347,17 @@ impl Default for FontConfig {
     }
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LanguageSetting {
+    #[serde(rename = "zh-CN", alias = "zh")]
+    ZhCn,
+    #[serde(rename = "en-US", alias = "en")]
+    EnUs,
+    #[default]
+    #[serde(rename = "system", other)]
+    System,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
     pub theme: String,
@@ -356,6 +367,8 @@ pub struct Settings {
     pub font_scale: u16,
     #[serde(rename = "fontConfig", default, skip_serializing_if = "Option::is_none")]
     pub font_config: Option<FontConfig>,
+    #[serde(default)]
+    pub language: LanguageSetting,
     #[serde(rename = "animationsEnabled", default = "default_animations_enabled")]
     pub animations_enabled: bool,
     #[serde(rename = "floatingBallAnimationEnabled", default = "default_animations_enabled")]
@@ -425,6 +438,7 @@ impl Default for Settings {
             accent_color: None,
             font_scale: default_font_scale(),
             font_config: None,
+            language: LanguageSetting::default(),
             animations_enabled: true,
             floating_ball_animation_enabled: true,
             window_shadow_enabled: None,

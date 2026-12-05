@@ -1,3 +1,4 @@
+import { getResolvedLanguage, normalizeLanguageSetting, setActiveLanguageSetting, syncDocumentLanguage, t, tAppError } from '../i18n/runtime';
 import {
   canAnimateWindow,
   enterWindowMode,
@@ -48,6 +49,7 @@ const defaultSettings: Settings = {
   accentColor: undefined,
   fontScale: 100,
   fontConfig: cloneDefaultFontConfig(),
+  language: 'system',
   animationsEnabled: true,
   floatingBallAnimationEnabled: true,
   windowShadowEnabled: isAppStore,
@@ -66,10 +68,17 @@ const defaultSettings: Settings = {
   usageTrackingEnabled: true,
 };
 
-let appearancePersistenceQueue: Promise<void> = Promise.resolve();
+let settingsPersistenceQueue: Promise<void> = Promise.resolve();
 let zenModeTransitionQueue: Promise<void> = Promise.resolve();
 let autoStartUpdating = false;
 let collapseTransitionPending = false;
+
+function queueSettingsWrite<T>(write: () => Promise<T>): Promise<T> {
+  const pending = settingsPersistenceQueue.then(write);
+  settingsPersistenceQueue = pending.then(() => undefined, () => undefined);
+  return pending;
+}
+
 
 const EXPANDED_WINDOW_SIZE_CONSTRAINTS = {
   minWidth: FULL_WINDOW_MINIMUM.width,
@@ -98,7 +107,7 @@ async function updateZenMode(updates: Partial<ZenModeSettings>): Promise<void> {
       await setZenWindowMode(requested.active);
     } catch (error) {
       console.error('Switch Zen window geometry failed:', error);
-      toast.error('切换 Zen 窗口大小失败');
+      toast.error(t('settingsStore.switchZenGeometryFailed'));
       return;
     }
   }
@@ -118,20 +127,19 @@ async function updateZenMode(updates: Partial<ZenModeSettings>): Promise<void> {
     }
   };
   // Serialize live color/slider updates so an older write cannot win on disk.
-  const persistenceTask = appearancePersistenceQueue.then(() =>
+  const persistenceTask = queueSettingsWrite(() =>
     api.settings.updateSettings(useSettingsStore.getState().settings),
   );
-  appearancePersistenceQueue = persistenceTask.then(() => undefined, () => undefined);
   try {
     const response = await persistenceTask;
     if (!response.success) {
       await rollbackIfCurrent();
-      toast.error(response.error || '保存 Zen 模式设置失败');
+      toast.error(tAppError(response.error, 'settingsStore.saveZenFailed'));
     }
   } catch (error) {
     await rollbackIfCurrent();
     console.error('Update Zen mode settings error:', error);
-    toast.error('保存 Zen 模式设置失败');
+    toast.error(t('settingsStore.saveZenFailed'));
   }
 }
 
@@ -162,6 +170,7 @@ export const useSettingsStore = create<SettingsState>()(devtools(
               usageTrackingEnabled: storedSettings.usageTrackingEnabled !== false,
               fontScale: normalizeFontScale(storedSettings.fontScale),
               fontConfig: normalizeFontConfig(storedSettings.fontConfig),
+              language: normalizeLanguageSetting(storedSettings.language),
               animationsEnabled: storedSettings.animationsEnabled !== false,
               floatingBallAnimationEnabled: storedSettings.floatingBallAnimationEnabled !== false,
               windowShadowEnabled: storedSettings.windowShadowEnabled ?? isAppStore,
@@ -229,7 +238,7 @@ export const useSettingsStore = create<SettingsState>()(devtools(
               set((state) => ({ settings: {
                 ...state.settings, zenMode: { ...loadedSettings.zenMode, active: false },
               } }));
-              toast.error('恢复 Zen 窗口大小失败，已返回完整模式');
+              toast.error(t('settingsStore.restoreZenGeometryFailed'));
             }
           } else {
             console.warn('Load settings failed:', response.error);
@@ -247,47 +256,44 @@ export const useSettingsStore = create<SettingsState>()(devtools(
       },
       
       updateSettings: async (updates: Partial<Settings>) => {
-        const currentSettings = get().settings;
-        const newSettings = {
-          ...currentSettings,
-          ...updates,
-          ...('accentColor' in updates ? { accentColor: normalizeAccentColor(updates.accentColor) } : {}),
-          ...(updates.fontScale !== undefined ? { fontScale: normalizeFontScale(updates.fontScale) } : {}),
-          ...('fontConfig' in updates ? { fontConfig: normalizeFontConfig(updates.fontConfig) } : {}),
-          ...(updates.liquidGlass ? { liquidGlass: normalizeGlassPresetSettings(updates.liquidGlass) } : {}),
-          ...(updates.zenMode ? { zenMode: normalizeZenModeSettings(updates.zenMode) } : {}),
-        };
-        
-        let nativePinChanged = false;
-        const rollbackPin = async () => {
-          if (!nativePinChanged) return;
-          nativePinChanged = false;
-          try { await setNativeWindowTopmost(currentSettings.isPinned); }
-          catch (error) { console.warn('Failed to restore native pin state:', error); }
-        };
-        try {
-          if (updates.isPinned !== undefined && updates.isPinned !== currentSettings.isPinned) {
-            await setNativeWindowTopmost(newSettings.isPinned);
-            nativePinChanged = true;
-          }
-          const response = await api.settings.updateSettings(newSettings);
-          if (response.success) {
-            set({ settings: newSettings });
-            
-            // 应用主题变化
-            if (updates.theme) {
-              document.documentElement.setAttribute('data-theme', updates.theme);
+        await queueSettingsWrite(async () => {
+          const currentSettings = get().settings;
+          const normalizedUpdates = {
+            ...updates,
+            ...('language' in updates ? { language: normalizeLanguageSetting(updates.language) } : {}),
+            ...('accentColor' in updates ? { accentColor: normalizeAccentColor(updates.accentColor) } : {}),
+            ...(updates.fontScale !== undefined ? { fontScale: normalizeFontScale(updates.fontScale) } : {}),
+            ...('fontConfig' in updates ? { fontConfig: normalizeFontConfig(updates.fontConfig) } : {}),
+            ...(updates.liquidGlass ? { liquidGlass: normalizeGlassPresetSettings(updates.liquidGlass) } : {}),
+            ...(updates.zenMode ? { zenMode: normalizeZenModeSettings(updates.zenMode) } : {}),
+          };
+
+          let nativePinChanged = false;
+          const rollbackPin = async () => {
+            if (!nativePinChanged) return;
+            nativePinChanged = false;
+            try { await setNativeWindowTopmost(currentSettings.isPinned); }
+            catch (error) { console.warn('Failed to restore native pin state:', error); }
+          };
+          try {
+            if (updates.isPinned !== undefined && updates.isPinned !== currentSettings.isPinned) {
+              await setNativeWindowTopmost(updates.isPinned);
+              nativePinChanged = true;
             }
-          
-          } else {
+            const response = await api.settings.updateSettings({ ...currentSettings, ...normalizedUpdates });
+            if (response.success) {
+              // Preserve live appearance changes queued while this write was in flight.
+              set((state) => ({ settings: { ...state.settings, ...normalizedUpdates } }));
+            } else {
+              await rollbackPin();
+              toast.error(tAppError(response.error, 'settingsStore.saveFailed'));
+            }
+          } catch (error) {
             await rollbackPin();
-            toast.error(response.error || '保存设置失败');
+            console.error('Update settings error:', error);
+            toast.error(t('settingsStore.saveFailed'));
           }
-        } catch (error) {
-          await rollbackPin();
-          console.error('Update settings error:', error);
-          toast.error('保存设置失败');
-        }
+        });
       },
       
       setTheme: async (theme: Theme) => {
@@ -314,24 +320,20 @@ export const useSettingsStore = create<SettingsState>()(devtools(
           });
         };
 
-        const persistenceTask = appearancePersistenceQueue.then(() =>
+        const persistenceTask = queueSettingsWrite(() =>
           api.settings.updateSettings(get().settings),
-        );
-        appearancePersistenceQueue = persistenceTask.then(
-          () => undefined,
-          () => undefined,
         );
 
         try {
           const response = await persistenceTask;
           if (!response.success) {
             rollbackIfCurrent();
-            toast.error(response.error || '保存液态玻璃设置失败');
+            toast.error(tAppError(response.error, 'settingsStore.saveLiquidGlassFailed'));
           }
         } catch (error) {
           rollbackIfCurrent();
           console.error('Update liquid glass settings error:', error);
-          toast.error('保存液态玻璃设置失败');
+          toast.error(t('settingsStore.saveLiquidGlassFailed'));
         }
       },
 
@@ -360,24 +362,20 @@ export const useSettingsStore = create<SettingsState>()(devtools(
           });
         };
 
-        const persistenceTask = appearancePersistenceQueue.then(() =>
+        const persistenceTask = queueSettingsWrite(() =>
           api.settings.updateSettings(get().settings),
-        );
-        appearancePersistenceQueue = persistenceTask.then(
-          () => undefined,
-          () => undefined,
         );
 
         try {
           const response = await persistenceTask;
           if (!response.success) {
             rollbackIfCurrent();
-            toast.error(response.error || '保存字体设置失败');
+            toast.error(tAppError(response.error, 'settingsStore.saveFontFailed'));
           }
         } catch (error) {
           rollbackIfCurrent();
           console.error('Update font config error:', error);
-          toast.error('保存字体设置失败');
+          toast.error(t('settingsStore.saveFontFailed'));
         }
       },
 
@@ -397,19 +395,19 @@ export const useSettingsStore = create<SettingsState>()(devtools(
           await setNativeWindowTopmost(newPinnedState);
           
           // 先更新本地状态，再保存到后端
-          set({ settings: { ...currentSettings, isPinned: newPinnedState } });
+          set((state) => ({ settings: { ...state.settings, isPinned: newPinnedState } }));
           // 应用主题变化（如果需要）
           document.documentElement.setAttribute('data-theme', currentSettings.theme);
 
           // 异步保存到后端，不阻塞UI
           try {
-            await api.settings.updateSettings({ ...currentSettings, isPinned: newPinnedState });
+            await queueSettingsWrite(() => api.settings.updateSettings(get().settings));
           } catch (saveError) {
             console.warn('Failed to save pin state to backend:', saveError);
           }
         } catch (error) {
           console.error('Failed to toggle pinned state:', error);
-          toast.error('切换置顶状态失败');
+          toast.error(t('settingsStore.togglePinFailed'));
         }
       },
       
@@ -506,13 +504,12 @@ export const useSettingsStore = create<SettingsState>()(devtools(
           }
           
           // 窗口尺寸与约束调整完毕后再切换 DOM：避免在 60x60 小视口内强排首页，也不再阻塞等待 WebGL
-          const newSettings = { 
-            ...currentSettings, 
+          set((state) => ({ settings: {
+            ...state.settings,
             isCollapsed: newCollapsedState,
             collapseMode: newCollapseMode,
-            isEdgeSnapped: false // 重置吸附状态
-          };
-          set({ settings: newSettings });
+            isEdgeSnapped: false,
+          } }));
           if (animated || isAppStore) {
             await enterWindowMode(
               newCollapsedState ? 'expanded' : currentSettings.collapseMode,
@@ -522,13 +519,13 @@ export const useSettingsStore = create<SettingsState>()(devtools(
           
           // 异步保存到后端
           try {
-            await api.settings.updateSettings(newSettings);
+            await queueSettingsWrite(() => api.settings.updateSettings(get().settings));
           } catch (saveError) {
             console.warn('Failed to save collapse state to backend:', saveError);
           }
         } catch (error) {
           console.error('Failed to toggle collapsed state:', error);
-          toast.error('切换折叠状态失败');
+          toast.error(t('settingsStore.toggleCollapseFailed'));
         } finally {
           try { await finishWindowTransition(); }
           catch (error) { console.warn('Failed to restore window after transition:', error); }
@@ -541,29 +538,23 @@ export const useSettingsStore = create<SettingsState>()(devtools(
         const newCapsuleMode = !currentSettings.useCapsuleMode;
         
         try {
-          const newSettings = {
-            ...currentSettings,
-            useCapsuleMode: newCapsuleMode
-          };
-          
-          set({ settings: newSettings });
+          set((state) => ({ settings: { ...state.settings, useCapsuleMode: newCapsuleMode } }));
           
           // 异步保存到后端
           try {
-            await api.settings.updateSettings(newSettings);
+            await queueSettingsWrite(() => api.settings.updateSettings(get().settings));
           } catch (saveError) {
             console.warn('Failed to save capsule mode to backend:', saveError);
           }
         } catch (error) {
           console.error('Failed to toggle capsule mode:', error);
-          toast.error('切换胶囊模式失败');
+          toast.error(t('settingsStore.toggleCapsuleFailed'));
         }
       },
       
       setEdgeSnap: async (snapped: boolean, position?: 'left' | 'right') => {
         const currentSettings = get().settings;
-        const newSettings = {
-          ...currentSettings,
+        const edgeSettings = {
           isEdgeSnapped: snapped,
           edgePosition: position || currentSettings.edgePosition || 'right'
         };
@@ -580,7 +571,7 @@ export const useSettingsStore = create<SettingsState>()(devtools(
               PhysicalPosition,
             } = await import('@tauri-apps/api/window');
             const monitor = await currentMonitor();
-            if (!monitor) throw new Error('无法识别悬浮球所在显示器');
+            if (!monitor) throw new Error(t('settingsStore.edgeSnapNoMonitor'));
 
             const logicalSize = 30;
             const physicalSize = Math.round(logicalSize * monitor.scaleFactor);
@@ -605,11 +596,11 @@ export const useSettingsStore = create<SettingsState>()(devtools(
             await appWindow.setSizeConstraints(fixedWindowSizeConstraints(60, 60));
           }
           
-          set({ settings: newSettings });
+          set((state) => ({ settings: { ...state.settings, ...edgeSettings } }));
           
           // 异步保存到后端
           try {
-            await api.settings.updateSettings(newSettings);
+            await queueSettingsWrite(() => api.settings.updateSettings(get().settings));
           } catch (saveError) {
             console.warn('Failed to save edge snap state to backend:', saveError);
           }
@@ -628,22 +619,22 @@ export const useSettingsStore = create<SettingsState>()(devtools(
         try {
           const response = await api.autostart.setAutostartEnabled(!get().settings.autoStart);
           if (!response.success || typeof response.data !== 'boolean') {
-            toast.error(response.error || '设置自启动失败');
+            toast.error(tAppError(response.error, 'settingsStore.autoStartFailed'));
             return;
           }
           // The OS is authoritative; a rejected operation must not flip the switch.
           const newSettings = { ...get().settings, autoStart: response.data };
           set({ settings: newSettings });
           try {
-            const saved = await api.settings.updateSettings(newSettings);
-            if (!saved.success) toast.error('自启动已更改，但保存设置失败，请稍后重试');
+            const saved = await queueSettingsWrite(() => api.settings.updateSettings(get().settings));
+            if (!saved.success) toast.error(t('settingsStore.autoStartSaveFailed'));
           } catch (error) {
             console.error('Save autostart preference failed:', error);
-            toast.error('自启动已更改，但保存设置失败，请稍后重试');
+            toast.error(t('settingsStore.autoStartSaveFailed'));
           }
         } catch (error) {
           console.error('[Autostart] Failed to toggle autostart:', error);
-          toast.error('设置自启动失败');
+          toast.error(t('settingsStore.autoStartFailed'));
         } finally {
           autoStartUpdating = false;
         }
@@ -660,9 +651,17 @@ export const initializeTheme = () => {
   document.documentElement.setAttribute('data-theme', settings.theme);
 };
 
-// 监听主题变化
-useSettingsStore.subscribe(
-  (state) => {
-    document.documentElement.setAttribute('data-theme', state.settings.theme);
-  }
-);
+function syncLanguageSetting(setting: Settings['language']) {
+  setActiveLanguageSetting(setting);
+  syncDocumentLanguage(getResolvedLanguage());
+}
+
+syncLanguageSetting(useSettingsStore.getState().settings.language);
+useSettingsStore.subscribe((state, previous) => {
+  if (state.settings.language !== previous.settings.language) syncLanguageSetting(state.settings.language);
+  if (typeof document !== 'undefined') document.documentElement.dataset.theme = state.settings.theme;
+});
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('languagechange', () => syncDocumentLanguage(getResolvedLanguage()));
+}

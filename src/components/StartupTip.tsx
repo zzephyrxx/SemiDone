@@ -1,15 +1,18 @@
+import { formatReleaseMonth, useI18n } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Sparkles, X, ListTodo, Minimize2, Timer, Palette } from '../ui/icons';
-import { APP_VERSION, RELEASE_FEATURES, RELEASE_MONTH } from '../data/release';
+import { APP_VERSION, RELEASE_MONTH } from '../data/release';
 import { useDialogMotion } from '../ui/useDialogMotion';
 import { Surface } from '../ui/Surface';
 import { useDraggableDialog } from '../ui/useDraggableDialog';
 import { useSettingsStore } from '../store/settingsStore';
 
 const WELCOME_STORAGE_KEY = `welcome_shown_${APP_VERSION}`;
-const FEATURE_ICONS = [ListTodo, Minimize2, Timer, Palette];
+const FEATURE_ICONS = [ListTodo, Minimize2, Timer, Palette] as const;
+const FEATURE_NUMBERS = [0, 1, 2, 3] as const;
 
 export default function StartupTip() {
+  const { resolvedLanguage, t } = useI18n();
   const [show, setShow] = useState(false);
   const [dontShowAgain, setDontShowAgain] = useState(false);
   const primaryActionRef = useRef<HTMLButtonElement>(null);
@@ -47,43 +50,43 @@ export default function StartupTip() {
         data-glass-layout="unified"
         className="welcome-dialog liquid-glass-modal-surface release-dialog"
       >
-        <button type="button" onClick={() => setShow(false)} aria-label="关闭欢迎弹窗" className="welcome-dialog-dismiss release-dismiss">
+        <button type="button" onClick={() => setShow(false)} aria-label={t('startupTip.dismissAriaLabel')} className="welcome-dialog-dismiss release-dismiss">
           <X size={17} />
         </button>
-        <header {...drag.handle} aria-label="拖动公告弹窗" className="dialog-drag-handle welcome-dialog-header release-header">
+        <header {...drag.handle} aria-label={t('startupTip.dragAriaLabel')} className="dialog-drag-handle welcome-dialog-header release-header">
           <div className="welcome-dialog-icon release-mark"><Sparkles size={22} /></div>
           <div>
-            <h2 id="welcome-dialog-title">欢迎使用 SemiDone</h2>
-            <p>V{APP_VERSION} · {RELEASE_MONTH}</p>
+            <h2 id="welcome-dialog-title">{t('startupTip.welcomeTitle')}</h2>
+            <p>V{APP_VERSION} · {formatReleaseMonth(RELEASE_MONTH, resolvedLanguage)}</p>
           </div>
         </header>
         <main className="welcome-dialog-body release-body">
           <section className="release-intro" aria-labelledby="welcome-release-highlights">
-            <span className="release-eyebrow">V{APP_VERSION} 更新内容</span>
-            <h3 id="welcome-release-highlights">少一点忙乱，多一点从容。</h3>
-            <p id="welcome-dialog-intro">从记下一件小事，到安排一天的节奏，事半陪你把注意力留给重要的事。</p>
+            <span className="release-eyebrow">{t('startupTip.whatsNew', { version: APP_VERSION })}</span>
+            <h3 id="welcome-release-highlights">{t('startupTip.headline')}</h3>
+            <p id="welcome-dialog-intro">{t('startupTip.intro')}</p>
             <div className="release-orbit" aria-hidden="true"><span /><span /><span /></div>
           </section>
-          <ul className="release-features" aria-label="版本亮点">
-            {RELEASE_FEATURES.map((feature, index) => {
+          <ul className="release-features" aria-label={t('startupTip.highlightsAriaLabel')}>
+            {FEATURE_NUMBERS.map((index) => {
               const Icon = FEATURE_ICONS[index];
-              return <li key={feature.title}>
+              return <li key={index}>
                 <span className="release-feature-icon" aria-hidden="true"><Icon size={19} /></span>
-                <div><h4>{feature.title}</h4><p>{feature.description}</p></div>
+                <div><h4>{t(`startupTip.feature${index}.title`)}</h4><p>{t(`startupTip.feature${index}.description`)}</p></div>
               </li>;
             })}
           </ul>
-          <aside className="release-note" aria-label="数据与使用提示">
-            <strong>安心记录，定期留存</strong>
-            <p>待办保存在本机，重要记录可在「设置 → 数据」中导出留存。关闭窗口默认收起到托盘，需要时随时唤回。</p>
+          <aside className="release-note" aria-label={t('startupTip.noteAriaLabel')}>
+            <strong>{t('startupTip.noteTitle')}</strong>
+            <p>{t('startupTip.noteBody')}</p>
           </aside>
         </main>
         <footer className="welcome-dialog-footer release-footer">
           <label>
             <input type="checkbox" checked={dontShowAgain} onChange={event => setDontShowAgain(event.target.checked)} />
-            <span>本版本不再显示</span>
+            <span>{t('startupTip.dontShowAgain')}</span>
           </label>
-          <button ref={primaryActionRef} type="button" onClick={handleClose}>开始体验</button>
+          <button ref={primaryActionRef} type="button" onClick={handleClose}>{t('startupTip.getStarted')}</button>
         </footer>
       </Surface>
     </div>
