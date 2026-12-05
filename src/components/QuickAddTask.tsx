@@ -38,6 +38,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
   const titleInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dateButtonRef = useRef<HTMLButtonElement>(null);
+  const submittingRef = useRef(false);
   const datePickerId = useId();
 
   const currentAttachmentSize = attachmentFiles.reduce((sum, file) => sum + file.size, 0);
@@ -113,11 +114,14 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
 
+    if (submittingRef.current) return;
+
     if (!title.trim()) {
       titleInputRef.current?.focus();
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
 
     try {
@@ -197,6 +201,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
       console.error('Create task error:', error);
       toast.error('创建任务失败');
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };

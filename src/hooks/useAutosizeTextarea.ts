@@ -25,6 +25,7 @@ export function useAutosizeTextarea(
   const fontScale = useSettingsStore((state) => normalizeFontScale(state.settings.fontScale));
   const maxHeightRef = useRef(maxHeight);
   maxHeightRef.current = maxHeight;
+  const isComposingRef = useRef(false);
 
   const resolveBounds = useCallback(() => {
     const el = ref.current;
@@ -52,6 +53,30 @@ export function useAutosizeTextarea(
     const borderY = borderTop + borderBottom;
     const { min, max } = resolveBounds();
 
+    // During IME composition (Chinese/Japanese/Korean input), avoid collapsing height to 0px
+    // which causes candidate popup flicker on WKWebView/WebView2. Only grow if needed; full
+    // reconciliation runs on compositionend.
+    if (isComposingRef.current) {
+      const currentHeight = parseFloat(el.style.height) || el.offsetHeight || min;
+      const rawScrollHeight = el.scrollHeight;
+      if (rawScrollHeight > 0) {
+        const contentHeight = Math.ceil(rawScrollHeight + borderY);
+        const floorHeight =
+          manualHeight != null && Number.isFinite(manualHeight)
+            ? Math.max(min, manualHeight)
+            : min;
+        const desiredHeight = Math.max(currentHeight, floorHeight, contentHeight);
+        const nextHeight = max !== undefined ? Math.min(max, desiredHeight) : desiredHeight;
+        if (nextHeight > currentHeight) {
+          el.style.height = `${Math.round(nextHeight)}px`;
+        }
+        el.style.overflowY = contentHeight > nextHeight ? 'auto' : 'hidden';
+      }
+      return;
+    }
+
+    const prevScrollTop = el.scrollTop;
+
     // Reset height temporarily so scrollHeight reflects true content height on both WKWebView and WebView2.
     el.style.height = '0px';
     const rawScrollHeight = el.scrollHeight;
@@ -77,6 +102,9 @@ export function useAutosizeTextarea(
 
     el.style.height = `${Math.round(nextHeight)}px`;
     el.style.overflowY = contentHeight > nextHeight ? 'auto' : 'hidden';
+    if (prevScrollTop > 0 && el.scrollTop !== prevScrollTop) {
+      el.scrollTop = prevScrollTop;
+    }
   }, [ref, enabled, manualHeight, resolveBounds]);
 
   useLayoutEffect(() => {
@@ -104,6 +132,16 @@ export function useAutosizeTextarea(
           });
     observer?.observe(el);
 
+    const handleCompositionStart = () => {
+      isComposingRef.current = true;
+    };
+    const handleCompositionEnd = () => {
+      isComposingRef.current = false;
+      syncHeight();
+    };
+    el.addEventListener('compositionstart', handleCompositionStart);
+    el.addEventListener('compositionend', handleCompositionEnd);
+
     const handleWindowResize = () => syncHeight();
     window.addEventListener('resize', handleWindowResize);
 
@@ -124,6 +162,9 @@ export function useAutosizeTextarea(
     });
 
     return () => {
+      isComposingRef.current = false;
+      el.removeEventListener('compositionstart', handleCompositionStart);
+      el.removeEventListener('compositionend', handleCompositionEnd);
       observer?.disconnect();
       styleObserver?.disconnect();
       window.removeEventListener('resize', handleWindowResize);

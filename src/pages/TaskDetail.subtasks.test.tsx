@@ -3,7 +3,8 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, Link, Outlet, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import TaskDetail, { hasTaskDetailChanges } from './TaskDetail';
+import TaskDetail from './TaskDetail';
+import { hasTaskDetailChanges } from '../utils/taskDetailDirty';
 import { useTaskStore } from '../store/taskStore';
 import { useSettingsStore } from '../store/settingsStore';
 import type { Task } from '../types';
@@ -269,5 +270,42 @@ describe('TaskDetail subtasks edit mode and dirty guard', () => {
     fireEvent.click(within(navDialog).getByRole('button', { name: '放弃修改' }));
 
     await screen.findByText('应用设置页');
+  });
+
+  it('preserves optimistic read-mode subtask addition across unrelated parent re-renders while in flight', async () => {
+    const taskWithoutSubtasks: Task = {
+      ...taskWithSubtasks,
+      id: 'task-sub-empty',
+      subtasks: undefined,
+    };
+
+    let resolveSave!: (value: boolean) => void;
+    const updateTask = vi.fn().mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+
+    renderDetail(taskWithoutSubtasks, updateTask);
+
+    const input = screen.getByRole('textbox', { name: '添加子任务' });
+    fireEvent.change(input, { target: { value: '首条乐观子任务' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    // Optimistic item appears immediately
+    expect(screen.getByText('首条乐观子任务')).toBeVisible();
+
+    // Trigger an unrelated store re-render while save is still pending (task.subtasks is still undefined)
+    useTaskStore.setState((state) => ({
+      tasks: [...state.tasks],
+    }));
+
+    // Optimistic subtask must not be clobbered by the parent re-render
+    expect(screen.getByText('首条乐观子任务')).toBeVisible();
+
+    resolveSave(true);
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '添加子任务' })).not.toBeDisabled());
+    expect(screen.getByText('首条乐观子任务')).toBeVisible();
   });
 });

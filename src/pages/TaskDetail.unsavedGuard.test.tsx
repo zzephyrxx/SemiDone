@@ -5,7 +5,8 @@ import { createMemoryRouter, Link, Outlet, RouterProvider } from 'react-router-d
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Layout from '../components/Layout';
-import TaskDetail, { hasTaskDetailChanges } from './TaskDetail';
+import TaskDetail from './TaskDetail';
+import { hasTaskDetailChanges } from '../utils/taskDetailDirty';
 import { useTaskStore } from '../store/taskStore';
 import { useSettingsStore } from '../store/settingsStore';
 import type { Attachment, Task } from '../types';
@@ -445,5 +446,52 @@ describe('TaskDetail unsaved changes guard', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('does not delete removed attachments if updateTask fails, and resets blocker cleanly', async () => {
+    const existingAttachment: Attachment = {
+      id: 'existing-att-1',
+      name: 'spec.pdf',
+      size: 4096,
+      type: 'application/pdf',
+      path: 'attachments/task-1/spec.pdf',
+      createdAt: '2026-07-17T08:00:00Z',
+    };
+    const taskWithAtt: Task = { ...baseTask, attachments: [existingAttachment] };
+    const updateTask = vi.fn().mockResolvedValue(false);
+    renderDataRouterDetail(taskWithAtt, updateTask);
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑待办' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '待办标题' }), { target: { value: '保存失败标题' } });
+    // Upload then navigate away -> save fails
+    fireEvent.click(screen.getByRole('button', { name: '模拟上传临时附件' }));
+    fireEvent.click(screen.getByRole('link', { name: '设置' }));
+
+    const dialog = await screen.findByRole('alertdialog', { name: '放弃未保存的修改？' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存并离开' }));
+
+    await waitFor(() => expect(updateTask).toHaveBeenCalledOnce());
+    // Blocker dialog closes cleanly and stays on edit page
+    await waitFor(() =>
+      expect(screen.queryByRole('alertdialog', { name: '放弃未保存的修改？' })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText('应用设置页')).not.toBeInTheDocument();
+    // Existing attachment was NOT deleted when save failed
+    expect(mocks.deleteAttachment).not.toHaveBeenCalledWith('attachments/task-1/spec.pdf');
+  });
+
+  it('cleans up newly uploaded orphan attachments on unmount even when isDirty returns to false', async () => {
+    const updateTask = vi.fn().mockResolvedValue(true);
+    const { router } = renderDataRouterDetail(baseTask, updateTask);
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑待办' }));
+    fireEvent.click(screen.getByRole('button', { name: '模拟上传临时附件' }));
+    // Navigate away bypassing dirty blocker (e.g., task removed or clean state)
+    useTaskStore.setState({ tasks: [] });
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    await waitFor(() =>
+      expect(mocks.deleteAttachment).toHaveBeenCalledWith('attachments/task-1/temp-upload.png'),
+    );
   });
 });

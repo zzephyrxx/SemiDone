@@ -16,7 +16,8 @@ import {
 } from '../utils/subtasks';
 
 interface TaskSubtasksSectionProps {
-  taskSubtasks: Subtask[];
+  taskId?: string;
+  taskSubtasks?: Subtask[];
   editingSubtasks: Subtask[];
   isEditing: boolean;
   onEditingSubtasksChange: (subtasks: Subtask[]) => void;
@@ -33,6 +34,7 @@ function reindexSubtasks(items: Subtask[]): Subtask[] {
 }
 
 export default function TaskSubtasksSection({
+  taskId,
   taskSubtasks,
   editingSubtasks,
   isEditing,
@@ -43,8 +45,30 @@ export default function TaskSubtasksSection({
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
   const [isMutating, setIsMutating] = useState(false);
   const mutatingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const activeTaskIdRef = useRef(taskId);
+  activeTaskIdRef.current = taskId;
+  const isEditingRef = useRef(isEditing);
+  isEditingRef.current = isEditing;
+  const latestTaskSubtasksRef = useRef(taskSubtasks);
+  latestTaskSubtasksRef.current = taskSubtasks;
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    mutatingRef.current = false;
+    setIsMutating(false);
+    setNewSubtaskTitle('');
+    setReadSubtasks(sortSubtasks(latestTaskSubtasksRef.current));
+  }, [taskId]);
+
+  useEffect(() => {
+    if (mutatingRef.current) return;
     setReadSubtasks(sortSubtasks(taskSubtasks));
   }, [taskSubtasks]);
 
@@ -57,6 +81,8 @@ export default function TaskSubtasksSection({
 
   const handleReadToggle = async (subtaskId: string) => {
     if (mutatingRef.current) return;
+    const requestTaskId = activeTaskIdRef.current;
+    const initialTaskSubtasks = latestTaskSubtasksRef.current;
     const previous = readSubtasks;
     const now = new Date().toISOString();
     const next = reindexSubtasks(
@@ -72,14 +98,20 @@ export default function TaskSubtasksSection({
     setReadSubtasks(next);
     try {
       const ok = await onQuickUpdateSubtasks(next);
+      if (!mountedRef.current || activeTaskIdRef.current !== requestTaskId) return;
       if (!ok) {
         setReadSubtasks(previous);
+      } else if (latestTaskSubtasksRef.current !== initialTaskSubtasks) {
+        setReadSubtasks(sortSubtasks(latestTaskSubtasksRef.current));
       }
     } catch {
+      if (!mountedRef.current || activeTaskIdRef.current !== requestTaskId) return;
       setReadSubtasks(previous);
     } finally {
-      mutatingRef.current = false;
-      setIsMutating(false);
+      if (mountedRef.current && activeTaskIdRef.current === requestTaskId) {
+        mutatingRef.current = false;
+        setIsMutating(false);
+      }
     }
   };
 
@@ -87,6 +119,8 @@ export default function TaskSubtasksSection({
     const trimmed = newSubtaskTitle.trim();
     if (!trimmed || mutatingRef.current) return;
 
+    const requestTaskId = activeTaskIdRef.current;
+    const initialTaskSubtasks = latestTaskSubtasksRef.current;
     const previous = readSubtasks;
     const added = createSubtaskItem(trimmed, previous.length);
     const next = reindexSubtasks([...previous, added]);
@@ -98,16 +132,26 @@ export default function TaskSubtasksSection({
 
     try {
       const ok = await onQuickUpdateSubtasks(next);
+      if (!mountedRef.current || activeTaskIdRef.current !== requestTaskId) return;
       if (!ok) {
         setReadSubtasks(previous);
-        setNewSubtaskTitle(trimmed);
+        if (!isEditingRef.current) {
+          setNewSubtaskTitle(trimmed);
+        }
+      } else if (latestTaskSubtasksRef.current !== initialTaskSubtasks) {
+        setReadSubtasks(sortSubtasks(latestTaskSubtasksRef.current));
       }
     } catch {
+      if (!mountedRef.current || activeTaskIdRef.current !== requestTaskId) return;
       setReadSubtasks(previous);
-      setNewSubtaskTitle(trimmed);
+      if (!isEditingRef.current) {
+        setNewSubtaskTitle(trimmed);
+      }
     } finally {
-      mutatingRef.current = false;
-      setIsMutating(false);
+      if (mountedRef.current && activeTaskIdRef.current === requestTaskId) {
+        mutatingRef.current = false;
+        setIsMutating(false);
+      }
     }
   };
 

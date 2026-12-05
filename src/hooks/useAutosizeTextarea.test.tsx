@@ -176,4 +176,83 @@ describe('useAutosizeTextarea & AutosizeTextarea', () => {
     render(<ControlledEditor initialValue="标题" resizable={false} />);
     expect(screen.queryByRole('separator')).not.toBeInTheDocument();
   });
+
+  it('does not collapse height during IME composition and reconciles smoothly on compositionend', () => {
+    let mockScrollHeight = 88;
+    vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockImplementation(
+      () => mockScrollHeight,
+    );
+
+    render(<ControlledEditor initialValue="中文" minHeight={64} maxHeight={260} />);
+    const textarea = screen.getByRole('textbox', { name: '测试文本域' }) as HTMLTextAreaElement;
+    const handle = screen.getByRole('separator', { name: '拖动调整文本框高度' });
+
+    expect(textarea.style.height).toBe('88px');
+    vi.spyOn(textarea, 'getBoundingClientRect').mockReturnValue({ height: 88 } as DOMRect);
+
+    // Manually drag height taller to 168px
+    fireEvent.pointerDown(handle, { button: 0, clientY: 100 });
+    fireEvent(window, new MouseEvent('pointermove', { clientY: 180 }));
+    fireEvent(window, new MouseEvent('pointerup'));
+    expect(textarea.style.height).toBe('168px');
+
+    // Start IME composition: even if intermediate scrollHeight is smaller, height must not shrink or reset to 0px
+    const observedHeights: string[] = [];
+    const originalSetProperty = CSSStyleDeclaration.prototype.setProperty;
+    const heightDescriptor = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, 'height');
+    if (heightDescriptor?.set) {
+      vi.spyOn(textarea.style, 'height', 'set').mockImplementation(function (
+        this: CSSStyleDeclaration,
+        next: string,
+      ) {
+        observedHeights.push(next);
+        heightDescriptor.set!.call(this, next);
+      });
+    }
+    void originalSetProperty;
+
+    fireEvent.compositionStart(textarea);
+    mockScrollHeight = 96;
+    fireEvent.change(textarea, { target: { value: '中文nihao' } });
+    expect(observedHeights).not.toContain('0px');
+    expect(textarea.style.height).toBe('168px');
+
+    // Composition grows past manualHeight -> expands without collapsing to 0px
+    mockScrollHeight = 204;
+    fireEvent.change(textarea, { target: { value: '中文你好世界多行文本' } });
+    expect(observedHeights).not.toContain('0px');
+    expect(textarea.style.height).toBe('204px');
+
+    // Composition ends with shorter finalized text -> reconciles while honoring manualHeight floor (168px)
+    mockScrollHeight = 110;
+    fireEvent.compositionEnd(textarea);
+    expect(textarea.style.height).toBe('168px');
+  });
+
+  it('cleans up window pointer listeners when unmounted mid-drag or on window blur', () => {
+    const addSpy = vi.spyOn(window, 'addEventListener');
+    const removeSpy = vi.spyOn(window, 'removeEventListener');
+
+    const { unmount } = render(<ControlledEditor initialValue="测试" minHeight={64} maxHeight={260} />);
+    const handle = screen.getByRole('separator', { name: '拖动调整文本框高度' });
+
+    // Start drag and unmount before pointerup
+    fireEvent.pointerDown(handle, { button: 0, clientY: 100 });
+    const moveListener = addSpy.mock.calls.find(([type]) => type === 'pointermove')?.[1];
+    const upListener = addSpy.mock.calls.find(([type]) => type === 'pointerup')?.[1];
+    const cancelListener = addSpy.mock.calls.find(([type]) => type === 'pointercancel')?.[1];
+    const blurListener = addSpy.mock.calls.find(([type]) => type === 'blur')?.[1];
+
+    expect(moveListener).toBeTypeOf('function');
+    expect(upListener).toBeTypeOf('function');
+    expect(cancelListener).toBeTypeOf('function');
+    expect(blurListener).toBeTypeOf('function');
+
+    unmount();
+
+    expect(removeSpy).toHaveBeenCalledWith('pointermove', moveListener);
+    expect(removeSpy).toHaveBeenCalledWith('pointerup', upListener);
+    expect(removeSpy).toHaveBeenCalledWith('pointercancel', cancelListener);
+    expect(removeSpy).toHaveBeenCalledWith('blur', blurListener);
+  });
 });

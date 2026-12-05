@@ -43,6 +43,14 @@ const MARKDOWN_COMPONENTS: Components = {
             toast.error('打开链接失败，请重试');
           });
         }}
+        onAuxClick={(event) => {
+          if (event.button !== 1) return;
+          event.preventDefault();
+          event.stopPropagation();
+          void openExternalUrl(safeHref).catch(() => {
+            toast.error('打开链接失败，请重试');
+          });
+        }}
       >
         {children}
       </a>
