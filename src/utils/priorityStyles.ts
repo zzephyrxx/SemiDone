@@ -1,3 +1,4 @@
+import { t } from '../i18n/runtime';
 import type { Priority } from '../types';
 
 export function getPrioritySurfaceClass(priority: Priority): string {
@@ -31,14 +32,6 @@ export function getPriorityBadgeClass(priority: Priority): string {
 }
 
 export function getPriorityLabel(priority: Priority, format: 'short' | 'full' = 'short'): string {
-  switch (priority) {
-    case 'high':
-      return format === 'full' ? '高优先级' : '高';
-    case 'medium':
-      return format === 'full' ? '中优先级' : '中';
-    case 'low':
-      return format === 'full' ? '低优先级' : '低';
-    default:
-      return format === 'full' ? '中优先级' : '中';
-  }
+  const level = priority === 'high' || priority === 'low' ? priority : 'medium';
+  return t(`priority.${level}${format === 'full' ? 'Full' : 'Short'}`);
 }

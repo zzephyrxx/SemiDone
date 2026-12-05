@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import React, { forwardRef, useEffect, useRef, useState } from 'react';
 import { getViewportMaxHeight, useAutosizeTextarea } from '../hooks/useAutosizeTextarea';
 
@@ -23,13 +24,14 @@ const AutosizeTextarea = forwardRef<HTMLTextAreaElement, AutosizeTextareaProps>(
       resizable = false,
       resetKey,
       containerClassName,
-      resizeHandleLabel = '拖动调整文本框高度',
+      resizeHandleLabel,
       className = '',
       style,
       ...rest
     },
     forwardedRef,
   ) {
+    const { t } = useI18n();
     const internalRef = useRef<HTMLTextAreaElement | null>(null);
     const cleanupDragRef = useRef<(() => void) | null>(null);
     const [manualHeight, setManualHeight] = useState<number | null>(null);
@@ -160,8 +162,8 @@ const AutosizeTextarea = forwardRef<HTMLTextAreaElement, AutosizeTextareaProps>(
         <div
           role="separator"
           aria-orientation="horizontal"
-          aria-label={resizeHandleLabel}
-          title="上下拖动调整高度（双击恢复自动高度）"
+          aria-label={resizeHandleLabel ?? t('task.resizeTextareaDefault')}
+          title={t('task.resizeTextareaTooltip')}
           data-resize-handle="true"
           data-resizing={isResizing ? 'true' : undefined}
           className="autosize-textarea-handle"

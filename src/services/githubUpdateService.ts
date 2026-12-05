@@ -1,3 +1,4 @@
+import { getResolvedLanguage, t } from '../i18n/runtime';
 import { isAppStore } from '../platform/distribution';
 import { isTauri } from '@tauri-apps/api/core';
 import { toLocalDateKey } from '../utils/dueDate';
@@ -157,12 +158,12 @@ async function nativeReleasePageFetch(
 function releaseFromRedirectUrl(url: string): GithubReleaseResponse {
   const parsedUrl = new URL(url);
   if (parsedUrl.origin !== 'https://github.com' || !parsedUrl.pathname.startsWith(RELEASE_TAG_PATH)) {
-    throw new Error('GitHub Release 重定向地址无效');
+    throw new Error(t('update.invalidRedirectUrl'));
   }
 
   const tagName = decodeURIComponent(parsedUrl.pathname.slice(RELEASE_TAG_PATH.length));
   if (!tagName || tagName.includes('/')) {
-    throw new Error('GitHub Release 版本标签无效');
+    throw new Error(t('update.invalidTag'));
   }
 
   return {
@@ -184,7 +185,7 @@ async function checkReleasePageRedirect(
     cache: 'no-store',
   });
   if (!response.ok) {
-    throw new Error(`GitHub Release 页面访问失败（${response.status}）`);
+    throw new Error(t('update.releasePageFailed', { status: response.status }));
   }
 
   return resultFromRelease(currentVersion, releaseFromRedirectUrl(response.url));
@@ -192,10 +193,9 @@ async function checkReleasePageRedirect(
 
 function rateLimitError(response: Response): Error {
   const resetAt = Number.parseInt(response.headers.get('x-ratelimit-reset') || '', 10);
-  const retryMessage = Number.isFinite(resetAt)
-    ? `，请在 ${new Date(resetAt * 1000).toLocaleString('zh-CN', { hour12: false })} 后重试`
-    : '，请稍后重试';
-  return new Error(`GitHub 请求频率受限${retryMessage}`);
+  return new Error(Number.isFinite(resetAt)
+    ? t('update.rateLimitWithTime', { time: new Date(resetAt * 1000).toLocaleString(getResolvedLanguage(), { hour12: false }) })
+    : t('update.rateLimitLater'));
 }
 
 export async function checkForGithubUpdate(
@@ -203,7 +203,7 @@ export async function checkForGithubUpdate(
   fetcher?: UpdateFetcher,
   releasePageFetcher: UpdateFetcher = nativeReleasePageFetch,
 ): Promise<UpdateCheckResult> {
-  if (isAppStore) throw new Error('请通过 App Store 更新');
+  if (isAppStore) throw new Error(t('update.useAppStore'));
   if (!fetcher && isTauri()) {
     return checkReleasePageRedirect(currentVersion, releasePageFetcher);
   }
@@ -223,7 +223,7 @@ export async function checkForGithubUpdate(
         throw rateLimitError(response);
       }
     }
-    throw new Error(`GitHub 更新检查失败（${response.status}）`);
+    throw new Error(t('update.apiFailed', { status: response.status }));
   }
 
   const release = await response.json() as GithubReleaseResponse;

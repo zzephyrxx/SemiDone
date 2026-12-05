@@ -1,3 +1,5 @@
+import { tAppError } from '../i18n/runtime';
+import { formatShortDateTime, useI18n } from '../i18n';
 import { isMacOS } from '../platform/runtime';
 import React, { useCallback, useId, useState, useRef, useEffect } from 'react';
 import { Plus, X, Calendar, Flag, Type, AlignLeft, Paperclip, Repeat, ListTodo, Circle, GripVertical } from '../ui/icons';
@@ -22,6 +24,7 @@ const MAX_ATTACHMENT_SIZE_MB = MAX_ATTACHMENT_SIZE / (1024 * 1024);
 const TOTAL_MAX_ATTACHMENT_SIZE_MB = TOTAL_MAX_ATTACHMENT_SIZE / (1024 * 1024);
 
 export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
+  const { resolvedLanguage, t } = useI18n();
   const { loadTasks } = useTaskStore();
   const { settings } = useSettingsStore();
   const [title, setTitle] = useState('');
@@ -50,20 +53,20 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
 
     const totalSizeAfterAdd = currentAttachmentSize + files.reduce((sum, file) => sum + file.size, 0);
     if (totalSizeAfterAdd > TOTAL_MAX_ATTACHMENT_SIZE) {
-      toast.error(`总附件大小不能超过 ${TOTAL_MAX_ATTACHMENT_SIZE_MB}MB`);
+      toast.error(t('attachments.totalSizeExceeded', { totalMax: TOTAL_MAX_ATTACHMENT_SIZE_MB }));
       return;
     }
 
     const accepted: File[] = [];
     for (const file of files) {
       if (file.size > MAX_ATTACHMENT_SIZE) {
-        toast.error(`文件 "${file.name}" 超过 ${MAX_ATTACHMENT_SIZE_MB}MB 限制`);
+        toast.error(t('attachments.fileSizeExceeded', { name: file.name, maxSize: MAX_ATTACHMENT_SIZE_MB }));
         continue;
       }
 
       const potentialTotal = currentAttachmentSize + accepted.reduce((sum, f) => sum + f.size, 0) + file.size;
       if (potentialTotal > TOTAL_MAX_ATTACHMENT_SIZE) {
-        toast.error(`总附件大小不能超过 ${TOTAL_MAX_ATTACHMENT_SIZE_MB}MB`);
+        toast.error(t('attachments.totalSizeExceeded', { totalMax: TOTAL_MAX_ATTACHMENT_SIZE_MB }));
         break;
       }
 
@@ -73,7 +76,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
     if (accepted.length > 0) {
       setAttachmentFiles((prev) => [...prev, ...accepted]);
     }
-  }, [currentAttachmentSize]);
+  }, [currentAttachmentSize, t]);
 
   useEffect(() => {
     titleInputRef.current?.focus();
@@ -144,7 +147,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
       const response = await api.tasks.createTask(request);
 
       if (!response.success || !response.data) {
-        toast.error(response.error || '创建任务失败');
+        toast.error(tAppError(response.error, 'quickAdd.createTaskFailed'));
         setIsSubmitting(false);
         return;
       }
@@ -201,7 +204,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
       onClose();
     } catch (error) {
       console.error('Create task error:', error);
-      toast.error('创建任务失败');
+      toast.error(t('quickAdd.createTaskFailed'));
     } finally {
       submittingRef.current = false;
       setIsSubmitting(false);
@@ -271,13 +274,13 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
             <Plus className="w-4 h-4 text-primary-foreground" />
           </div>
           <h2 className="text-lg font-semibold text-foreground">
-            {settings.theme === 'light' ? '新建待办' : '添加待办'}
+            {settings.theme === 'light' ? t('quickAdd.titleLight') : t('quickAdd.titleDark')}
           </h2>
         </div>
 
         <button
           onClick={onClose}
-          aria-label="关闭新建待办"
+          aria-label={t('quickAdd.closeAria')}
           className="dialog-close-button p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
         >
           <X className="w-5 h-5" />
@@ -291,9 +294,9 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
             <Type className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <input
               ref={titleInputRef}
-              aria-label="待办标题"
+              aria-label={t('task.titleLabel')}
               type="text"
-              placeholder={settings.theme === 'light' ? '输入待办标题...' : '今天要做什么呢？'}
+              placeholder={settings.theme === 'light' ? t('quickAdd.placeholderLight') : t('quickAdd.placeholderDark')}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="w-full pl-10 pr-4 py-2.5 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground placeholder-muted-foreground"
@@ -311,9 +314,9 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
           <div>
             <label className="block text-sm font-medium text-foreground mb-1.5">
               <Flag className="inline w-4 h-4 mr-1" />
-              优先级
+              {t('taskFilter.sortPriority')}
             </label>
-            <div className="quick-priority-options flex gap-1" role="group" aria-label="优先级">
+            <div className="quick-priority-options flex gap-1" role="group" aria-label={t('taskFilter.sortPriority')}>
               {(['high', 'medium', 'low'] as Priority[]).map((p) => (
                 <button
                   key={p}
@@ -338,13 +341,13 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
           <div>
             <label className="block text-sm font-medium text-foreground mb-1.5">
               <Calendar className="inline w-4 h-4 mr-1" />
-              截止日期
+              {t('task.dueDateLabel')}
             </label>
             <div className="relative">
               <button
                 type="button"
                 ref={dateButtonRef}
-                aria-label="设置截止日期"
+                aria-label={t('task.setDueDate')}
                 aria-expanded={showDatePicker}
                 aria-haspopup="dialog"
                 aria-controls={showDatePicker ? datePickerId : undefined}
@@ -353,13 +356,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
                 }}
                 className="quick-due-date w-full px-2 py-2 text-right bg-background border border-border rounded-lg hover:bg-muted transition-colors text-foreground text-sm"
               >
-                {dueDate ? new Date(dueDate).toLocaleString('zh-CN', {
-                  year: 'numeric',
-                  month: '2-digit',
-                  day: '2-digit',
-                  hour: '2-digit',
-                  minute: '2-digit'
-                }) : '设置截止日期'}
+                {dueDate ? formatShortDateTime(new Date(dueDate), resolvedLanguage) : t('task.setDueDate')}
               </button>
 
               <DueDateDialog open={showDatePicker} id={datePickerId} value={dueDate} returnFocus={dateButtonRef}
@@ -377,7 +374,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
             onClick={() => setShowAdvanced(!showAdvanced)}
             className="text-sm text-primary hover:text-primary/80 transition-colors"
           >
-            {showAdvanced ? '隐藏高级选项' : '显示高级选项'}
+            {showAdvanced ? t('quickAdd.hideAdvanced') : t('quickAdd.showAdvanced')}
           </button>
         </div>
 
@@ -388,18 +385,18 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
             <div>
               <label className="block text-sm font-medium text-foreground mb-2">
                 <AlignLeft className="inline w-4 h-4 mr-1" />
-                描述
+                {t('quickAdd.descriptionLabel')}
               </label>
               <AutosizeTextarea
-                placeholder="添加待办描述..."
+                placeholder={t('task.descriptionPlaceholder')}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                aria-label="待办描述"
+                aria-label={t('task.descriptionLabel')}
                 wrap="soft"
                 resizable
                 minHeight={64}
                 resetKey={showAdvanced}
-                resizeHandleLabel="拖动调整待办描述高度"
+                resizeHandleLabel={t('task.resizeDescriptionLabel')}
                 className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground min-h-16 max-h-[40vh]"
                 rows={2}
                 maxLength={500}
@@ -416,11 +413,11 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
                 className="block text-sm font-medium text-foreground mb-2"
               >
                 <ListTodo className="inline w-4 h-4 mr-1" />
-                子任务{subtasks.length > 0 ? ` (${subtasks.length})` : ''}
+                {t('quickAdd.subtasksLabel')}{subtasks.length > 0 ? ` (${subtasks.length})` : ''}
               </label>
               <div className="space-y-2">
                 {subtasks.length > 0 && (
-                  <ul className="space-y-1" aria-label="初始子任务列表">
+                  <ul className="space-y-1" aria-label={t('quickAdd.initialSubtasksAria')}>
                     {subtasks.map((item, index) => {
                       const isDragging = draggingSubtaskId === item.id;
                       const dropPos = getSubtaskDropPosition(index);
@@ -453,8 +450,8 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
                               disabled={subtasks.length < 2}
                               onPointerDown={handleSubtaskPointerDown(item.id, index)}
                               onKeyDown={handleSubtaskDragKeyDown(item.id, index)}
-                              aria-label={`拖动排序子任务：${item.title}`}
-                              title="拖动调整顺序（可用上下方向键）"
+                              aria-label={t('subtasks.dragAria', { title: item.title })}
+                              title={t('subtasks.dragTooltip')}
                               style={{ touchAction: 'none' }}
                               className="subtask-drag-handle p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted cursor-grab active:cursor-grabbing disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
                             >
@@ -463,7 +460,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
                             <button
                               type="button"
                               onClick={() => handleRemoveSubtask(item.id)}
-                              aria-label={`删除子任务：${item.title}`}
+                              aria-label={t('subtasks.deleteAria', { title: item.title })}
                               className="flex-shrink-0 p-0.5 rounded text-muted-foreground hover:text-red-600 hover:bg-red-50 transition-colors"
                             >
                               <X className="w-3.5 h-3.5" />
@@ -479,8 +476,8 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
                   <input
                     id="quick-add-subtask-input"
                     type="text"
-                    aria-label="添加子任务"
-                    placeholder="输入子任务，按回车添加..."
+                    aria-label={t('subtasks.addAria')}
+                    placeholder={t('quickAdd.subtaskPlaceholder')}
                     value={subtaskDraft}
                     onChange={(e) => setSubtaskDraft(e.target.value)}
                     onKeyDown={(e) => {
@@ -498,11 +495,11 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
                     type="button"
                     onClick={handleAddSubtask}
                     disabled={!subtaskDraft.trim()}
-                    aria-label="确认添加子任务"
+                    aria-label={t('subtasks.confirmAddAria')}
                     className="inline-flex flex-shrink-0 items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground hover:bg-muted disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>添加</span>
+                    <span>{t('common.add')}</span>
                   </button>
                 </div>
               </div>
@@ -512,7 +509,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
             <div>
               <label className="block text-sm font-medium text-foreground mb-2">
                 <Paperclip className="inline w-4 h-4 mr-1" />
-                附件
+                {t('quickAdd.attachmentsLabel')}
               </label>
               <div className="space-y-3">
                 {/* 上传区域 */}
@@ -573,10 +570,10 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
                   />
                   <Paperclip className="w-6 h-6 mx-auto mb-1.5 text-muted-foreground" />
                   <div className="text-sm text-foreground">
-                    点击、拖拽或粘贴上传
+                    {t('attachments.uploadPrompt')}
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">
-                    单文件 ≤{MAX_ATTACHMENT_SIZE_MB}MB · 已用 {formatFileSize(currentAttachmentSize)} / {TOTAL_MAX_ATTACHMENT_SIZE_MB}MB
+                    {t('attachments.uploadLimit', { maxSize: MAX_ATTACHMENT_SIZE_MB, used: formatFileSize(currentAttachmentSize), totalMax: TOTAL_MAX_ATTACHMENT_SIZE_MB })}
                   </div>
                 </div>
 
@@ -584,7 +581,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
                 {attachmentFiles.length > 0 && (
                   <div className="space-y-2">
                     <div className="text-sm font-medium text-foreground">
-                      已添加附件 ({attachmentFiles.length})
+                      {t('attachments.addedCount', { count: attachmentFiles.length })}
                     </div>
                     <div className="grid grid-cols-1 gap-2">
                       {attachmentFiles.map((file, index) => (
@@ -625,7 +622,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
             <div>
               <label className="block text-sm font-medium text-foreground mb-2">
                 <Repeat className="inline w-4 h-4 mr-1" />
-                重复
+                {t('task.repeatLabel')}
               </label>
               <RecurrenceEditor value={recurrence} onChange={setRecurrence} />
             </div>
@@ -635,7 +632,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
         {/* 操作按钮 */}
         <div className="flex items-center justify-between pt-3 border-t border-border">
           <div className="text-xs text-muted-foreground">
-            {isMacOS ? '⌘' : 'Ctrl+'}Enter 快速创建
+            {t('quickAdd.shortcutHint', { shortcut: isMacOS ? '⌘' : 'Ctrl+' })}
           </div>
 
           <div className="flex space-x-3">
@@ -644,12 +641,12 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
               onClick={onClose}
               className="px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
-              取消
+              {t('common.cancel')}
             </button>
 
             <button
               type="submit"
-              aria-label={isSubmitting ? '正在创建待办' : '创建待办'}
+              aria-label={isSubmitting ? t('quickAdd.creatingAria') : t('quickAdd.createAria')}
               aria-busy={isSubmitting}
               disabled={!title.trim() || isSubmitting}
               className="px-6 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center space-x-2"
@@ -657,12 +654,12 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
               {isSubmitting ? (
                 <>
                   <div className="w-4 h-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin"></div>
-                  <span>创建中...</span>
+                  <span>{t('quickAdd.creating')}</span>
                 </>
               ) : (
                 <>
                   <Plus className="w-4 h-4" />
-                  <span>创建</span>
+                  <span>{t('quickAdd.create')}</span>
                 </>
               )}
             </button>

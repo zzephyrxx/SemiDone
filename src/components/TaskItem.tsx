@@ -1,9 +1,9 @@
+import { formatLocalizedDate, useI18n } from '../i18n';
 import { Surface } from '../ui/Surface';
 import { Overlay } from '../ui/Overlay';
 import React, { useState, useRef, useEffect, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
-import { zhCN } from 'date-fns/locale';
 import {
   Calendar,
   Check,
@@ -43,6 +43,7 @@ interface TaskItemProps {
 }
 
 const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
+  const { dateLocale, resolvedLanguage, t } = useI18n();
   const navigate = useNavigate();
   const { toggleTaskComplete, deleteTask, updateTask, editingTaskId, setEditingTaskId, clockTick } = useTaskStore(
     useShallow((state) => ({
@@ -209,16 +210,14 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
   }, [subtaskProgress.total]);
 
   const formatDueDate = (dueDate: string | undefined) => {
-    if (!dueDate) return '未设置';
+    if (!dueDate) return t('task.dueNotSet');
     try {
       const date = parseDueDate(dueDate)?.date ?? new Date(dueDate);
-      if (isNaN(date.getTime())) return '日期格式错误';
-      return formatDistanceToNow(date, {
-        addSuffix: true,
-        locale: zhCN
-      }).replace('大约', '约');
+      if (isNaN(date.getTime())) return t('task.invalidDate');
+      const distance = formatDistanceToNow(date, { addSuffix: true, locale: dateLocale });
+      return resolvedLanguage === 'zh-CN' ? distance.replace('大约', '约') : distance;
     } catch {
-      return '日期格式错误';
+      return t('task.invalidDate');
     }
   };
 
@@ -248,7 +247,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
         setEditingTaskId(null);
         navigate(`/task/${task.id}`);
       }}
-      title="点击查看详情"
+      title={t('task.clickToView')}
     >
       <div className="flex items-start space-x-3">
         {/* 完成状态按钮 */}
@@ -256,7 +255,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
           onClick={handleToggleComplete}
           disabled={isCompleting}
           aria-busy={isCompleting}
-          aria-label={task.completed ? `标记未完成：${task.title}` : `完成待办：${task.title}`}
+          aria-label={task.completed ? t('task.markIncomplete', { title: task.title }) : t('task.markComplete', { title: task.title })}
           className={`
             task-completion-button flex-shrink-0 transition-colors
             ${task.completed
@@ -282,7 +281,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                 <div className="relative">
                   <Type className="pointer-events-none absolute left-3 top-3 z-[1] w-4 h-4 text-muted-foreground" />
                   <AutosizeTextarea
-                    aria-label="待办标题"
+                    aria-label={t('task.titleLabel')}
                     rows={1}
                     wrap="soft"
                     value={editTitle}
@@ -298,7 +297,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                     maxHeight={180}
                     resetKey={`${task.id}:${isEditing}`}
                     className="task-title-input task-detail-text w-full pl-9 pr-3 py-2 font-medium bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
-                    placeholder="待办标题"
+                    placeholder={t('task.titleLabel')}
                     maxLength={100}
                     onClick={(e) => e.stopPropagation()}
                   />
@@ -308,16 +307,16 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                 <div className="relative">
                   <FileText className="pointer-events-none absolute left-3 top-3 z-[1] w-4 h-4 text-muted-foreground" />
                   <AutosizeTextarea
-                    aria-label="待办描述"
+                    aria-label={t('task.descriptionLabel')}
                     value={editDescription}
                     onChange={(e) => setEditDescription(e.target.value)}
                     wrap="soft"
                     resizable
                     minHeight={64}
                     resetKey={`${task.id}:${isEditing}`}
-                    resizeHandleLabel="拖动调整待办描述高度"
+                    resizeHandleLabel={t('task.resizeDescriptionLabel')}
                     className="task-description-input task-detail-text w-full pl-9 pr-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent min-h-16 max-h-[40vh]"
-                    placeholder="待办描述"
+                    placeholder={t('task.descriptionLabel')}
                     rows={2}
                     maxLength={500}
                     onClick={(e) => e.stopPropagation()}
@@ -361,7 +360,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                       className="px-2 py-1 text-xs bg-background border border-border rounded hover:bg-muted transition-colors flex items-center space-x-1"
                     >
                       <Calendar className="w-3 h-3" />
-                      <span>{editDueDate ? new Date(editDueDate).toLocaleDateString() : '设置截止日期'}</span>
+                      <span>{editDueDate ? formatLocalizedDate(new Date(editDueDate), resolvedLanguage) : t('task.setDueDate')}</span>
                     </button>
 
                     <DueDateDialog open={showDatePicker} id={datePickerId} value={editDueDate} returnFocus={datePickerBtnRef}
@@ -374,10 +373,10 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
 
               {/* 编辑操作按钮 */}
               <div className="flex justify-end items-center space-x-1 pt-2">
-                <button onClick={handleCancel} className="p-2 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors" title="取消编辑">
+                <button onClick={handleCancel} className="p-2 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors" title={t('task.cancelEdit')}>
                   <X className="w-4 h-4" />
                 </button>
-                <button onClick={handleSave} disabled={!editTitle.trim() || isSaving} className="p-2 rounded text-muted-foreground hover:text-green-600 hover:bg-green-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors" title="保存更改">
+                <button onClick={handleSave} disabled={!editTitle.trim() || isSaving} className="p-2 rounded text-muted-foreground hover:text-green-600 hover:bg-green-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors" title={t('task.saveChanges')}>
                   {isSaving ? <div className="w-4 h-4 border-2 border-muted-foreground/30 border-t-muted-foreground rounded-full animate-spin"></div> : <Save className="w-4 h-4" />}
                 </button>
               </div>
@@ -406,7 +405,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                   {/* 完成状态指示器 */}
                   {task.completed && (
                     <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-200 shadow-sm">
-                      ✓ 已完成
+                      {t('task.completedBadge')}
                     </span>
                   )}
 
@@ -418,8 +417,8 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                       aria-haspopup="menu"
                       aria-expanded={showPriorityMenu}
                       aria-controls={showPriorityMenu ? priorityMenuId : undefined}
-                      aria-label={`优先级：${getPriorityLabel(task.priority)}，点击修改`}
-                      title="点击修改优先级"
+                      aria-label={t('task.priorityAriaLabel', { priority: getPriorityLabel(task.priority) })}
+                      title={t('task.priorityTooltip')}
                       onClick={(e) => {
                         e.stopPropagation();
                         setShowPriorityMenu((open) => !open);
@@ -457,11 +456,11 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                           e.stopPropagation();
                           setShowQuickDatePicker(true);
                         }}
-                        aria-label={`修改截止日期：${formatDueDate(task.dueDate)}`}
+                        aria-label={t('task.editDueDateAria', { date: formatDueDate(task.dueDate) })}
                         aria-haspopup="dialog"
                         aria-expanded={showQuickDatePicker}
                         aria-controls={showQuickDatePicker ? quickDatePickerId : undefined}
-                        title="点击修改截止日期"
+                        title={t('task.editDueDateTooltip')}
                         className={`
                           task-card-meta-item task-card-due-button flex items-center space-x-1 transition-colors
                           ${isOverdue
@@ -477,21 +476,21 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                         ) : (
                           <Calendar className="w-3 h-3" />
                         )}
-                        <span>截止：{formatDueDate(task.dueDate)}</span>
+                        <span>{t('task.dueLabel', { date: formatDueDate(task.dueDate) })}</span>
                       </button>
                     ) : (
                       <div className="task-card-meta-item flex items-center space-x-1 text-muted-foreground">
                         <Calendar className="w-3 h-3" />
-                        <span>截止：{formatDueDate(task.dueDate)}</span>
+                        <span>{t('task.dueLabel', { date: formatDueDate(task.dueDate) })}</span>
                       </div>
                     )
                   )}
 
                   {/* 循环任务标识 */}
                   {task.recurrence && (
-                    <div className="task-card-meta-item flex items-center space-x-1 text-purple-500" title="周期任务">
+                    <div className="task-card-meta-item flex items-center space-x-1 text-purple-500" title={t('task.recurrenceTooltip')}>
                       <Repeat className="w-3 h-3" />
-                      <span>{task.recurrence.type === 'day' ? '日重复' : task.recurrence.type === 'week' ? '周重复' : '月重复'}</span>
+                      <span>{task.recurrence.type === 'day' ? t('task.repeatDaily') : task.recurrence.type === 'week' ? t('task.repeatWeekly') : t('task.repeatMonthly')}</span>
                     </div>
                   )}
 
@@ -510,8 +509,10 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                       className={`task-card-meta-item task-card-subtasks-badge flex items-center gap-1 ${
                         subtaskProgress.allCompleted ? 'is-complete' : ''
                       }`}
-                      aria-label={`子任务进度：${subtaskProgress.completed}/${subtaskProgress.total}${subtaskProgress.allCompleted ? '，已全部完成' : ''}`}
-                      title={`子任务已完成 ${subtaskProgress.completed}/${subtaskProgress.total}`}
+                      aria-label={t(subtaskProgress.allCompleted ? 'task.subtasksProgressAllCompletedAria' : 'task.subtasksProgressAria', {
+                        completed: subtaskProgress.completed, total: subtaskProgress.total,
+                      })}
+                      title={t('task.subtasksProgressTooltip', { completed: subtaskProgress.completed, total: subtaskProgress.total })}
                     >
                       <ListTodo className="w-3 h-3" />
                       <span>{subtaskProgress.completed}/{subtaskProgress.total}</span>
@@ -522,7 +523,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                   {!task.dueDate && (
                     <div className="task-card-meta-item task-created-at flex items-center space-x-1">
                       <Clock className="w-3 h-3" />
-                      <span>创建于 {formatDueDate(task.createdAt)}</span>
+                      <span>{t('task.createdAtPrefix', { date: formatDueDate(task.createdAt) })}</span>
                     </div>
                   )}
 
@@ -535,11 +536,11 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                         e.stopPropagation();
                         setShowQuickDatePicker(true);
                       }}
-                      aria-label="设截止"
+                      aria-label={t('task.quickSetDue')}
                       aria-haspopup="dialog"
                       aria-expanded={showQuickDatePicker}
                       aria-controls={showQuickDatePicker ? quickDatePickerId : undefined}
-                      title="点击设置截止日期"
+                      title={t('task.quickSetDueTooltip')}
                       className={`
                         task-card-meta-item task-card-due-button task-card-due-add flex items-center space-x-1 transition-opacity duration-200
                         group-hover:opacity-100 group-hover:pointer-events-auto
@@ -549,7 +550,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                       `}
                     >
                       <Calendar className="w-3 h-3" />
-                      <span>设截止</span>
+                      <span>{t('task.quickSetDue')}</span>
                     </button>
                   )}
                 </div>
@@ -565,8 +566,8 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                       type="button"
                       onClick={handleTogglePin}
                       className="task-card-action p-2 rounded text-muted-foreground hover:text-primary hover:bg-accent transition-colors"
-                      title="置顶待办"
-                      aria-label="置顶待办"
+                      title={t('task.pinTask')}
+                      aria-label={t('task.pinTask')}
                     >
                       <Pin className="w-4 h-4" />
                     </button>
@@ -575,7 +576,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                   <button
                     onClick={handleEdit}
                     className="task-card-action p-2 rounded text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
-                    title="编辑待办"
+                    title={t('task.editTask')}
                   >
                     <Edit3 className="w-4 h-4" />
                   </button>
@@ -586,7 +587,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                       handleDelete(e);
                     }}
                     className="task-card-action p-2 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                    title="删除待办"
+                    title={t('task.deleteTask')}
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -600,14 +601,14 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
       {task.isPinned && !isEditing && (
         <button type="button" onClick={handleTogglePin}
           className="task-corner-pin focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-          title="取消置顶" aria-label="取消置顶">
+          title={t('task.unpinTask')} aria-label={t('task.unpinTask')}>
           <IsoPushPin className="task-pin-icon" size={40} color={task.priority === 'high' ? 'red' : task.priority === 'medium' ? 'yellow' : 'green'} />
         </button>
       )}
     </Surface>
       {/* Priority Quick-Switch Popover */}
       <Overlay
-        label="更改优先级"
+        label={t('task.changePriority')}
         open={showPriorityMenu && !task.completed && !isEditing}
         onClose={() => setShowPriorityMenu(false)}
         returnFocus={priorityBtnRef}
@@ -619,7 +620,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
           ref={priorityMenuRef}
           id={priorityMenuId}
           role="menu"
-          aria-label="选择优先级"
+          aria-label={t('task.selectPriority')}
           className="task-priority-menu p-1.5 flex flex-col gap-1"
         >
           {(['high', 'medium', 'low'] as Priority[]).map((p) => {

@@ -11,3 +11,18 @@ if (dom) {
     });
   }
 }
+
+// Default test locale to zh-CN so existing Chinese-locale assertions pass under language: 'system'.
+// Tests can override navigator.language via Object.defineProperty or vi.spyOn(navigator, 'language', 'get').
+for (const nav of [globalThis.navigator, dom?.window.navigator]) {
+  if (nav) {
+    Object.defineProperty(nav, 'language', {
+      configurable: true,
+      get: () => 'zh-CN',
+    });
+    Object.defineProperty(nav, 'languages', {
+      configurable: true,
+      get: () => ['zh-CN', 'zh'],
+    });
+  }
+}

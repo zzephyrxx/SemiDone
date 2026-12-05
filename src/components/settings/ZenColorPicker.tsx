@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { X } from '../../ui/icons';
@@ -24,6 +25,7 @@ function toHex({ h, s, v }: HSV): string {
 
 // Keep selection inside the WebView: native color dialogs can sit behind a pinned window.
 export default function ZenColorPicker({ label, value, onChange, onClose }: Props) {
+  const { t } = useI18n();
   const [hsv, setHsv] = useState(() => fromHex(value));
   const [hex, setHex] = useState(value);
   const emitted = useRef(value);
@@ -70,13 +72,13 @@ export default function ZenColorPicker({ label, value, onChange, onClose }: Prop
   };
 
   return (
-    <section className="zen-color-picker" aria-label={label + '调色盘'} onKeyDown={(event) => {
+    <section className="zen-color-picker" aria-label={t('settings.colorPicker.paletteAria', { label })} onKeyDown={(event) => {
       if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
     }}>
       <div className="zen-color-picker-heading"><span>{label}</span>
-        <button type="button" aria-label="收起调色盘" onClick={onClose}><X size={14} /></button>
+        <button type="button" aria-label={t('settings.colorPicker.collapseAria')} onClick={onClose}><X size={14} /></button>
       </div>
-      <div className="zen-color-plane" role="group" tabIndex={0} aria-label={label + '饱和度与明度'}
+      <div className="zen-color-plane" role="group" tabIndex={0} aria-label={t('settings.colorPicker.svAria', { label })}
         aria-describedby={hintId} style={{ backgroundColor: 'hsl(' + hsv.h + ' 100% 50%)' }}
         onKeyDown={adjust}
         onPointerDown={(event) => {
@@ -94,17 +96,17 @@ export default function ZenColorPicker({ label, value, onChange, onClose }: Prop
         onPointerCancel={() => { dragging.current = null; }} onLostPointerCapture={() => { dragging.current = null; }}>
         <span className="zen-color-cursor" style={{ left: hsv.s + '%', top: (100 - hsv.v) + '%' }} />
       </div>
-      <span id={hintId} className="sr-only">拖动选色；左右方向键调整饱和度，上下方向键调整明度，Shift 加速。</span>
-      <label className="zen-color-hue"><span className="sr-only">{label}色相</span>
+      <span id={hintId} className="sr-only">{t('settings.colorPicker.hint')}</span>
+      <label className="zen-color-hue"><span className="sr-only">{t('settings.colorPicker.hueAria', { label })}</span>
         <input type="range" min={0} max={359} value={Math.round(hsv.h)}
           onChange={(event) => update({ ...hsv, h: Number(event.target.value) })} />
       </label>
       <div className="zen-color-swatches">{SWATCHES.map((color) => (
-        <button key={color} type="button" aria-label={'选择颜色 ' + color.toUpperCase()}
+        <button key={color} type="button" aria-label={t('settings.colorPicker.swatchAria', { color: color.toUpperCase() })}
           aria-pressed={value.toLowerCase() === color} style={{ backgroundColor: color }} onClick={() => chooseHex(color)} />
       ))}</div>
       <label className="zen-color-hex"><span>HEX</span>
-        <input type="text" aria-label={label + '色值'} value={hex.toUpperCase()} maxLength={7} spellCheck={false}
+        <input type="text" aria-label={t('settings.colorPicker.hexAria', { label })} value={hex.toUpperCase()} maxLength={7} spellCheck={false}
           onChange={(event) => chooseHex(event.target.value)} onBlur={() => setHex(value)}
           onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />
       </label>

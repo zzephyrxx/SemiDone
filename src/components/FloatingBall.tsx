@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import React, { useState, useEffect, useRef } from 'react';
 import { useSettingsStore } from '../store/settingsStore';
 import { isDesktopRuntime } from '../api/tauri';
@@ -12,6 +13,7 @@ interface FloatingBallProps {
 }
 
 export default function FloatingBall({ onExpand }: FloatingBallProps) {
+  const { t } = useI18n();
   const { settings, setEdgeSnap } = useSettingsStore();
 
   const [isDragging, setIsDragging] = useState(false);
@@ -140,7 +142,7 @@ export default function FloatingBall({ onExpand }: FloatingBallProps) {
   return (
     <button
       type="button"
-      aria-label="展开 SemiDone"
+      aria-label={t('floatingBall.expandAriaLabel')}
       ref={ballRef}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
       className={`
@@ -160,7 +162,7 @@ export default function FloatingBall({ onExpand }: FloatingBallProps) {
     >
       <img
         src="/Logo3D.png"
-        alt="事半·SemiDone"
+        alt={t('floatingBall.logoAlt')}
         className={`floating-ball-static-logo w-full h-full object-cover block p-0 m-0 ${webglReady ? 'is-hidden' : ''}`}
         draggable={false}
       />
@@ -170,7 +172,7 @@ export default function FloatingBall({ onExpand }: FloatingBallProps) {
           className={`floating-ball-logo ${webglReady ? 'is-ready' : ''}`}
           logo="/Logo3D.png" ending="logo" text="" mark="" theme="light"
           logoColor="original" logoSize={ballSize} logoScale={1} finalLogoScale={1} maxDpr={2} tile={false} speed={2.5}
-          aria-label="事半·SemiDone"
+          aria-label={t('floatingBall.logoAlt')}
           onRendererReady={() => {
             setReadyBallSize(ballSize);
             window.dispatchEvent(new Event('semidone-floating-logo-ready'));

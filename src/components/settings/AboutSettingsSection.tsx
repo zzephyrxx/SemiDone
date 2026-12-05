@@ -1,3 +1,4 @@
+import { formatReleaseMonth, useI18n } from '../../i18n';
 import { isAppStore, privacyPolicyUrl } from '../../platform/distribution';
 import { openExternalUrl } from '../../utils/openExternalUrl';
 import { toast } from 'sonner';
@@ -54,6 +55,7 @@ export default function AboutSettingsSection({
   checkForUpdate,
   openRelease,
 }: AboutSettingsSectionProps) {
+  const { resolvedLanguage, t } = useI18n();
   const [showPrivacy, setShowPrivacy] = useState(false);
   const privacyButton = useRef<HTMLButtonElement>(null);
   const [showDonation, setShowDonation] = useState(false);
@@ -92,12 +94,12 @@ export default function AboutSettingsSection({
         <div className="mb-2 flex items-center gap-2 px-1">
           <Info className="h-4 w-4 text-amber-600 dark:text-amber-400" />
           <h2 id="about-settings-title" className="text-base font-semibold text-foreground">
-            关于
+            {t('settings.about.title')}
           </h2>
         </div>
         <div className="divide-y divide-border/50">
-          <AboutRow label="当前版本">
-            <span className="tabular-nums">{appVersion || '读取中…'}</span>
+          <AboutRow label={t('settings.about.currentVersion')}>
+            <span className="tabular-nums">{appVersion || t('common.loading')}</span>
             {!isAppStore && (
               <VersionUpdateBadge
                 appVersion={appVersion}
@@ -107,8 +109,8 @@ export default function AboutSettingsSection({
             )}
           </AboutRow>
           {!isAppStore && (
-            <AboutRow label="作者">
-              <span>魚肉</span>
+            <AboutRow label={t('settings.about.author')}>
+              <span>{t('settings.about.authorName')}</span>
               <GlassButton
                 type="button"
                 buttonRef={donationButton}
@@ -117,17 +119,17 @@ export default function AboutSettingsSection({
                 className="inline-flex items-center gap-1.5"
               >
                 <Heart className="h-3.5 w-3.5" />
-                打赏
+                {t('settings.about.tipBtn')}
               </GlassButton>
             </AboutRow>
           )}
           {!isAppStore && (
-            <AboutRow label="官网">
+            <AboutRow label={t('settings.about.website')}>
               <a
                 onClick={event => {
                   event.preventDefault();
                   void openExternalUrl(OFFICIAL_WEBSITE_URL).catch(() =>
-                    toast.error('打开官网失败，请重试'),
+                    toast.error(t('settings.about.openWebsiteFailed')),
                   );
                 }}
                 href={OFFICIAL_WEBSITE_URL}
@@ -140,7 +142,7 @@ export default function AboutSettingsSection({
               </a>
             </AboutRow>
           )}
-          <AboutRow label="隐私">
+          <AboutRow label={t('settings.about.privacy')}>
             <button
               type="button"
               ref={privacyButton}
@@ -148,8 +150,7 @@ export default function AboutSettingsSection({
               aria-haspopup="dialog"
               className="inline-flex items-center gap-1 text-primary underline underline-offset-4 decoration-primary/60 hover:decoration-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
             >
-              隐私政策
-              <svg
+              {t('settings.about.privacyPolicy')}<svg
                 aria-hidden="true"
                 width="14"
                 height="14"
@@ -164,9 +165,9 @@ export default function AboutSettingsSection({
               </svg>
             </button>
           </AboutRow>
-          <AboutRow label="更新日期">
+          <AboutRow label={t('settings.about.updatedDate')}>
             <time dateTime={RELEASE_MONTH.replace('.', '-')} className="tabular-nums text-muted-foreground">
-              {RELEASE_MONTH}
+              {formatReleaseMonth(RELEASE_MONTH, resolvedLanguage)}
             </time>
           </AboutRow>
         </div>
@@ -183,14 +184,14 @@ export default function AboutSettingsSection({
             <div className="flex items-center gap-2">
               <QrCode className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               <h2 id="more-content-title" className="text-sm font-semibold text-foreground">
-                更多精彩
+                {t('settings.about.moreTitle')}
               </h2>
             </div>
             <button
               type="button"
               ref={closeMoreButton}
-              aria-label="关闭更多精彩"
-              title="关闭更多精彩"
+              aria-label={t('settings.about.closeMoreAria')}
+              title={t('settings.about.closeMoreAria')}
               onClick={() => setShowHideMoreConfirm(true)}
               className="more-content-close inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             >
@@ -199,22 +200,22 @@ export default function AboutSettingsSection({
           </div>
           <div className="community-accounts">
             <figure className="community-account">
-              <img src="/gzh.jpg" alt="公众号二维码" className="community-qr" />
+              <img src="/gzh.jpg" alt={t('settings.about.wechatQrAlt')} className="community-qr" />
               <figcaption className="community-account-label text-xs text-foreground">
                 <img
                   src="/gzhLogo.png"
-                  alt="公众号"
+                  alt={t('settings.about.wechatPlatformAlt')}
                   className="community-platform-logo community-platform-logo--wechat"
                 />
-                <span>多魚的知识</span>
+                <span>{t('settings.about.wechatAccountName')}</span>
               </figcaption>
             </figure>
             <figure className="community-account">
-              <img src="/xhs.jpg" alt="小红书二维码" className="community-qr" />
+              <img src="/xhs.jpg" alt={t('settings.about.xiaohongshuQrAlt')} className="community-qr" />
               <figcaption className="community-account-label text-xs text-foreground">
                 <img
                   src="/xhs.png"
-                  alt="小红书"
+                  alt={t('settings.about.xiaohongshuPlatformAlt')}
                   className="community-platform-logo community-platform-logo--xiaohongshu"
                 />
                 <span>Zephyrxx</span>
@@ -227,18 +228,18 @@ export default function AboutSettingsSection({
       {!isAppStore && (
         <ConfirmDialog
           isOpen={showHideMoreConfirm}
-          title="关闭「更多精彩」"
-          description={`关闭后在当前版本（${displayVersion}）内不再显示，下个版本更新后将重新出现。`}
+          title={t('settings.about.hideMoreTitle')}
+          description={t('settings.about.hideMoreDescription', { version: displayVersion })}
           onClose={() => setShowHideMoreConfirm(false)}
           returnFocus={closeMoreButton}
           actions={[
             {
-              label: '取消',
+              label: t('common.cancel'),
               variant: 'secondary',
               onClick: () => setShowHideMoreConfirm(false),
             },
             {
-              label: '确认关闭',
+              label: t('settings.about.hideMoreConfirm'),
               variant: 'primary',
               onClick: handleConfirmHideMore,
             },
@@ -248,7 +249,7 @@ export default function AboutSettingsSection({
 
       {!isAppStore && (
         <Overlay
-          label="微信扫码打赏"
+          label={t('settings.about.donationTitle')}
           open={showDonation}
           onClose={() => setShowDonation(false)}
           returnFocus={donationButton}
@@ -258,7 +259,7 @@ export default function AboutSettingsSection({
           <div className="relative px-6 pb-6 pt-5 text-center">
             <button
               type="button"
-              aria-label="关闭打赏弹窗"
+              aria-label={t('settings.about.donationCloseAria')}
               onClick={() => setShowDonation(false)}
               className="dialog-close-button absolute right-3 top-3 text-muted-foreground hover:bg-accent"
             >
@@ -267,53 +268,53 @@ export default function AboutSettingsSection({
             <div
               {...drag.handle}
               data-testid="donation-dialog-drag-handle"
-              aria-label="拖动打赏弹窗"
+              aria-label={t('settings.about.donationDragAria')}
               className="cursor-grab touch-none px-5 py-1 active:cursor-grabbing"
             >
-              <h2 className="text-sm font-semibold text-foreground">微信扫码打赏</h2>
+              <h2 className="text-sm font-semibold text-foreground">{t('settings.about.donationTitle')}</h2>
             </div>
             <img
               src="/wxzs.png"
-              alt="微信打赏码"
+              alt={t('settings.about.donationQrAlt')}
               className="mx-auto mt-5 h-[166px] w-[166px] rounded-full object-cover"
             />
             <p className="mt-5 text-xs leading-6 text-muted-foreground">
-              您的每一份认可都是我持续打磨与更新的动力
+              {t('settings.about.donationMessage')}
             </p>
           </div>
         </Overlay>
       )}
 
       <Overlay
-        label="隐私政策"
+        label={t('settings.about.privacyPolicy')}
         open={showPrivacy}
         onClose={() => setShowPrivacy(false)}
         returnFocus={privacyButton}
       >
         <div className="space-y-3 p-5 text-sm leading-6">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold">SemiDone 隐私政策</h2>
+            <h2 className="font-semibold">{t('settings.about.privacyTitle')}</h2>
             <button
               type="button"
-              aria-label="关闭隐私政策"
+              aria-label={t('settings.about.privacyCloseAria')}
               onClick={() => setShowPrivacy(false)}
             >
               <X size={18} />
             </button>
           </div>
           <p>
-            待办、备注、附件、个人资料、设置和使用记录保存在本机。使用统计用于在设备上显示使用时长及专注记录，不发送给开发者。
+            {t('settings.about.privacyP1')}
           </p>
           <p>
-            本应用不提供账号登录、云同步、广告或跨应用跟踪。选择文件时读取您授权的内容；导出时向您选择的位置写入文件。
+            {t('settings.about.privacyP2')}
           </p>
           <p>
             {isAppStore
-              ? '此版本通过 App Store 更新。'
-              : '独立下载版会连接 GitHub 检查新版本。主动打开官网或其他外部页面后，适用对应网站的隐私政策，网站可能接收 IP 地址等访问数据。'}
+              ? t('settings.about.privacyP3AppStore')
+              : t('settings.about.privacyP3Standalone')}
           </p>
           <p>
-            数据会保留在本机，直至您在“数据与同步”中清除。已导出的副本和备份需由您自行删除。删除前请自行备份需要保留的内容。
+            {t('settings.about.privacyP4')}
           </p>
           {privacyPolicyUrl && (
             <button
@@ -321,11 +322,11 @@ export default function AboutSettingsSection({
               className="text-primary"
               onClick={() =>
                 void openExternalUrl(privacyPolicyUrl).catch(() =>
-                  toast.error('打开隐私政策失败'),
+                  toast.error(t('settings.about.openPrivacyFailed')),
                 )
               }
             >
-              查看网页版隐私政策
+              {t('settings.about.openPrivacyWeb')}
             </button>
           )}
         </div>

@@ -1,3 +1,4 @@
+import { t } from '../i18n/runtime';
 import { create } from 'zustand';
 import { getVersion } from '@tauri-apps/api/app';
 import { isTauri } from '@tauri-apps/api/core';
@@ -91,7 +92,7 @@ export const useUpdateStore = create<UpdateStoreState>((set) => ({
         });
         return nextResult;
       } catch (checkError) {
-        const message = checkError instanceof Error ? checkError.message : '检查更新失败';
+        const message = checkError instanceof Error ? checkError.message : t('update.checkFailed');
         set({
           result: null,
           hasUpdate: false,
@@ -133,7 +134,7 @@ export const useUpdateStore = create<UpdateStoreState>((set) => ({
       });
       return nextResult;
     } catch (checkError) {
-      const message = checkError instanceof Error ? checkError.message : '检查更新失败';
+      const message = checkError instanceof Error ? checkError.message : t('update.checkFailed');
       set({
         result: null,
         hasUpdate: false,

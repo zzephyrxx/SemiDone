@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import { isAppStore } from '../../platform/distribution';
 import { isMacOS } from '../../platform/runtime';
 import { Surface } from '../../ui/Surface';
@@ -29,12 +30,6 @@ interface AppearanceSettingsSectionProps {
 
 const THEMES: Theme[] = ['light', 'dark'];
 
-function themeName(theme: Theme): string {
-  if (theme === 'light') return '明亮';
-  if (theme === 'dark') return '深色';
-  return '明亮';
-}
-
 function themeIcon(theme: Theme): ReactElement {
   if (theme === 'dark') return <Moon className="h-3.5 w-3.5 text-blue-400" />;
   return <Sun className="h-3.5 w-3.5 text-amber-500" />;
@@ -50,7 +45,8 @@ export default function AppearanceSettingsSection({
   onFontConfigChange,
   onWindowShadowChange,
 }: AppearanceSettingsSectionProps) {
-  const activeLanguage: AppLanguage = language ?? (settings.language === 'en' ? 'en' : 'zh');
+  const { t } = useI18n();
+  const themeName = (theme: Theme) => t(theme === 'dark' ? 'settings.appearance.themeDark' : 'settings.appearance.themeLight');
   return (
     <Surface
       as="section"
@@ -61,7 +57,7 @@ export default function AppearanceSettingsSection({
       <div className="mb-3 flex items-center gap-2 px-1">
         <Palette className="h-4 w-4 text-violet-500" />
         <h2 id="appearance-settings-title" className="text-base font-semibold text-foreground">
-          外观与字体
+          {t('settings.appearance.title')}
         </h2>
       </div>
 
@@ -72,7 +68,7 @@ export default function AppearanceSettingsSection({
               <Palette className="h-4 w-4 text-blue-500" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-foreground">主题</p>
+              <p className="text-sm font-semibold text-foreground">{t('settings.appearance.themeTitle')}</p>
             </div>
           </div>
           <div className="theme-options">
@@ -81,7 +77,7 @@ export default function AppearanceSettingsSection({
                 type="button"
                 key={theme}
                 onClick={() => onThemeChange(theme)}
-                aria-label={`${themeName(theme)}主题`}
+                aria-label={t('settings.appearance.themeButtonAria', { theme: themeName(theme) })}
                 aria-pressed={settings.theme === theme}
                 className={`theme-option ${settings.theme === theme ? 'is-selected' : ''}`}
               >
@@ -110,11 +106,11 @@ export default function AppearanceSettingsSection({
               <Droplet className="h-5 w-5 text-cyan-600 dark:text-cyan-400" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-foreground">液态玻璃</p>
-              <p className="mt-0.5 text-xs leading-4 text-muted-foreground">用于导航、弹窗与统计图表</p>
+              <p className="text-sm font-semibold text-foreground">{t('settings.appearance.liquidGlassTitle')}</p>
+              <p className="mt-0.5 text-xs leading-4 text-muted-foreground">{t('settings.appearance.liquidGlassDesc')}</p>
             </div>
             <SettingSwitch
-              label="液态玻璃"
+              label={t('settings.appearance.liquidGlassAria')}
               checked={settings.liquidGlass.enabled}
               onChange={() => {
                 onLiquidGlassChange({ enabled: !settings.liquidGlass.enabled });
@@ -132,11 +128,11 @@ export default function AppearanceSettingsSection({
           <SettingTile
             icon={<SquareDashed className="h-5 w-5 text-slate-500" />}
             iconClass="bg-slate-500/10"
-            title="窗口阴影"
-            description="使用 macOS 系统窗口阴影"
+            title={t('settings.appearance.windowShadowTitle')}
+            description={t('settings.appearance.windowShadowDesc')}
             control={(
               <SettingSwitch
-                label="窗口阴影"
+                label={t('settings.appearance.windowShadowAria')}
                 checked={settings.windowShadowEnabled ?? isAppStore}
                 onChange={() =>
                   onWindowShadowChange?.(!(settings.windowShadowEnabled ?? isAppStore))
@@ -154,7 +150,7 @@ export default function AppearanceSettingsSection({
 
         <FontSettingsControls
           value={settings.fontConfig}
-          language={activeLanguage}
+          language={language}
           onChange={config => onFontConfigChange?.(config)}
         />
       </div>

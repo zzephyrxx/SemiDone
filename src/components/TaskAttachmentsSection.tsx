@@ -1,3 +1,5 @@
+import { useI18n } from '../i18n';
+import { t, tAppError } from '../i18n/runtime';
 import { FolderOpen, Paperclip } from '../ui/icons';
 import { toast } from 'sonner';
 import { api, isDesktopRuntime } from '../api/tauri';
@@ -43,17 +45,17 @@ async function openAttachment(attachment: Attachment): Promise<void> {
   if (attachment.path) {
     const pathResponse = await api.attachment.getAttachmentPath(attachment.path);
     if (!pathResponse.success || !pathResponse.data) {
-      toast.error(pathResponse.error || '获取文件路径失败');
+      toast.error(tAppError(pathResponse.error, 'attachments.getPathFailed'));
       return;
     }
     const openResponse = await api.attachment.openFileByPath(pathResponse.data);
-    if (!openResponse.success) toast.error(openResponse.error || '打开文件失败');
+    if (!openResponse.success) toast.error(tAppError(openResponse.error, 'attachments.openFileFailed'));
     return;
   }
 
   const fileData = attachment.data;
   if (!fileData) {
-    toast.error('无法打开文件：文件路径不存在');
+    toast.error(t('attachments.openFileNoPath'));
     return;
   }
 
@@ -63,7 +65,7 @@ async function openAttachment(attachment: Attachment): Promise<void> {
       fileData,
       attachment.type,
     );
-    if (!response.success) toast.error(response.error || '打开文件失败');
+    if (!response.success) toast.error(tAppError(response.error, 'attachments.openFileFailed'));
     return;
   }
 
@@ -76,13 +78,13 @@ async function openAttachment(attachment: Attachment): Promise<void> {
 
 async function openAttachmentFolder(attachment: Attachment): Promise<void> {
   if (!attachment.path) {
-    toast.error('无法打开文件夹：文件路径不存在');
+    toast.error(t('attachments.openFolderNoPath'));
     return;
   }
 
   const pathResponse = await api.attachment.getAttachmentPath(attachment.path);
   if (!pathResponse.success || !pathResponse.data) {
-    toast.error(pathResponse.error || '获取文件路径失败');
+    toast.error(tAppError(pathResponse.error, 'attachments.getPathFailed'));
     return;
   }
 
@@ -90,7 +92,7 @@ async function openAttachmentFolder(attachment: Attachment): Promise<void> {
   const separatorIndex = Math.max(fullPath.lastIndexOf('\\'), fullPath.lastIndexOf('/'));
   const folderPath = separatorIndex > 0 ? fullPath.substring(0, separatorIndex) : fullPath;
   const response = await api.attachment.openFolderInExplorer(folderPath);
-  if (!response.success) toast.error(response.error || '打开文件夹失败');
+  if (!response.success) toast.error(tAppError(response.error, 'attachments.openFolderFailed'));
 }
 
 export default function TaskAttachmentsSection({
@@ -102,11 +104,12 @@ export default function TaskAttachmentsSection({
   onAttachmentsChange,
   onFilesAdded,
 }: TaskAttachmentsSectionProps) {
+  const { t } = useI18n();
   return (
     <div>
       <label className="block text-sm font-medium text-muted-foreground mb-2 flex items-center">
         <Paperclip className="w-4 h-4 mr-2" />
-        附件 {taskAttachments.length > 0 && `(${taskAttachments.length})`}
+        {t('attachments.sectionLabel')}{taskAttachments.length > 0 && `(${taskAttachments.length})`}
       </label>
       {isEditing ? (
         <AttachmentUpload
@@ -123,7 +126,7 @@ export default function TaskAttachmentsSection({
               className="flex items-center space-x-3 p-2 bg-muted rounded-lg hover:bg-muted/80 transition-colors cursor-pointer group"
               onClick={() => void openAttachment(attachment).catch((error) => {
                 console.error('Error opening file:', error);
-                toast.error('打开文件失败');
+                toast.error(t('attachments.openFileFailed'));
               })}
             >
               <AttachmentPreview
@@ -134,7 +137,7 @@ export default function TaskAttachmentsSection({
                 <div className="text-sm font-medium text-foreground truncate">{attachment.name}</div>
                 <div className="text-xs text-muted-foreground">
                   {formatFileSize(attachment.size)}
-                  {attachment.path && <span className="ml-1 text-green-500">✓ 已存储</span>}
+                  {attachment.path && <span className="ml-1 text-green-500">{t('attachments.storedBadge')}</span>}
                 </div>
               </div>
               <button
@@ -143,11 +146,11 @@ export default function TaskAttachmentsSection({
                   event.preventDefault();
                   void openAttachmentFolder(attachment).catch((error) => {
                     console.error('Error opening folder:', error);
-                    toast.error('打开文件夹失败');
+                    toast.error(t('attachments.openFolderFailed'));
                   });
                 }}
                 className="opacity-0 group-hover:opacity-100 p-1.5 hover:bg-muted-foreground/20 rounded-lg transition-all"
-                title="打开所在位置"
+                title={t('attachments.openFolderTooltip')}
               >
                 <FolderOpen className="w-4 h-4 text-muted-foreground" />
               </button>
@@ -156,7 +159,7 @@ export default function TaskAttachmentsSection({
         </div>
       ) : (
         <div className="text-foreground whitespace-pre-wrap">
-          <span className="text-muted-foreground italic">暂无附件</span>
+          <span className="text-muted-foreground italic">{t('attachments.empty')}</span>
         </div>
       )}
     </div>

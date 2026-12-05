@@ -1,3 +1,5 @@
+import { tAppError } from '../i18n/runtime';
+import { useI18n } from '../i18n';
 import { useEffect, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
 import { isTauri } from '@tauri-apps/api/core';
@@ -20,17 +22,16 @@ import { useUsageStore } from '../store/usageStore';
 import type { Theme } from '../types';
 import { APP_VERSION } from '../data/release';
 
-const BROWSER_DATA_DIR = '浏览器本地存储';
-
 const SETTINGS_INDEX_ITEMS = [
-  { id: 'general', label: '通用', icon: SlidersHorizontal, iconClass: 'text-blue-500' },
-  { id: 'appearance', label: '外观', icon: Palette, iconClass: 'text-violet-500' },
-  { id: 'zen', label: 'Zen', icon: ZenIcon, iconClass: 'text-purple-500' },
-  { id: 'data', label: '数据', icon: Database, iconClass: 'text-cyan-600 dark:text-cyan-400' },
-  { id: 'about', label: '关于', icon: Info, iconClass: 'text-amber-600 dark:text-amber-400' },
+  { id: 'general', label: 'settings.index.general', icon: SlidersHorizontal, iconClass: 'text-blue-500' },
+  { id: 'appearance', label: 'settings.index.appearance', icon: Palette, iconClass: 'text-violet-500' },
+  { id: 'zen', label: 'settings.index.zen', icon: ZenIcon, iconClass: 'text-purple-500' },
+  { id: 'data', label: 'settings.index.data', icon: Database, iconClass: 'text-cyan-600 dark:text-cyan-400' },
+  { id: 'about', label: 'settings.index.about', icon: Info, iconClass: 'text-amber-600 dark:text-amber-400' },
 ] as const;
 
 export default function Other() {
+  const { t } = useI18n();
   const {
     settings,
     updateSettings,
@@ -43,7 +44,8 @@ export default function Other() {
   const [appVersion, setAppVersion] = useState(APP_VERSION);
   const [showClearDialog, setShowClearDialog] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
-  const [dataDir, setDataDir] = useState('');
+  const [dataDir, setDataDir] = useState<string | null>('');
+  const displayDataDir = !isTauri() ? t('settings.browserDataDir') : dataDir ?? t('settings.dataDirReadFailed');
   const [showDataDirDialog, setShowDataDirDialog] = useState(false);
   const [newDataDir, setNewDataDir] = useState('');
   const [isMigrating, setIsMigrating] = useState(false);
@@ -58,7 +60,6 @@ export default function Other() {
       }
 
       if (!isTauri()) {
-        setDataDir(BROWSER_DATA_DIR);
         return;
       }
 
@@ -67,7 +68,7 @@ export default function Other() {
         setDataDir(response.data);
       } else {
         console.error('[DataDir] 获取数据目录失败:', response.error);
-        setDataDir('数据目录读取失败');
+        setDataDir(null);
       }
     };
 
@@ -82,7 +83,7 @@ export default function Other() {
     try {
       const response = await api.data.clearAllData();
       if (!response.success) {
-        toast.error(response.error || '清除数据失败');
+        toast.error(tAppError(response.error, 'settings.clearDataFailed'));
         return;
       }
 
@@ -91,28 +92,28 @@ export default function Other() {
       await useSettingsStore.getState().loadSettings();
     } catch (error) {
       console.error('Clear cache error:', error);
-      toast.error('清除数据失败');
+      toast.error(t('settings.clearDataFailed'));
     }
   };
 
   const handleOpenDataFolder = async () => {
-    if (!dataDir || dataDir === BROWSER_DATA_DIR) {
-      toast.error('仅桌面端支持打开数据目录');
+    if (!isTauri() || !dataDir) {
+      toast.error(t('settings.openDirDesktopOnly'));
       return;
     }
 
     const response = await api.attachment.openFolderInExplorer(dataDir);
-    if (!response.success) toast.error(response.error || '打开文件夹失败');
+    if (!response.success) toast.error(tAppError(response.error, 'attachments.openFolderFailed'));
   };
 
   const handlePickDataDir = async () => {
     if (!isTauri()) {
-      toast.error('仅桌面端支持选择目录');
+      toast.error(t('settings.pickDirDesktopOnly'));
       return;
     }
 
     try {
-      const selectedPath = await open({ directory: true, multiple: false, title: '选择数据目录根路径' });
+      const selectedPath = await open({ directory: true, multiple: false, title: t('settings.pickDirTitle') });
       if (!selectedPath || Array.isArray(selectedPath)) return;
 
       const normalizedBasePath = selectedPath.replace(/\\/g, '/').replace(/\/$/, '');
@@ -125,18 +126,18 @@ export default function Other() {
       }
     } catch (error) {
       console.error('[DataDir] 选择目录失败:', error);
-      toast.error(`选择目录失败: ${String(error)}`);
+      toast.error(t('settings.pickDirFailed', { error: String(error) }));
     }
   };
 
   const handleChangeDataDir = async () => {
     const targetPath = newDataDir.trim().replace(/\\/g, '/');
     if (!targetPath) {
-      toast.error('请选择有效路径');
+      toast.error(t('settings.selectValidPath'));
       return;
     }
     if (targetPath === dataDir) {
-      toast.error('新路径与当前路径相同');
+      toast.error(t('settings.sameDataDir'));
       return;
     }
 
@@ -144,7 +145,7 @@ export default function Other() {
     try {
       const response = await api.dataDir.migrateDataDir(targetPath);
       if (!response.success) {
-        toast.error(response.error || '更改数据目录失败');
+        toast.error(tAppError(response.error, 'settings.changeDataDirFailed'));
         return;
       }
 
@@ -154,7 +155,7 @@ export default function Other() {
       await updateSettings({ dataDir: targetPath });
     } catch (error) {
       console.error('[DataDir] 更改数据目录异常:', error);
-      toast.error(`更改数据目录失败: ${String(error)}`);
+      toast.error(t('settings.changeDataDirError', { error: String(error) }));
     } finally {
       setIsMigrating(false);
     }
@@ -173,7 +174,7 @@ export default function Other() {
   return (
     <div className="workspace-page settings-page">
       <div className="settings-container">
-        <nav className="settings-index" aria-label="设置分组">
+        <nav className="settings-index" aria-label={t('settings.indexAriaLabel')}>
           {SETTINGS_INDEX_ITEMS.map(({ id, label, icon: Icon, iconClass }) => (
             <button
               key={id}
@@ -185,7 +186,7 @@ export default function Other() {
               }
             >
               <Icon size={15} className={iconClass} />
-              <span>{label}</span>
+              <span>{t(label)}</span>
             </button>
           ))}
         </nav>
@@ -193,6 +194,7 @@ export default function Other() {
           <div id="settings-general">
             <GeneralSettingsSection
               settings={settings}
+              onLanguageChange={(language) => void updateSettings({ language })}
               onToggleAutoStart={() => void toggleAutoStart()}
               autoStartAvailable={isTauri() && !import.meta.env.DEV}
               onToggleCapsuleMode={() => void toggleCapsuleMode()}
@@ -221,7 +223,7 @@ export default function Other() {
           </div>
           <div id="settings-data">
             <DataSettingsSection
-              dataDir={dataDir}
+              dataDir={displayDataDir}
               usageTrackingEnabled={settings.usageTrackingEnabled !== false}
               onUsageTrackingChange={(usageTrackingEnabled) =>
                 void updateSettings({ usageTrackingEnabled })
@@ -246,7 +248,7 @@ export default function Other() {
       <ReportExportDialog isOpen={showExportDialog} onClose={() => setShowExportDialog(false)} />
       <DataDirectoryDialog
         isOpen={showDataDirDialog}
-        currentDataDir={dataDir}
+        currentDataDir={displayDataDir}
         newDataDir={newDataDir}
         isMigrating={isMigrating}
         onPickDirectory={() => void handlePickDataDir()}

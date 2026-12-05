@@ -1,10 +1,10 @@
 import type { Theme } from '../types';
 
 export const ACCENT_PRESETS = [
-  { name: '蓝色', color: '#3b82f6' }, { name: '绿色', color: '#16a34a' },
-  { name: '紫色', color: '#8b5cf6' }, { name: '橙色', color: '#ea580c' },
-  { name: '玫红', color: '#db2777' },
-];
+  { name: 'blue', color: '#3b82f6' }, { name: 'green', color: '#16a34a' },
+  { name: 'purple', color: '#8b5cf6' }, { name: 'orange', color: '#ea580c' },
+  { name: 'rose', color: '#db2777' },
+] as const;
 
 export function normalizeAccentColor(value: unknown): string | undefined {
   return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value.toLowerCase() : undefined;

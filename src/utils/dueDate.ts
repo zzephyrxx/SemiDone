@@ -1,3 +1,4 @@
+import { t } from '../i18n/runtime';
 import type { Task } from '../types';
 
 export interface ParsedDueDate {
@@ -129,7 +130,7 @@ export interface TaskDueStatus {
 export function getTaskDueStatus(dueDate: string, now: Date = new Date()): TaskDueStatus {
   const parsed = parseDueDate(dueDate);
   if (!parsed) {
-    return { label: '日期格式错误', tone: 'upcoming' };
+    return { label: t('task.invalidDate'), tone: 'upcoming' };
   }
 
   const dueDayStart = new Date(
@@ -144,16 +145,16 @@ export function getTaskDueStatus(dueDate: string, now: Date = new Date()): TaskD
 
   if (parsed.date.getTime() < now.getTime()) {
     if (calendarDiffDays >= 0) {
-      return { label: '今日已逾期', tone: 'overdue' };
+      return { label: t('dueDate.overdueToday'), tone: 'overdue' };
     }
-    return { label: `已逾期 ${Math.abs(calendarDiffDays)} 天`, tone: 'overdue' };
+    return { label: t('dueDate.overdueDays', { count: Math.abs(calendarDiffDays) }), tone: 'overdue' };
   }
 
   if (calendarDiffDays === 0) {
-    return { label: '今天到期', tone: 'today' };
+    return { label: t('dueDate.dueToday'), tone: 'today' };
   }
   if (calendarDiffDays === 1) {
-    return { label: '明天到期', tone: 'upcoming' };
+    return { label: t('dueDate.dueTomorrow'), tone: 'upcoming' };
   }
-  return { label: `${calendarDiffDays} 天后到期`, tone: 'upcoming' };
+  return { label: t('dueDate.dueInDays', { count: calendarDiffDays }), tone: 'upcoming' };
 }

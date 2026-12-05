@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle,
@@ -38,6 +39,7 @@ export default function TaskSubtasksSection({
   onEditingSubtasksChange,
   onQuickUpdateSubtasks,
 }: TaskSubtasksSectionProps) {
+  const { t } = useI18n();
   const [readSubtasks, setReadSubtasks] = useState<Subtask[]>(() => sortSubtasks(taskSubtasks));
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
   const [isMutating, setIsMutating] = useState(false);
@@ -166,14 +168,14 @@ export default function TaskSubtasksSection({
   };
 
   return (
-    <section aria-label="子任务" className="task-subtasks-section pt-1">
+    <section aria-label={t('subtasks.sectionLabel')} className="task-subtasks-section pt-1">
       <div className="flex items-center justify-between gap-2 mb-2">
         <label
           htmlFor={isEditing ? 'task-detail-subtask-input' : undefined}
           className="text-sm font-medium text-muted-foreground flex items-center"
         >
           <ListTodo className="w-4 h-4 mr-2" />
-          子任务
+          {t('subtasks.sectionLabel')}
         </label>
 
         {progress.total > 0 && (
@@ -188,7 +190,7 @@ export default function TaskSubtasksSection({
             <span>
               {progress.completed}/{progress.total}
             </span>
-            {progress.allCompleted && <span>全部完成</span>}
+            {progress.allCompleted && <span>{t('subtasks.allCompleted')}</span>}
           </span>
         )}
       </div>
@@ -196,7 +198,7 @@ export default function TaskSubtasksSection({
       {progress.total > 0 && (
         <div
           role="progressbar"
-          aria-label="子任务完成进度"
+          aria-label={t('subtasks.progressAriaLabel')}
           aria-valuemin={0}
           aria-valuemax={progress.total}
           aria-valuenow={progress.completed}
@@ -212,11 +214,11 @@ export default function TaskSubtasksSection({
       )}
 
       {activeList.length > 0 ? (
-        <ul className={`space-y-1.5 ${isEditing ? 'mb-2.5' : ''}`} aria-label="子任务列表">
+        <ul className={`space-y-1.5 ${isEditing ? 'mb-2.5' : ''}`} aria-label={t('subtasks.listAriaLabel')}>
           {activeList.map((subtask, index) => {
             const isDragging = draggingId === subtask.id;
             const dropPos = getDropPosition(index);
-            const itemLabel = subtask.title || `第 ${index + 1} 项`;
+            const itemLabel = subtask.title || t('subtasks.itemFallback', { index: index + 1 });
             return (
               <li
                 key={subtask.id}
@@ -242,8 +244,8 @@ export default function TaskSubtasksSection({
                   disabled={!isEditing && (taskCompleted || isMutating)}
                   aria-label={
                     subtask.completed
-                      ? `取消完成子任务：${itemLabel}`
-                      : `完成子任务：${itemLabel}`
+                      ? t('subtasks.uncheckAria', { title: itemLabel })
+                      : t('subtasks.checkAria', { title: itemLabel })
                   }
                   onClick={() => {
                     if (isEditing) {
@@ -271,8 +273,8 @@ export default function TaskSubtasksSection({
                       type="text"
                       value={subtask.title}
                       onChange={(e) => handleEditTitleChange(subtask.id, e.target.value)}
-                      aria-label={`编辑子任务：${itemLabel}`}
-                      placeholder="输入子任务内容..."
+                      aria-label={t('subtasks.editAria', { title: itemLabel })}
+                      placeholder={t('subtasks.editPlaceholder')}
                       maxLength={MAX_SUBTASK_TITLE_LENGTH}
                       className={`min-w-0 flex-1 rounded bg-transparent px-1.5 py-0.5 text-sm focus:bg-background focus:outline-none focus:ring-1 focus:ring-primary ${
                         subtask.completed ? 'line-through text-muted-foreground' : 'text-foreground'
@@ -286,8 +288,8 @@ export default function TaskSubtasksSection({
                         disabled={activeList.length < 2}
                         onPointerDown={handlePointerDown(subtask.id, index)}
                         onKeyDown={handleDragKeyDown(subtask.id, index)}
-                        aria-label={`拖动排序子任务：${itemLabel}`}
-                        title="拖动调整顺序（可用上下方向键）"
+                        aria-label={t('subtasks.dragAria', { title: itemLabel })}
+                        title={t('subtasks.dragTooltip')}
                         style={{ touchAction: 'none' }}
                         className="subtask-drag-handle rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-grab active:cursor-grabbing disabled:opacity-35 disabled:cursor-not-allowed"
                       >
@@ -296,8 +298,8 @@ export default function TaskSubtasksSection({
                       <button
                         type="button"
                         onClick={() => handleEditDelete(subtask.id)}
-                        aria-label={`删除子任务：${itemLabel}`}
-                        title="删除子任务"
+                        aria-label={t('subtasks.deleteAria', { title: itemLabel })}
+                        title={t('subtasks.deleteTooltip')}
                         className="rounded p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -326,8 +328,8 @@ export default function TaskSubtasksSection({
                         disabled={isMutating || activeList.length < 2}
                         onPointerDown={handlePointerDown(subtask.id, index)}
                         onKeyDown={handleDragKeyDown(subtask.id, index)}
-                        aria-label={`拖动排序子任务：${itemLabel}`}
-                        title="拖动调整顺序（可用上下方向键）"
+                        aria-label={t('subtasks.dragAria', { title: itemLabel })}
+                        title={t('subtasks.dragTooltip')}
                         style={{ touchAction: 'none' }}
                         className="subtask-drag-handle flex-shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-grab active:cursor-grabbing disabled:opacity-35 disabled:cursor-not-allowed"
                       >
@@ -342,7 +344,7 @@ export default function TaskSubtasksSection({
         </ul>
       ) : (
         !isEditing && (
-          <p className="text-sm text-muted-foreground italic">暂无子任务</p>
+          <p className="text-sm text-muted-foreground italic">{t('subtasks.empty')}</p>
         )
       )}
 
@@ -354,8 +356,8 @@ export default function TaskSubtasksSection({
             value={newSubtaskTitle}
             onChange={(e) => setNewSubtaskTitle(e.target.value)}
             onKeyDown={handleInputKeyDown}
-            aria-label="添加子任务"
-            placeholder="添加子任务，按回车添加..."
+            aria-label={t('subtasks.addAria')}
+            placeholder={t('subtasks.addPlaceholder')}
             maxLength={MAX_SUBTASK_TITLE_LENGTH}
             className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-60"
           />
@@ -363,12 +365,12 @@ export default function TaskSubtasksSection({
             type="button"
             disabled={!newSubtaskTitle.trim()}
             onClick={handleEditAdd}
-            aria-label="确认添加子任务"
-            title="添加子任务"
+            aria-label={t('subtasks.confirmAddAria')}
+            title={t('subtasks.addAria')}
             className="inline-flex flex-shrink-0 items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>添加</span>
+            <span>{t('common.add')}</span>
           </button>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useId, useRef } from 'react';
 import { ChevronDown, ChevronUp } from '../ui/icons';
 
@@ -12,6 +13,7 @@ interface Props {
 
 /** Explicit themed arrows: WebKit's native number spinner can remain black. */
 export default function NumberInput({ label, value, min, max, onValueChange, className = '' }: Props) {
+  const { t } = useI18n();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const number = value !== '' && Number.isFinite(Number(value)) ? Number(value) : min;
@@ -32,9 +34,9 @@ export default function NumberInput({ label, value, min, max, onValueChange, cla
         }
       }} />
     <div className="number-input-buttons">
-      <button type="button" aria-label={`增加${label}`} disabled={number >= max}
+      <button type="button" aria-label={t('settings.zen.stepperIncrease', { label })} disabled={number >= max}
         onMouseDown={event => event.preventDefault()} onClick={() => step(1)}><ChevronUp size={12} /></button>
-      <button type="button" aria-label={`减少${label}`} disabled={number <= min}
+      <button type="button" aria-label={t('settings.zen.stepperDecrease', { label })} disabled={number <= min}
         onMouseDown={event => event.preventDefault()} onClick={() => step(-1)}><ChevronDown size={12} /></button>
     </div>
   </div>;

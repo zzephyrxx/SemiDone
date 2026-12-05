@@ -1,3 +1,5 @@
+import { t as translate, tAppError } from '../i18n/runtime';
+import { useI18n } from '../i18n';
 import React, { useRef, useState, useEffect } from 'react';
 import { Upload, X, ImageIcon, FileIcon } from '../ui/icons';
 import type { Attachment } from '../types';
@@ -24,6 +26,7 @@ export default function AttachmentUpload({
   maxSize = DEFAULT_MAX_SIZE,
   totalMaxSize = DEFAULT_TOTAL_MAX_SIZE
 }: AttachmentUploadProps) {
+  const { t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [previews, setPreviews] = useState<Record<string, string>>({});
@@ -103,7 +106,7 @@ export default function AttachmentUpload({
     // 检查总大小限制
     const totalSizeAfterAdd = currentTotalSize + files.reduce((sum, f) => sum + f.size, 0);
     if (totalSizeAfterAdd > totalMaxSize) {
-      toast.error(`总附件大小不能超过 ${totalMaxSize / (1024 * 1024)}MB`);
+      toast.error(translate('attachments.totalSizeExceeded', { totalMax: totalMaxSize / (1024 * 1024) }));
       return;
     }
 
@@ -112,14 +115,14 @@ export default function AttachmentUpload({
 
       // 检查单个文件大小
       if (file.size > maxSize) {
-        toast.error(`文件 "${file.name}" 超过 ${maxSize / (1024 * 1024)}MB 限制`);
+        toast.error(translate('attachments.fileSizeExceeded', { name: file.name, maxSize: maxSize / (1024 * 1024) }));
         continue;
       }
 
       // 检查添加后总大小是否超过限制
       const potentialTotal = currentTotalSize + newAttachments.reduce((sum, a) => sum + a.size, 0) + file.size;
       if (potentialTotal > totalMaxSize) {
-        toast.error(`总附件大小不能超过 ${totalMaxSize / (1024 * 1024)}MB`);
+        toast.error(translate('attachments.totalSizeExceeded', { totalMax: totalMaxSize / (1024 * 1024) }));
         break;
       }
 
@@ -168,7 +171,7 @@ export default function AttachmentUpload({
         newAttachments.push(attachment);
       } catch (error) {
         console.error('Error reading file:', error);
-        toast.error(`读取文件 "${file.name}" 失败`);
+        toast.error(translate('attachments.readFileFailed', { name: file.name }));
       }
     }
 
@@ -265,7 +268,7 @@ export default function AttachmentUpload({
         if (response.success && response.data) {
           const openResponse = await api.attachment.openFileByPath(response.data);
           if (!openResponse.success) {
-            toast.error(openResponse.error || '打开文件失败');
+            toast.error(tAppError(openResponse.error, 'attachments.openFileFailed'));
           }
           return;
         }
@@ -277,16 +280,16 @@ export default function AttachmentUpload({
     // 降级：使用 Base64 数据
     if (attachment.data) {
       const { invoke } = await import('@tauri-apps/api/core');
-      const response = await invoke('open_file_with_system', {
+      const response = await invoke<{ success: boolean; error?: string }>('open_file_with_system', {
         fileName: attachment.name,
         fileData: attachment.data,
         fileType: attachment.type,
       });
-      if (!(response as any).success) {
-        toast.error((response as any).error || '打开文件失败');
+      if (!response.success) {
+        toast.error(tAppError(response.error, 'attachments.openFileFailed'));
       }
     } else {
-      toast.error('无法打开文件：文件路径不存在');
+      toast.error(t('attachments.openFileNoPath'));
     }
   };
 
@@ -321,10 +324,10 @@ export default function AttachmentUpload({
 
         <Upload className="w-6 h-6 mx-auto mb-1.5 text-muted-foreground" />
         <div className="text-sm text-foreground">
-          点击、拖拽或粘贴上传
+          {t('attachments.uploadPrompt')}
         </div>
         <div className="mt-1 text-xs text-muted-foreground">
-          单文件 ≤{maxSizeMB}MB · 已用 {formatFileSize(currentTotalSize)} / {totalMaxSizeMB}MB
+          {t('attachments.uploadLimit', { maxSize: maxSizeMB, used: formatFileSize(currentTotalSize), totalMax: totalMaxSizeMB })}
         </div>
       </div>
 
@@ -332,7 +335,7 @@ export default function AttachmentUpload({
       {attachments.length > 0 && (
         <div className="space-y-2">
           <div className="text-sm font-medium text-foreground">
-            已添加附件 ({attachments.length})
+            {t('attachments.addedCount', { count: attachments.length })}
           </div>
 
           <div className="grid grid-cols-1 gap-2">
@@ -372,7 +375,7 @@ export default function AttachmentUpload({
                     </div>
                     <div className="text-xs text-muted-foreground">
                       {formatFileSize(attachment.size)}
-                      {attachment.path && <span className="ml-1 text-green-500">✓ 已存储</span>}
+                      {attachment.path && <span className="ml-1 text-green-500">{t('attachments.storedBadge')}</span>}
                     </div>
                   </div>
 

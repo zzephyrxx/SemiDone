@@ -40,6 +40,12 @@ export const PaintbrushGlyph = glyph([
 ]);
 // Standard Lucide-style cloud glyph for sync placeholder settings.
 export const CloudGlyph = glyph(['M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z']);
+// Standard Lucide-style globe glyph for interface language settings.
+export const GlobeGlyph = glyph([
+  'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z',
+  'M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20',
+  'M2 12h20',
+]);
 
 // Standard Lucide-style 3 rows x 2 columns six-dot drag handle glyph.
 const GRIP_VERTICAL_DOTS: ReadonlyArray<readonly [number, number]> = [

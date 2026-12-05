@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import React, { useEffect, useRef, useState, type RefObject } from 'react';
 import { CheckCircle, Circle } from '../ui/icons';
 import { Overlay } from '../ui/Overlay';
@@ -33,6 +34,7 @@ export default function SubtaskPopover({
   onUpdateSubtasks,
   id,
 }: SubtaskPopoverProps) {
+  const { t } = useI18n();
   const [items, setItems] = useState<Subtask[]>(() => sortSubtasks(subtasks));
   const [isMutating, setIsMutating] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -117,7 +119,7 @@ export default function SubtaskPopover({
 
   return (
     <Overlay
-      label={`${taskTitle} 子任务`}
+      label={t('subtasks.popoverLabel', { title: taskTitle })}
       open={open}
       onClose={onClose}
       returnFocus={returnFocus ?? anchor}
@@ -133,11 +135,11 @@ export default function SubtaskPopover({
       >
         <div className="flex items-center justify-between gap-2 px-1">
           <span className="text-xs font-semibold text-foreground">
-            子任务
+            {t('subtasks.sectionLabel')}
           </span>
           <div className="flex items-center gap-1.5">
             {readOnly && (
-              <span className="text-[10px] text-muted-foreground">只读</span>
+              <span className="text-[10px] text-muted-foreground">{t('common.readOnly')}</span>
             )}
             <span
               className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums ${
@@ -153,7 +155,7 @@ export default function SubtaskPopover({
 
         <ul
           className="subtask-popover-list max-h-60 overflow-y-auto space-y-1 pr-0.5"
-          aria-label="子任务快捷列表"
+          aria-label={t('subtasks.quickListAriaLabel')}
         >
           {items.map((subtask, index) => (
             <li key={subtask.id}>
@@ -165,10 +167,10 @@ export default function SubtaskPopover({
                 disabled={readOnly || isMutating}
                 aria-label={
                   readOnly
-                    ? `子任务（只读）：${subtask.title || `第 ${index + 1} 项`}`
+                    ? t('subtasks.readOnlyAria', { title: subtask.title || t('subtasks.itemFallback', { index: index + 1 }) })
                     : subtask.completed
-                      ? `取消完成子任务：${subtask.title || `第 ${index + 1} 项`}`
-                      : `完成子任务：${subtask.title || `第 ${index + 1} 项`}`
+                      ? t('subtasks.uncheckAria', { title: subtask.title || t('subtasks.itemFallback', { index: index + 1 }) })
+                      : t('subtasks.checkAria', { title: subtask.title || t('subtasks.itemFallback', { index: index + 1 }) })
                 }
                 onClick={(e) => {
                   e.stopPropagation();

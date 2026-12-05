@@ -94,6 +94,10 @@ export interface ZenModeSettings {
   rowOpacity: number;
 }
 
+export type LanguageSetting = 'system' | 'zh-CN' | 'en-US';
+
+export type ResolvedLanguage = 'zh-CN' | 'en-US';
+
 export type AppLanguage = 'zh' | 'en';
 
 export type FontScene = 'ui' | 'task' | 'numeric' | 'zen';
@@ -121,7 +125,7 @@ export interface Settings {
   accentColor?: string;
   fontScale?: number;
   fontConfig?: FontConfig;
-  language?: AppLanguage;
+  language?: LanguageSetting;
   animationsEnabled?: boolean;
   floatingBallAnimationEnabled?: boolean;
   windowShadowEnabled?: boolean;

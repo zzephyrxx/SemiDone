@@ -1,6 +1,6 @@
 import { ChevronsDownUpIcon } from './vendor/chevrons-down-up';
 import { FolderLockIcon } from './vendor/folder-lock';
-import { PinGlyph, PinOffGlyph, TrashGlyph, ImageGlyph, FlagGlyph, TrophyGlyph, TypeGlyph, QrGlyph, CircleGlyph, InfoGlyph, PowerGlyph, SquareDashedGlyph, EyeDashedGlyph, PanelBottomCloseGlyph, DropletsGlyph, DatabaseGlyph, ChevronsUpGlyph, ChevronsDownGlyph, CircleArrowCollapseGlyph, GripVerticalGlyph, PaintbrushGlyph, CloudGlyph } from './supplemental';
+import { PinGlyph, PinOffGlyph, TrashGlyph, ImageGlyph, FlagGlyph, TrophyGlyph, TypeGlyph, QrGlyph, CircleGlyph, InfoGlyph, PowerGlyph, SquareDashedGlyph, EyeDashedGlyph, PanelBottomCloseGlyph, DropletsGlyph, DatabaseGlyph, ChevronsUpGlyph, ChevronsDownGlyph, CircleArrowCollapseGlyph, GripVerticalGlyph, PaintbrushGlyph, CloudGlyph, GlobeGlyph } from './supplemental';
 import { useEffect, useRef, type CSSProperties, type ComponentType, type HTMLAttributes, type Ref, type SVGProps } from 'react';
 import { useSettingsStore } from '../../store/settingsStore';
 import { BadgeAlertIcon } from './vendor/badge-alert';
@@ -60,7 +60,7 @@ function animated(Raw: RawIconComponent, name: string) {
       if (!enabled) return;
       const icon = host.current;
       const inNavigation = icon?.closest('.workspace-nav, .settings-index');
-      const settingsIcon = icon?.closest('.settings-page') && ['palette', 'paintbrush', 'cloud', 'chart-line', 'rocket', 'eye-dashed', 'circle', 'droplets', 'sparkles', 'sliders-horizontal', 'database', 'folder-lock', 'panel-bottom-close', 'folder-open', 'download'].includes(name);
+      const settingsIcon = icon?.closest('.settings-page') && ['palette', 'paintbrush', 'cloud', 'globe', 'chart-line', 'rocket', 'eye-dashed', 'circle', 'droplets', 'sparkles', 'sliders-horizontal', 'database', 'folder-lock', 'panel-bottom-close', 'folder-open', 'download'].includes(name);
       if (!inNavigation && !settingsIcon) return;
       const target = icon?.closest('button, a, [role="button"]') ?? icon;
       const start = () => controls.current?.startAnimation();
@@ -117,6 +117,7 @@ export const FileText = animated(FileTextIcon, 'file-text');
 export const Flag = animated(FlagGlyph, 'flag');
 export const Folder = animated(FolderOpenIcon, 'folder-open');
 export const FolderOpen = animated(FolderOpenIcon, 'folder-open');
+export const Globe = animated(GlobeGlyph, 'globe');
 export const Heart = animated(HeartIcon, 'heart');
 export const ImageIcon = animated(ImageGlyph, 'imageicon');
 export const Info = animated(InfoGlyph, 'info');
