@@ -1,5 +1,5 @@
 import { isMacOS } from '../platform/runtime';
-import React, { useId, useState, useRef, useEffect } from 'react';
+import React, { useCallback, useId, useState, useRef, useEffect } from 'react';
 import { Plus, X, Calendar, Flag, Type, AlignLeft, Paperclip, Repeat } from '../ui/icons';
 import { useTaskStore } from '../store/taskStore';
 import { useSettingsStore } from '../store/settingsStore';
@@ -7,10 +7,16 @@ import type { Priority, CreateTaskRequest, Attachment, RecurrenceRule } from '..
 import { toast } from 'sonner';
 import RecurrenceEditor from './RecurrenceEditor';
 import DueDateDialog from './DueDateDialog';
+import AutosizeTextarea from './AutosizeTextarea';
 
 interface QuickAddTaskProps {
   onClose: () => void;
 }
+
+const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024; // 10MB
+const TOTAL_MAX_ATTACHMENT_SIZE = 50 * 1024 * 1024; // 50MB
+const MAX_ATTACHMENT_SIZE_MB = MAX_ATTACHMENT_SIZE / (1024 * 1024);
+const TOTAL_MAX_ATTACHMENT_SIZE_MB = TOTAL_MAX_ATTACHMENT_SIZE / (1024 * 1024);
 
 export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
   const { loadTasks } = useTaskStore();
@@ -22,6 +28,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
+  const [isDraggingAttachment, setIsDraggingAttachment] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [recurrence, setRecurrence] = useState<RecurrenceRule | undefined>(undefined);
 
@@ -30,9 +37,75 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
   const dateButtonRef = useRef<HTMLButtonElement>(null);
   const datePickerId = useId();
 
+  const currentAttachmentSize = attachmentFiles.reduce((sum, file) => sum + file.size, 0);
+
+  const addAttachmentFiles = useCallback((files: File[]) => {
+    if (files.length === 0) return;
+
+    const totalSizeAfterAdd = currentAttachmentSize + files.reduce((sum, file) => sum + file.size, 0);
+    if (totalSizeAfterAdd > TOTAL_MAX_ATTACHMENT_SIZE) {
+      toast.error(`总附件大小不能超过 ${TOTAL_MAX_ATTACHMENT_SIZE_MB}MB`);
+      return;
+    }
+
+    const accepted: File[] = [];
+    for (const file of files) {
+      if (file.size > MAX_ATTACHMENT_SIZE) {
+        toast.error(`文件 "${file.name}" 超过 ${MAX_ATTACHMENT_SIZE_MB}MB 限制`);
+        continue;
+      }
+
+      const potentialTotal = currentAttachmentSize + accepted.reduce((sum, f) => sum + f.size, 0) + file.size;
+      if (potentialTotal > TOTAL_MAX_ATTACHMENT_SIZE) {
+        toast.error(`总附件大小不能超过 ${TOTAL_MAX_ATTACHMENT_SIZE_MB}MB`);
+        break;
+      }
+
+      accepted.push(file);
+    }
+
+    if (accepted.length > 0) {
+      setAttachmentFiles((prev) => [...prev, ...accepted]);
+    }
+  }, [currentAttachmentSize]);
+
   useEffect(() => {
     titleInputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (!showAdvanced) return;
+
+    const handlePaste = (e: ClipboardEvent) => {
+      const files: File[] = [];
+      const items = e.clipboardData?.items;
+      if (items && items.length > 0) {
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          if (item.kind === 'file') {
+            const file = item.getAsFile();
+            if (file) {
+              files.push(file);
+            }
+          }
+        }
+      }
+
+      if (files.length === 0 && e.clipboardData?.files?.length) {
+        files.push(...Array.from(e.clipboardData.files));
+      }
+
+      if (files.length > 0) {
+        e.preventDefault();
+        addAttachmentFiles(files);
+      }
+    };
+
+    document.addEventListener('paste', handlePaste);
+    return () => {
+      document.removeEventListener('paste', handlePaste);
+    };
+  }, [showAdvanced, addAttachmentFiles]);
 
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
@@ -238,12 +311,17 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
                 <AlignLeft className="inline w-4 h-4 mr-1" />
                 描述
               </label>
-              <textarea
+              <AutosizeTextarea
                 placeholder="添加待办描述..."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 aria-label="待办描述"
-                className="w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground placeholder-muted-foreground resize-y min-h-16 max-h-[40vh]"
+                wrap="soft"
+                resizable
+                minHeight={64}
+                resetKey={showAdvanced}
+                resizeHandleLabel="拖动调整待办描述高度"
+                className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground min-h-16 max-h-[40vh]"
                 rows={2}
                 maxLength={500}
               />
@@ -325,17 +403,45 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
               <div className="space-y-3">
                 {/* 上传区域 */}
                 <div
-                  onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; }}
+                  onDragEnter={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsDraggingAttachment(true);
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.dataTransfer.dropEffect = 'copy';
+                    setIsDraggingAttachment(true);
+                  }}
+                  onDragLeave={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    if (
+                      e.clientX < rect.left ||
+                      e.clientX >= rect.right ||
+                      e.clientY < rect.top ||
+                      e.clientY >= rect.bottom
+                    ) {
+                      setIsDraggingAttachment(false);
+                    }
+                  }}
                   onDrop={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
+                    setIsDraggingAttachment(false);
                     const files = Array.from(e.dataTransfer.files);
                     if (files.length > 0) {
-                      setAttachmentFiles(prev => [...prev, ...files]);
+                      addAttachmentFiles(files);
                     }
                   }}
                   onClick={() => fileInputRef.current?.click()}
-                  className="border-2 border-dashed border-border hover:border-primary hover:bg-muted/50 rounded-lg p-4 text-center cursor-pointer transition-colors"
+                  className={`border-2 border-dashed rounded-lg px-4 py-3 text-center cursor-pointer transition-colors ${
+                    isDraggingAttachment
+                      ? 'border-primary bg-primary/5'
+                      : 'border-border hover:border-primary hover:bg-muted/50'
+                  }`}
                 >
                   <input
                     ref={fileInputRef}
@@ -344,16 +450,19 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
                     onChange={(e) => {
                       const files = Array.from(e.target.files || []);
                       if (files.length > 0) {
-                        setAttachmentFiles(prev => [...prev, ...files]);
+                        addAttachmentFiles(files);
                       }
                       // 重置input以允许重复选择同一文件
                       e.target.value = '';
                     }}
                     className="hidden"
                   />
-                  <Paperclip className="w-6 h-6 mx-auto mb-1 text-muted-foreground" />
-                  <div className="text-xs text-muted-foreground">
-                    点击、拖拽或粘贴文件，最多50MB
+                  <Paperclip className="w-6 h-6 mx-auto mb-1.5 text-muted-foreground" />
+                  <div className="text-sm text-foreground">
+                    点击、拖拽或粘贴上传
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    单文件 ≤{MAX_ATTACHMENT_SIZE_MB}MB · 已用 {formatFileSize(currentAttachmentSize)} / {TOTAL_MAX_ATTACHMENT_SIZE_MB}MB
                   </div>
                 </div>
 
