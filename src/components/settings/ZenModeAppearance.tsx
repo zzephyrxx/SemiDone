@@ -72,7 +72,7 @@ export default function ZenModeAppearance({ settings, onChange }: Props) {
           backgroundOpacity: DEFAULT_ZEN_MODE_SETTINGS.backgroundOpacity,
           rowOpacity: DEFAULT_ZEN_MODE_SETTINGS.rowOpacity,
         })}>
-          <RotateCcw size={12} /> 恢复默认
+          <RotateCcw size={12} /> 重置
         </button>
       </div>
     </div>

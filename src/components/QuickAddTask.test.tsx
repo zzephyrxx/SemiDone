@@ -91,20 +91,25 @@ describe('QuickAddTask default priority and due date controls', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it('supports up to 5000 characters in the advanced description editor with updated counter', () => {
+  it('supports up to 500 characters in the advanced description editor with updated counter and translucent medium priority', () => {
     render(<QuickAddTask onClose={vi.fn()} />);
+
+    const priorityGroup = screen.getByRole('group', { name: '优先级' });
+    const mediumBtn = within(priorityGroup).getByRole('button', { name: '中' });
+    expect(mediumBtn.className).toContain('bg-amber-500/10');
+    expect(mediumBtn.className).toContain('dark:bg-amber-400/15');
 
     fireEvent.click(screen.getByRole('button', { name: '显示高级选项' }));
     const desc = screen.getByRole('textbox', { name: '待办描述' });
-    expect(desc).toHaveAttribute('maxLength', '5000');
-    expect(screen.getByText('0/5000')).toBeVisible();
+    expect(desc).toHaveAttribute('maxLength', '500');
+    expect(screen.getByText('0/500')).toBeVisible();
 
-    const sample = '# 标题\n\n支持长篇 Markdown 描述';
+    const sample = '第一行描述\n第二行描述';
     fireEvent.change(desc, { target: { value: sample } });
-    expect(screen.getByText(`${sample.length}/5000`)).toBeVisible();
+    expect(screen.getByText(`${sample.length}/500`)).toBeVisible();
   });
 
-  it('adds and removes initial subtasks inside advanced options via Enter without prematurely submitting', async () => {
+  it('renders initial subtasks above the add input, supports GripVertical drag/keyboard reorder, and removes items without prematurely submitting', async () => {
     const onClose = vi.fn();
     render(<QuickAddTask onClose={onClose} />);
 
@@ -123,14 +128,30 @@ describe('QuickAddTask default priority and due date controls', () => {
     expect(subtaskInput).toHaveValue('');
     expect(screen.getByText('第一步：设计')).toBeVisible();
 
+    // Subtask list appears ABOVE the add input in DOM order
+    const list = screen.getByRole('list', { name: '初始子任务列表' });
+    expect(list.compareDocumentPosition(subtaskInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
     fireEvent.change(subtaskInput, { target: { value: '第二步：临时项' } });
     fireEvent.keyDown(subtaskInput, { key: 'Enter' });
     fireEvent.change(subtaskInput, { target: { value: '第三步：验证' } });
     fireEvent.click(screen.getByRole('button', { name: '确认添加子任务' }));
 
-    // Delete the middle item
+    // GripVertical handle is positioned immediately to the left of the delete button
+    const dragHandle = screen.getByRole('button', { name: '拖动排序子任务：第三步：验证' });
+    const deleteBtn = screen.getByRole('button', { name: '删除子任务：第三步：验证' });
+    expect(dragHandle.nextElementSibling).toBe(deleteBtn);
+    expect(dragHandle.querySelectorAll('circle')).toHaveLength(6);
+
+    // Keyboard ArrowUp moves third item above second item
+    fireEvent.keyDown(dragHandle, { key: 'ArrowUp' });
+
+    // Delete the item now at the bottom
     fireEvent.click(screen.getByRole('button', { name: '删除子任务：第二步：临时项' }));
     expect(screen.queryByText('第二步：临时项')).not.toBeInTheDocument();
+
+    // Keyboard ArrowUp moves "第三步：验证" to the very top
+    fireEvent.keyDown(screen.getByRole('button', { name: '拖动排序子任务：第三步：验证' }), { key: 'ArrowUp' });
 
     fireEvent.submit(screen.getByRole('textbox', { name: '待办标题' }).closest('form')!);
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
@@ -139,8 +160,8 @@ describe('QuickAddTask default priority and due date controls', () => {
     expect(saved).toHaveLength(1);
     expect(saved[0].subtasks).toHaveLength(2);
     expect(saved[0].subtasks!.map((item) => ({ title: item.title, completed: item.completed, order: item.order }))).toEqual([
-      { title: '第一步：设计', completed: false, order: 0 },
-      { title: '第三步：验证', completed: false, order: 1 },
+      { title: '第三步：验证', completed: false, order: 0 },
+      { title: '第一步：设计', completed: false, order: 1 },
     ]);
   });
 

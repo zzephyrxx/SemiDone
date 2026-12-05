@@ -107,16 +107,28 @@ html[data-zen-mode='true'] #root {
 .zen-task-title { min-width: 0; flex: 1; overflow-wrap: anywhere; font-size: var(--zen-effective-font-size); line-height: var(--zen-line-height); }
 .zen-task-recurrence { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 14px; color: var(--zen-text); opacity: .7; }
 .zen-task-subtasks {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  padding: 1px 5px;
+  border: 0;
+  padding: calc(var(--zen-effective-font-size) * .14) calc(var(--zen-effective-font-size) * .48);
   border-radius: 999px;
   background: color-mix(in srgb, var(--zen-text) 14%, transparent);
   color: var(--zen-text);
-  opacity: .8;
-  font-size: calc(var(--zen-effective-font-size) * .72);
+  opacity: .88;
+  font-size: calc(var(--zen-effective-font-size) * .84);
+  font-weight: 500;
   line-height: 1.3;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--motion-feedback, 80ms), opacity var(--motion-feedback, 80ms);
+}
+.zen-task-subtasks:hover,
+.zen-task-subtasks[aria-expanded='true'] {
+  opacity: 1;
+  background: color-mix(in srgb, var(--zen-text) 22%, transparent);
 }
 .zen-task-subtasks.is-complete {
   opacity: 1;
@@ -164,10 +176,10 @@ html[data-zen-mode='true'] #root {
 .zen-appearance-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .zen-appearance-heading h2 { min-width: 0; font-size: calc(13px * var(--ui-font-scale, 1)); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .zen-appearance { container-type: inline-size; container-name: zen-appearance; padding: 8px; border-radius: 10px; background: transparent; color: inherit; }
-.zen-color-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.zen-color-field { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; font-size: calc(12px * var(--ui-font-scale, 1)); line-height: 1.35; }
+.zen-color-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-width: 288px; margin: 0 auto; }
+.zen-color-field { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 4px; font-size: calc(11px * var(--ui-font-scale, 1)); line-height: 1.35; text-align: center; }
 .zen-color-label { max-width: 100%; overflow-wrap: anywhere; }
-.zen-color-trigger { display: block; width: 100%; height: 24px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px; background: #fff; cursor: pointer; }
+.zen-color-trigger { display: block; width: min(100%, 64px); height: 24px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px; background: #fff; cursor: pointer; }
 .zen-color-trigger > span { display: block; width: 100%; height: 100%; border-radius: 3px; }
 .zen-color-trigger[aria-expanded='true'] { border-color: hsl(var(--primary)); box-shadow: 0 0 0 1px hsl(var(--primary)); }
 .zen-color-picker { margin-top: 10px; padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #334155; }
@@ -186,15 +198,15 @@ html[data-zen-mode='true'] #root {
 .zen-color-hex { display: flex; align-items: center; gap: 8px; font-size: calc(11px * var(--ui-font-scale, 1)); }
 .zen-color-hex input { min-width: 0; width: 100%; min-height: calc(28px * var(--ui-font-scale, 1)); border: 1px solid #cbd5e1; border-radius: 5px; padding: 3px 6px; background: #fff; color: #334155; font-size: calc(12px * var(--ui-font-scale, 1)); }
 .zen-color-value { max-width: 100%; font-size: calc(10px * var(--ui-font-scale, 1)); line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.zen-number-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-width: 340px; margin: 0 auto 8px; }
+.zen-number-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-width: 288px; margin: 0 auto 8px; }
 .zen-number-stepper { min-width: 0; }
-.zen-stepper-label { display: block; min-width: 0; margin-bottom: 6px; font-size: calc(11px * var(--ui-font-scale, 1)); line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
-.zen-stepper-control { display: flex; align-items: stretch; gap: 4px; min-height: calc(34px * var(--ui-font-scale, 1)); }
-.zen-stepper-value { display: flex; flex: 1; min-width: 0; align-items: center; gap: 2px; padding: 0 6px; border: 1px solid hsl(var(--border)); border-radius: 7px; background: hsl(var(--muted) / .6); color: hsl(var(--foreground)); font-size: calc(14px * var(--ui-font-scale, 1)); font-weight: 500; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.zen-stepper-label { display: block; min-width: 0; margin-bottom: 6px; font-size: calc(11px * var(--ui-font-scale, 1)); line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
+.zen-stepper-control { display: flex; align-items: stretch; justify-content: center; gap: 3px; min-height: calc(34px * var(--ui-font-scale, 1)); }
+.zen-stepper-value { display: flex; flex: 0 1 calc(52px * var(--ui-font-scale, 1)); width: calc(52px * var(--ui-font-scale, 1)); max-width: calc(100% - 23px); min-width: 0; align-items: center; gap: 1px; padding: 0 4px; border: 1px solid hsl(var(--border)); border-radius: 7px; background: hsl(var(--muted) / .6); color: hsl(var(--foreground)); font-size: calc(13px * var(--ui-font-scale, 1)); font-weight: 500; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .zen-appearance .zen-stepper-input { flex: 1 1 0; width: 0; min-width: 0; height: 100%; padding: 4px 0; border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; text-align: right; }
 .zen-appearance .zen-stepper-input:only-child { text-align: center; }
 .zen-stepper-suffix { flex-shrink: 0; pointer-events: none; white-space: nowrap; font-size: calc(10px * var(--ui-font-scale, 1)); line-height: 1.2; color: hsl(var(--muted-foreground)); }
-.zen-stepper-buttons { display: grid; grid-template-rows: repeat(2, 1fr); width: 24px; flex-shrink: 0; overflow: hidden; border: 1px solid hsl(var(--border)); border-radius: 6px; background: hsl(var(--muted) / .6); }
+.zen-stepper-buttons { display: grid; grid-template-rows: repeat(2, 1fr); width: 20px; flex-shrink: 0; overflow: hidden; border: 1px solid hsl(var(--border)); border-radius: 6px; background: hsl(var(--muted) / .6); }
 .zen-stepper-buttons button { display: flex; min-height: 0; align-items: center; justify-content: center; width: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; color: hsl(var(--muted-foreground)); cursor: pointer; touch-action: none; user-select: none; -webkit-touch-callout: none; }
 .zen-stepper-buttons button + button { border-top: 1px solid hsl(var(--border) / .6); }
 .zen-stepper-buttons button:hover:not(:disabled) { background: hsl(var(--primary) / .15); color: hsl(var(--primary)); }
@@ -203,17 +215,6 @@ html[data-zen-mode='true'] #root {
 .zen-stepper-value:focus-within { outline: 2px solid hsl(var(--primary)); outline-offset: 2px; }
 .zen-appearance .zen-stepper-input:focus-visible { outline: none; }
 .zen-stepper-buttons button:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: -2px; }
-@container zen-appearance (max-width: 320px) {
-  .zen-number-grid { grid-template-columns: minmax(0, 1fr); max-width: none; gap: 8px; }
-  .zen-number-stepper { display: grid; grid-template-columns: minmax(0, 1fr) minmax(96px, 120px); align-items: center; gap: 8px; }
-  .zen-stepper-label { margin-bottom: 0; text-align: left; }
-}
-@container zen-appearance (max-width: 280px) {
-  .zen-color-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container zen-appearance (max-width: 200px) {
-  .zen-color-grid { grid-template-columns: minmax(0, 1fr); }
-}
 .zen-preview-checker {
   margin-top: 8px;
   overflow: hidden;

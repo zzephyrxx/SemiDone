@@ -17,12 +17,13 @@ import DueDateDialog from '../components/DueDateDialog';
 import TaskAttachmentsSection from '../components/TaskAttachmentsSection';
 import TaskSubtasksSection from '../components/TaskSubtasksSection';
 import AutosizeTextarea from '../components/AutosizeTextarea';
-import MarkdownContent from '../components/MarkdownContent';
 import type { Task, Priority, UpdateTaskRequest, Attachment, RecurrenceRule, Subtask } from '../types';
 import { api } from '../api/tauri';
 import { formatRecurrenceText } from '../utils/recurrence';
 import { normalizeSubtasks, sortSubtasks } from '../utils/subtasks';
 import { hasTaskDetailChanges } from '../utils/taskDetailDirty';
+import { getPriorityBadgeClass, getPriorityLabel } from '../utils/priorityStyles';
+import { getTaskDueStatus, parseDueDate } from '../utils/dueDate';
 
 function NavigationBlockerBridge({
   shouldBlockRef,
@@ -72,7 +73,6 @@ export default function TaskDetail() {
   const [priority, setPriority] = useState<Priority>('medium');
   const [dueDate, setDueDate] = useState('');
   const [isEditing, setIsEditing] = useState(false);
-  const [descriptionMode, setDescriptionMode] = useState<'edit' | 'preview'>('edit');
   const [isSaving, setIsSaving] = useState(false);
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -201,7 +201,6 @@ export default function TaskDetail() {
         if (switchedTask) {
           void cleanupNewlyAddedAttachments();
           setIsEditing(false);
-          setDescriptionMode('edit');
           setShowDatePicker(false);
           setOriginalAttachments([]);
           setNewlyAddedAttachments([]);
@@ -219,7 +218,6 @@ export default function TaskDetail() {
   const resetDraftFromTask = useCallback((sourceTask: Task) => {
     setTitle(sourceTask.title);
     setDescription(sourceTask.description || '');
-    setDescriptionMode('edit');
     setPriority(sourceTask.priority);
     setDueDate(sourceTask.dueDate || '');
     setShowDatePicker(false);
@@ -312,7 +310,6 @@ export default function TaskDetail() {
       }
 
       setIsEditing(false);
-      setDescriptionMode('edit');
       setShowDatePicker(false);
       // 清空原始附件列表和新上传列表
       setOriginalAttachments([]);
@@ -446,58 +443,13 @@ export default function TaskDetail() {
     }
   };
 
-  const getPriorityColor = (p: Priority) => {
-    switch (p) {
-      case 'high':
-        return 'border-red-200 bg-red-50 text-red-700';
-      case 'medium':
-        return 'border-yellow-200 bg-yellow-50 text-yellow-700';
-      case 'low':
-        return 'border-green-200 bg-green-50 text-green-700';
-      default:
-        return 'border-gray-200 bg-gray-50 text-gray-700';
-    }
-  };
-
-  const getPriorityLabel = (p: Priority) => {
-    switch (p) {
-      case 'high':
-        return '高优先级';
-      case 'medium':
-        return '中优先级';
-      case 'low':
-        return '低优先级';
-      default:
-        return '中优先级';
-    }
-  };
-
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffTime = date.getTime() - now.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    
-    if (diffDays < 0) {
-      return `已逾期 ${Math.abs(diffDays)} 天`;
-    } else if (diffDays === 0) {
-      return '今天到期';
-    } else if (diffDays === 1) {
-      return '明天到期';
-    } else {
-      return `${diffDays} 天后到期`;
-    }
-  };
+  const formatDate = (dateString: string) => getTaskDueStatus(dateString).label;
 
   const getDateColor = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffTime = date.getTime() - now.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    
-    if (diffDays < 0) {
+    const { tone } = getTaskDueStatus(dateString);
+    if (tone === 'overdue') {
       return 'text-red-600';
-    } else if (diffDays === 0) {
+    } else if (tone === 'today') {
       return 'text-orange-600';
     } else {
       return 'text-muted-foreground';
@@ -561,7 +513,6 @@ export default function TaskDetail() {
                   newlyAddedAttachmentsRef.current = [];
                   setNewlyAddedAttachments([]);
                   setSubtasks(sortSubtasks(task.subtasks));
-                  setDescriptionMode('edit');
                   setIsEditing(true);
                 }}
                 aria-label="编辑待办"
@@ -614,7 +565,7 @@ export default function TaskDetail() {
                 maxLength={100}
               />
             ) : (
-              <h1 className={`task-detail-text text-xl font-semibold ${task.completed ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
+              <h1 className={`task-detail-text task-detail-title task-detail-selectable text-xl font-semibold ${task.completed ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
                 {task.title}
               </h1>
             )}
@@ -622,82 +573,33 @@ export default function TaskDetail() {
 
           {/* 待办描述 */}
           <div>
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <label htmlFor="task-detail-description" className="text-sm font-medium text-muted-foreground flex items-center">
-                <AlignLeft className="w-4 h-4 mr-2" />
-                待办描述
-              </label>
-              {isEditing && (
-                <div
-                  role="group"
-                  aria-label="待办描述模式"
-                  className="inline-flex items-center rounded-lg border border-border bg-muted/50 p-0.5 text-xs"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={descriptionMode === 'edit'}
-                    onClick={() => setDescriptionMode('edit')}
-                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
-                      descriptionMode === 'edit'
-                        ? 'bg-background text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    编辑
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={descriptionMode === 'preview'}
-                    onClick={() => setDescriptionMode('preview')}
-                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
-                      descriptionMode === 'preview'
-                        ? 'bg-background text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    预览
-                  </button>
-                </div>
-              )}
-            </div>
+            <label htmlFor="task-detail-description" className="block text-sm font-medium text-muted-foreground mb-2 flex items-center">
+              <AlignLeft className="w-4 h-4 mr-2" />
+              待办描述
+            </label>
             {isEditing ? (
               <div>
-                {descriptionMode === 'edit' ? (
-                  <AutosizeTextarea
-                    id="task-detail-description"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    wrap="soft"
-                    resizable
-                    minHeight={64}
-                    resetKey={`${task.id}:${isEditing}`}
-                    resizeHandleLabel="拖动调整待办描述高度"
-                    className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground min-h-16 max-h-[40vh]"
-                    placeholder="添加待办描述（支持 Markdown）..."
-                    rows={task.description?.trim() ? 3 : 2}
-                    maxLength={5000}
-                  />
-                ) : (
-                  <div
-                    data-testid="task-detail-description-preview"
-                    className="task-detail-text task-detail-description-preview w-full px-3 py-2 bg-background border border-border rounded-lg text-foreground min-h-16"
-                  >
-                    {description.trim() ? (
-                      <MarkdownContent content={description} />
-                    ) : (
-                      <span className="text-muted-foreground italic">暂无可预览的描述内容</span>
-                    )}
-                  </div>
-                )}
+                <AutosizeTextarea
+                  id="task-detail-description"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  wrap="soft"
+                  resizable
+                  minHeight={64}
+                  resetKey={`${task.id}:${isEditing}`}
+                  resizeHandleLabel="拖动调整待办描述高度"
+                  className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground min-h-16 max-h-[40vh]"
+                  placeholder="添加待办描述..."
+                  rows={task.description?.trim() ? 3 : 2}
+                  maxLength={500}
+                />
                 <div className="mt-1 text-xs text-muted-foreground text-right">
-                  {description.length}/5000
+                  {description.length}/500
                 </div>
               </div>
             ) : (
-              <div className="task-detail-text task-detail-description text-foreground" data-empty={!task.description?.trim()}>
-                {task.description?.trim() ? (
-                  <MarkdownContent content={task.description} />
-                ) : (
+              <div className="task-detail-text task-detail-description task-detail-selectable text-foreground whitespace-pre-wrap" data-empty={!task.description?.trim()}>
+                {task.description?.trim() ? task.description : (
                   <span className="text-muted-foreground italic">暂无描述</span>
                 )}
               </div>
@@ -706,6 +608,7 @@ export default function TaskDetail() {
 
           <TaskSubtasksSection
             taskId={task.id}
+            taskCompleted={task.completed}
             taskSubtasks={task.subtasks}
             editingSubtasks={subtasks}
             isEditing={isEditing}
@@ -750,14 +653,14 @@ export default function TaskDetail() {
                       key={p}
                       type="button"
                       onClick={() => setPriority(p)}
-                      className={`flex-1 px-2 py-1 rounded-md border text-xs font-medium transition-colors ${priority === p ? getPriorityColor(p) : 'border-border bg-background text-muted-foreground hover:bg-muted'}`}>
-                      {getPriorityLabel(p).charAt(0)}
+                      className={`flex-1 px-2 py-1 rounded-md border text-xs font-medium transition-colors ${priority === p ? getPriorityBadgeClass(p) : 'border-border bg-background text-muted-foreground hover:bg-muted'}`}>
+                      {getPriorityLabel(p, 'short')}
                     </button>
                   ))}
                 </div>
               ) : (
-                <div className={`inline-flex px-3 py-1 rounded-full border text-sm font-medium ${getPriorityColor(task.priority)}`}>
-                  {getPriorityLabel(task.priority)}
+                <div className={`inline-flex px-3 py-1 rounded-full border text-sm font-medium ${getPriorityBadgeClass(task.priority)}`}>
+                  {getPriorityLabel(task.priority, 'full')}
                 </div>
               )}
             </div>
@@ -781,7 +684,7 @@ export default function TaskDetail() {
                     className="task-detail-date-trigger task-detail-field-trigger px-3 py-2 text-sm bg-background border border-border rounded-lg hover:bg-muted text-right"
                   >
                     {dueDate ? (() => {
-                      const date = new Date(dueDate);
+                      const date = parseDueDate(dueDate)?.date ?? new Date(dueDate);
                       return isNaN(date.getTime()) ? '设置日期' : date.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
                     })() : '设置日期'}
                   </button>
@@ -795,7 +698,7 @@ export default function TaskDetail() {
                 <div className="text-right">
                   {task.dueDate ? (
                     <div className="space-y-0.5">
-                      <div className="text-sm font-medium text-foreground">{new Date(task.dueDate).toLocaleDateString()}</div>
+                      <div className="text-sm font-medium text-foreground">{(parseDueDate(task.dueDate)?.date ?? new Date(task.dueDate)).toLocaleDateString()}</div>
                       {!task.completed && (
                         <div className={`text-sm ${getDateColor(task.dueDate)}`}>
                           {formatDate(task.dueDate)}

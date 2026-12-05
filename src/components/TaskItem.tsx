@@ -2,7 +2,7 @@ import { Surface } from '../ui/Surface';
 import { Overlay } from '../ui/Overlay';
 import React, { useState, useRef, useEffect, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { formatDistanceToNow, isBefore, startOfDay } from 'date-fns';
+import { formatDistanceToNow } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
 import {
   Calendar,
@@ -26,11 +26,17 @@ import type { Task, Priority, UpdateTaskRequest } from '../types';
 import { useTaskStore } from '../store/taskStore';
 import DeleteConfirmDialog from './DeleteConfirmDialog';
 import DueDateDialog from './DueDateDialog';
+import SubtaskPopover from './SubtaskPopover';
 import AutosizeTextarea from './AutosizeTextarea';
 import { IsoPushPin } from './icons/IsoPushPin';
 import { useShallow } from 'zustand/react/shallow';
-import { stripMarkdown } from '../utils/markdown';
-import { getSubtaskProgress } from '../utils/subtasks';
+import { getSubtaskProgress, normalizeSubtasks } from '../utils/subtasks';
+import {
+  getPriorityLabel,
+  getPrioritySurfaceClass,
+  getPriorityTextClass,
+} from '../utils/priorityStyles';
+import { isTaskDueToday, isTaskOverdue, parseDueDate } from '../utils/dueDate';
 
 interface TaskItemProps {
   task: Task;
@@ -38,15 +44,17 @@ interface TaskItemProps {
 
 const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
   const navigate = useNavigate();
-  const { toggleTaskComplete, deleteTask, updateTask, editingTaskId, setEditingTaskId } = useTaskStore(
+  const { toggleTaskComplete, deleteTask, updateTask, editingTaskId, setEditingTaskId, clockTick } = useTaskStore(
     useShallow((state) => ({
       toggleTaskComplete: state.toggleTaskComplete,
       deleteTask: state.deleteTask,
       updateTask: state.updateTask,
       editingTaskId: state.editingTaskId,
       setEditingTaskId: state.setEditingTaskId,
+      clockTick: state.clockTick,
     }))
   );
+  void clockTick;
   const [isHovered, setIsHovered] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
   const completionPending = useRef(false);
@@ -58,15 +66,18 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showQuickDatePicker, setShowQuickDatePicker] = useState(false);
   const [showPriorityMenu, setShowPriorityMenu] = useState(false);
+  const [showSubtaskPopover, setShowSubtaskPopover] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const datePickerBtnRef = useRef<HTMLButtonElement>(null);
   const quickDueDateBtnRef = useRef<HTMLButtonElement>(null);
   const priorityBtnRef = useRef<HTMLButtonElement>(null);
+  const subtaskBtnRef = useRef<HTMLButtonElement>(null);
   const priorityMenuRef = useRef<HTMLDivElement>(null);
   const datePickerId = useId();
   const quickDatePickerId = useId();
   const priorityMenuId = useId();
+  const subtaskPopoverId = useId();
 
   // Reset editing state when this task is no longer being edited
   useEffect(() => {
@@ -79,6 +90,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
     } else {
       setShowPriorityMenu(false);
       setShowQuickDatePicker(false);
+      setShowSubtaskPopover(false);
     }
   }, [isEditing, task.title, task.description, task.priority, task.dueDate]);
 
@@ -184,55 +196,22 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
     }
   };
 
-  const isOverdue = !task.completed && task.dueDate && isBefore(new Date(task.dueDate), startOfDay(new Date()));
-  const isDueToday = task.dueDate && !task.completed &&
-    startOfDay(new Date(task.dueDate)).getTime() === startOfDay(new Date()).getTime();
-  const descriptionSummary = task.description ? stripMarkdown(task.description) : '';
+  const now = new Date();
+  const isOverdue = isTaskOverdue(task, now);
+  const isDueToday = isTaskDueToday(task, now);
+  const descriptionSummary = task.description ? task.description.replace(/[\r\n]+/g, ' ').trim() : '';
   const subtaskProgress = getSubtaskProgress(task.subtasks);
 
-  const getPriorityColor = (priority: Priority) => {
-    switch (priority) {
-      case 'high':
-        return 'text-red-500';
-      case 'medium':
-        return 'text-amber-700 dark:text-amber-400';
-      case 'low':
-        return 'text-green-500';
-      default:
-        return 'text-gray-500';
+  useEffect(() => {
+    if (subtaskProgress.total === 0) {
+      setShowSubtaskPopover(false);
     }
-  };
-
-  const getPriorityBg = (priority: Priority) => {
-    switch (priority) {
-      case 'high':
-        return 'bg-red-50 border-red-200';
-      case 'medium':
-        return 'bg-amber-50 border-amber-200 dark:bg-amber-400/10 dark:border-amber-400/25';
-      case 'low':
-        return 'bg-green-50 border-green-200';
-      default:
-        return 'bg-gray-50 border-gray-200';
-    }
-  };
-
-  const getPriorityLabel = (priority: Priority) => {
-    switch (priority) {
-      case 'high':
-        return '高';
-      case 'medium':
-        return '中';
-      case 'low':
-        return '低';
-      default:
-        return '中';
-    }
-  };
+  }, [subtaskProgress.total]);
 
   const formatDueDate = (dueDate: string | undefined) => {
     if (!dueDate) return '未设置';
     try {
-      const date = new Date(dueDate);
+      const date = parseDueDate(dueDate)?.date ?? new Date(dueDate);
       if (isNaN(date.getTime())) return '日期格式错误';
       return formatDistanceToNow(date, {
         addSuffix: true,
@@ -340,7 +319,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                     className="task-description-input task-detail-text w-full pl-9 pr-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent min-h-16 max-h-[40vh]"
                     placeholder="待办描述"
                     rows={2}
-                    maxLength={5000}
+                    maxLength={500}
                     onClick={(e) => e.stopPropagation()}
                   />
                 </div>
@@ -359,7 +338,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                             e.stopPropagation();
                             setEditPriority(p);
                           }}
-                          className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${editPriority === p ? getPriorityBg(p) + ' ' + getPriorityColor(p) : 'border-border bg-background text-muted-foreground hover:bg-muted'}`}
+                          className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${editPriority === p ? `${getPrioritySurfaceClass(p)} ${getPriorityTextClass(p)}` : 'border-border bg-background text-muted-foreground hover:bg-muted'}`}
                         >
                           {getPriorityLabel(p)}
                         </button>
@@ -447,11 +426,11 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                       }}
                       className={`
                         task-card-priority flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium border transition-all duration-200
-                        ${getPriorityBg(task.priority)}
+                        ${getPrioritySurfaceClass(task.priority)}
                       `}
                     >
-                      <Flag className={`w-4 h-4 ${getPriorityColor(task.priority)}`} />
-                      <span className={getPriorityColor(task.priority)}>
+                      <Flag className={`w-4 h-4 ${getPriorityTextClass(task.priority)}`} />
+                      <span className={getPriorityTextClass(task.priority)}>
                         {getPriorityLabel(task.priority)}
                       </span>
                     </button>
@@ -460,7 +439,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
               </div>
 
               {descriptionSummary && (
-                <p className="task-card-description text-muted-foreground" title={descriptionSummary}>
+                <p className="task-card-description text-muted-foreground" title={task.description}>
                   {descriptionSummary}
                 </p>
               )}
@@ -516,9 +495,18 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                     </div>
                   )}
 
-                  {/* 子任务进度徽章（紧凑显示，不展开列表以维持固定行高 ROW = 95px） */}
+                  {/* 子任务进度徽章（点击弹出子任务小气泡，不展开列表以维持固定行高 ROW = 95px） */}
                   {subtaskProgress.total > 0 && (
-                    <div
+                    <button
+                      ref={subtaskBtnRef}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowSubtaskPopover((open) => !open);
+                      }}
+                      aria-haspopup="dialog"
+                      aria-expanded={showSubtaskPopover}
+                      aria-controls={showSubtaskPopover ? subtaskPopoverId : undefined}
                       className={`task-card-meta-item task-card-subtasks-badge flex items-center gap-1 ${
                         subtaskProgress.allCompleted ? 'is-complete' : ''
                       }`}
@@ -527,14 +515,16 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                     >
                       <ListTodo className="w-3 h-3" />
                       <span>{subtaskProgress.completed}/{subtaskProgress.total}</span>
-                    </div>
+                    </button>
                   )}
 
-                  {/* 创建时间 */}
-                  <div className="task-card-meta-item task-created-at flex items-center space-x-1">
-                    <Clock className="w-4 h-4" />
-                    <span>创建于 {formatDueDate(task.createdAt)}</span>
-                  </div>
+                  {/* 未设置截止日期时展示创建时间与快速设截止按钮 */}
+                  {!task.dueDate && (
+                    <div className="task-card-meta-item task-created-at flex items-center space-x-1">
+                      <Clock className="w-3 h-3" />
+                      <span>创建于 {formatDueDate(task.createdAt)}</span>
+                    </div>
+                  )}
 
                   {/* 无截止日期时的快速设置按钮（hover / focus-within 时显现） */}
                   {!task.completed && !task.dueDate && (
@@ -545,7 +535,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                         e.stopPropagation();
                         setShowQuickDatePicker(true);
                       }}
-                      aria-label="设日期"
+                      aria-label="设截止"
                       aria-haspopup="dialog"
                       aria-expanded={showQuickDatePicker}
                       aria-controls={showQuickDatePicker ? quickDatePickerId : undefined}
@@ -559,7 +549,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                       `}
                     >
                       <Calendar className="w-3 h-3" />
-                      <span>设日期</span>
+                      <span>设截止</span>
                     </button>
                   )}
                 </div>
@@ -649,20 +639,37 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                 }}
                 className={`task-priority-option flex items-center justify-between gap-2 w-full px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                   active
-                    ? `${getPriorityBg(p)} ${getPriorityColor(p)}`
+                    ? `${getPrioritySurfaceClass(p)} ${getPriorityTextClass(p)}`
                     : 'text-foreground hover:bg-accent'
                 }`}
               >
                 <span className="flex items-center gap-1.5">
-                  <Flag className={`w-3.5 h-3.5 ${getPriorityColor(p)}`} />
+                  <Flag className={`w-3.5 h-3.5 ${getPriorityTextClass(p)}`} />
                   <span>{getPriorityLabel(p)}</span>
                 </span>
-                {active && <Check className={`w-3.5 h-3.5 ${getPriorityColor(p)}`} />}
+                {active && <Check className={`w-3.5 h-3.5 ${getPriorityTextClass(p)}`} />}
               </button>
             );
           })}
         </div>
       </Overlay>
+
+      {/* Subtask Quick-Toggle Popover */}
+      <SubtaskPopover
+        open={showSubtaskPopover && subtaskProgress.total > 0 && !isEditing}
+        onClose={() => setShowSubtaskPopover(false)}
+        anchor={subtaskBtnRef}
+        returnFocus={subtaskBtnRef}
+        id={subtaskPopoverId}
+        taskId={task.id}
+        taskTitle={task.title}
+        subtasks={task.subtasks}
+        readOnly={task.completed}
+        onUpdateSubtasks={async (nextSubtasks) => {
+          const result = await updateTask(task.id, { subtasks: normalizeSubtasks(nextSubtasks) });
+          return result !== false;
+        }}
+      />
 
       {/* Quick Due Date Dialog */}
       <DueDateDialog

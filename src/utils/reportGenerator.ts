@@ -1,5 +1,6 @@
 import type { Subtask, Task } from '../types';
 import { sortSubtasks } from './subtasks';
+import { isTaskOverdue, parseDueDate } from './dueDate';
 
 export interface ReportOptions {
   type: 'week' | 'month';
@@ -91,8 +92,8 @@ ${data.insights.mostProductiveDay ? `- **最高效日期**: ${data.insights.most
       const completedDate = new Date(task.updatedAt).toLocaleDateString('zh-CN');
       
       markdown += `### ${index + 1}. ${priorityIcon} ${task.title}
-${formatTaskDescriptionForReport(task.description)}${formatTaskSubtasksForReport(task.subtasks)}**完成日期**: ${completedDate}
-${task.dueDate ? `**原定期限**: ${new Date(task.dueDate).toLocaleDateString('zh-CN')}\n` : ''}
+${task.description ? `**描述**: ${task.description}\n` : ''}${formatTaskSubtasksForReport(task.subtasks)}**完成日期**: ${completedDate}
+${task.dueDate ? `**原定期限**: ${(parseDueDate(task.dueDate)?.date ?? new Date(task.dueDate)).toLocaleDateString('zh-CN')}\n` : ''}
 `;
     });
     markdown += '\n---\n\n';
@@ -105,10 +106,10 @@ ${task.dueDate ? `**原定期限**: ${new Date(task.dueDate).toLocaleDateString(
 `;
     data.tasks.pending.forEach((task, index) => {
       const priorityIcon = getPriorityIcon(task.priority);
-      const dueDate = task.dueDate ? new Date(task.dueDate).toLocaleDateString('zh-CN') : '无期限';
+      const dueDate = task.dueDate ? (parseDueDate(task.dueDate)?.date ?? new Date(task.dueDate)).toLocaleDateString('zh-CN') : '无期限';
       
       markdown += `### ${index + 1}. ${priorityIcon} ${task.title}
-${formatTaskDescriptionForReport(task.description)}${formatTaskSubtasksForReport(task.subtasks)}**期限**: ${dueDate}
+${task.description ? `**描述**: ${task.description}\n` : ''}${formatTaskSubtasksForReport(task.subtasks)}**期限**: ${dueDate}
 **创建时间**: ${new Date(task.createdAt).toLocaleDateString('zh-CN')}
 
 `;
@@ -125,11 +126,12 @@ ${formatTaskDescriptionForReport(task.description)}${formatTaskSubtasksForReport
 `;
     data.tasks.overdue.forEach((task, index) => {
       const priorityIcon = getPriorityIcon(task.priority);
-      const dueDate = task.dueDate ? new Date(task.dueDate).toLocaleDateString('zh-CN') : '';
-      const overdueDays = task.dueDate ? Math.ceil((Date.now() - new Date(task.dueDate).getTime()) / (1000 * 60 * 60 * 24)) : 0;
+      const parsedDue = task.dueDate ? (parseDueDate(task.dueDate)?.date ?? new Date(task.dueDate)) : null;
+      const dueDate = parsedDue ? parsedDue.toLocaleDateString('zh-CN') : '';
+      const overdueDays = parsedDue ? Math.ceil((Date.now() - parsedDue.getTime()) / (1000 * 60 * 60 * 24)) : 0;
       
       markdown += `### ${index + 1}. ${priorityIcon} ${task.title}
-${formatTaskDescriptionForReport(task.description)}${formatTaskSubtasksForReport(task.subtasks)}**逾期期限**: ${dueDate}
+${task.description ? `**描述**: ${task.description}\n` : ''}${formatTaskSubtasksForReport(task.subtasks)}**逾期期限**: ${dueDate}
 **逾期天数**: ${overdueDays} 天
 **创建时间**: ${new Date(task.createdAt).toLocaleDateString('zh-CN')}
 
@@ -165,68 +167,6 @@ ${data.summary.pendingTasks > 10 ? '- 📝 待办任务较多，建议拆分大�
 `;
 
   return markdown;
-}
-
-const BLOCK_MARKDOWN_LINE = /^(?: {0,3}(?:#{1,6}\s|>|[-*+]\s|\d+[.)]\s|`{3,}|~{3,}|(?:[-*_]\s*){3,}$)|\|)/;
-
-/**
- * Safely embed plain or multi-line Markdown task descriptions into a report
- * without breaking surrounding headings, lists, horizontal rules, or code fences.
- */
-export function formatTaskDescriptionForReport(description?: string): string {
-  if (!description) return '';
-  const normalized = description.replace(/\r\n?/g, '\n').trim();
-  if (!normalized) return '';
-
-  if (!normalized.includes('\n') && !BLOCK_MARKDOWN_LINE.test(normalized)) {
-    return `**描述**: ${normalized}\n`;
-  }
-
-  const lines = normalized.split('\n');
-  const safeLines: string[] = [];
-  let activeFence: { char: '`' | '~'; length: number } | null = null;
-
-  for (const line of lines) {
-    const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
-    if (fenceMatch) {
-      const marker = fenceMatch[1];
-      const char = marker[0] as '`' | '~';
-      const rest = fenceMatch[2].trim();
-      if (!activeFence) {
-        if (char === '~' || !rest.includes('`')) {
-          activeFence = { char, length: marker.length };
-          safeLines.push(line);
-          continue;
-        }
-      } else if (char === activeFence.char && marker.length >= activeFence.length && rest === '') {
-        activeFence = null;
-        safeLines.push(line);
-        continue;
-      }
-    }
-
-    if (activeFence) {
-      safeLines.push(line);
-      continue;
-    }
-
-    // Demote ATX headings so they never collide with report # / ## / ### hierarchy
-    const headingMatch = line.match(/^( {0,3})(#{1,6})(\s+.*)$/);
-    if (headingMatch) {
-      const demotedLevel = Math.min(6, headingMatch[2].length + 3);
-      safeLines.push(`${headingMatch[1]}${'#'.repeat(demotedLevel)}${headingMatch[3]}`);
-      continue;
-    }
-
-    safeLines.push(line);
-  }
-
-  if (activeFence) {
-    safeLines.push(activeFence.char.repeat(activeFence.length));
-  }
-
-  const quoted = safeLines.map((line) => (line.length > 0 ? `> ${line}` : '>')).join('\n');
-  return `**描述**:\n\n${quoted}\n\n`;
 }
 
 /**
@@ -277,9 +217,8 @@ export function analyzeTasksForReport(tasks: Task[], options: ReportOptions): Re
   
   const pendingTasks = filteredTasks.filter(task => !task.completed);
   
-  const overdueTasks = filteredTasks.filter(task => 
-    !task.completed && task.dueDate && new Date(task.dueDate) < new Date()
-  );
+  const now = new Date();
+  const overdueTasks = filteredTasks.filter(task => isTaskOverdue(task, now));
 
   // 计算统计数据
   const totalTasks = filteredTasks.length;

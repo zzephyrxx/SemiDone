@@ -98,6 +98,62 @@ export function cloneSubtasksForRecurrence(
 }
 
 /**
+ * Reassign sequential 0-based `order` values without mutating the input array.
+ */
+export function reindexSubtasks(subtasks: Subtask[]): Subtask[] {
+  return subtasks.map((item, index) => ({
+    ...item,
+    order: index,
+  }));
+}
+
+/**
+ * Toggle a subtask's completion state and reorder:
+ * - Checked (incomplete -> completed): move to the end of the list.
+ * - Unchecked (completed -> incomplete): move to the top of the list.
+ */
+export function toggleSubtaskAndReorder(
+  subtasks: Subtask[],
+  subtaskId: string,
+  nowIso = new Date().toISOString(),
+): Subtask[] {
+  const target = subtasks.find((item) => item.id === subtaskId);
+  if (!target) return reindexSubtasks(subtasks);
+
+  const toggled: Subtask = {
+    ...target,
+    completed: !target.completed,
+    updatedAt: nowIso,
+  };
+  const rest = subtasks.filter((item) => item.id !== subtaskId);
+  const ordered = toggled.completed ? [...rest, toggled] : [toggled, ...rest];
+  return reindexSubtasks(ordered);
+}
+
+/**
+ * Move a subtask from `fromIndex` to `toIndex` and reindex `order`.
+ */
+export function reorderSubtasks(
+  subtasks: Subtask[],
+  fromIndex: number,
+  toIndex: number,
+): Subtask[] {
+  if (
+    fromIndex === toIndex ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= subtasks.length ||
+    toIndex >= subtasks.length
+  ) {
+    return reindexSubtasks(subtasks);
+  }
+  const next = [...subtasks];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return reindexSubtasks(next);
+}
+
+/**
  * Compute completion progress metrics for a task's subtasks.
  */
 export function getSubtaskProgress(subtasks?: Subtask[]): SubtaskProgress {

@@ -46,8 +46,9 @@ const taskWithSubtasks: Task = {
   createdAt: '2026-12-01T08:00:00Z',
   updatedAt: '2026-12-01T08:00:00Z',
   subtasks: [
-    { id: 'sub-1', title: '实现数据模型', completed: true, order: 0 },
+    { id: 'sub-1', title: '实现数据模型', completed: false, order: 0 },
     { id: 'sub-2', title: '补齐前端交互', completed: false, order: 1 },
+    { id: 'sub-3', title: '历史完成项', completed: true, order: 2 },
   ],
 };
 
@@ -108,10 +109,22 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('TaskDetail subtasks read mode', () => {
-  it('supports instant toggle and quick-add via Enter without auto-completing the parent task', async () => {
+  it('hides the add input, narrows progress bar to 95%, reorders on toggle (checked->tail, unchecked->top), and supports drag/keyboard reorder', async () => {
+    vi.stubGlobal(
+      'PointerEvent',
+      class extends MouseEvent {
+        pointerId: number;
+        constructor(type: string, init: PointerEventInit = {}) {
+          super(type, init);
+          this.pointerId = init.pointerId ?? 1;
+        }
+      },
+    );
+
     const updateTask = vi.fn().mockImplementation(async (_id, updates) => {
       if (updates.subtasks) {
         useTaskStore.setState((state) => ({
@@ -125,63 +138,104 @@ describe('TaskDetail subtasks read mode', () => {
 
     const { toggleTaskComplete } = renderDetail(taskWithSubtasks, updateTask);
 
-    expect(screen.getByTestId('task-subtasks-progress-badge')).toHaveTextContent('1/2');
-    const secondCheckbox = screen.getByRole('checkbox', { name: '完成子任务：补齐前端交互' });
-    fireEvent.click(secondCheckbox);
+    // Read mode must NOT render the add-subtask input
+    expect(screen.queryByRole('textbox', { name: '添加子任务' })).not.toBeInTheDocument();
+
+    // Progress bar is narrowed by 5% (95% width)
+    const progressBar = screen.getByRole('progressbar', { name: '子任务完成进度' });
+    expect(progressBar).toHaveClass('w-[95%]');
+
+    // Checking "实现数据模型" moves it to the tail
+    expect(screen.getByTestId('task-subtasks-progress-badge')).toHaveTextContent('1/3');
+    fireEvent.click(screen.getByRole('checkbox', { name: '完成子任务：实现数据模型' }));
 
     await waitFor(() => expect(updateTask).toHaveBeenCalledTimes(1));
-    expect(updateTask).toHaveBeenCalledWith(
-      taskWithSubtasks.id,
-      expect.objectContaining({
-        subtasks: expect.arrayContaining([
-          expect.objectContaining({ id: 'sub-1', completed: true }),
-          expect.objectContaining({ id: 'sub-2', completed: true }),
-        ]),
-      }),
-    );
-
-    // All subtasks completed highlights badge without auto-completing parent task
-    expect(screen.getByTestId('task-subtasks-progress-badge')).toHaveTextContent('2/2');
-    expect(screen.getByTestId('task-subtasks-progress-badge')).toHaveTextContent('全部完成');
-    expect(toggleTaskComplete).not.toHaveBeenCalled();
-    expect(useTaskStore.getState().tasks[0].completed).toBe(false);
-
-    // Quick-add subtask with Enter key
-    const quickInput = screen.getByRole('textbox', { name: '添加子任务' });
-    fireEvent.change(quickInput, { target: { value: '  跑通全量测试  ' } });
-    fireEvent.keyDown(quickInput, { key: 'Enter' });
-
-    await waitFor(() => expect(updateTask).toHaveBeenCalledTimes(2));
-    expect(quickInput).toHaveValue('');
-    expect(screen.getByText('跑通全量测试')).toBeVisible();
+    expect(updateTask.mock.calls[0][1].subtasks.map((s: { id: string; completed: boolean }) => [s.id, s.completed])).toEqual([
+      ['sub-2', false],
+      ['sub-3', true],
+      ['sub-1', true],
+    ]);
     expect(screen.getByTestId('task-subtasks-progress-badge')).toHaveTextContent('2/3');
+    expect(toggleTaskComplete).not.toHaveBeenCalled();
+
+    // Unchecking "历史完成项" moves it to the top
+    fireEvent.click(screen.getByRole('checkbox', { name: '取消完成子任务：历史完成项' }));
+    await waitFor(() => expect(updateTask).toHaveBeenCalledTimes(2));
+    expect(updateTask.mock.calls[1][1].subtasks.map((s: { id: string; completed: boolean }) => [s.id, s.completed])).toEqual([
+      ['sub-3', false],
+      ['sub-2', false],
+      ['sub-1', true],
+    ]);
+
+    // Pointer Events drag reorder in read mode immediately persists
+    const listItems = within(screen.getByRole('list', { name: '子任务列表' })).getAllByRole('listitem');
+    listItems.forEach((li, idx) => {
+      vi.spyOn(li, 'getBoundingClientRect').mockReturnValue({
+        top: idx * 40,
+        bottom: (idx + 1) * 40,
+        height: 40,
+        left: 0,
+        right: 300,
+        width: 300,
+        x: 0,
+        y: idx * 40,
+        toJSON: () => ({}),
+      } as DOMRect);
+    });
+
+    const firstHandle = screen.getByRole('button', { name: '拖动排序子任务：历史完成项' });
+    expect(firstHandle.querySelectorAll('circle')).toHaveLength(6);
+    fireEvent.pointerDown(firstHandle, { button: 0, pointerId: 1, clientY: 20 });
+    fireEvent(window, new PointerEvent('pointermove', { pointerId: 1, clientY: 110 }));
+    fireEvent(window, new PointerEvent('pointerup', { pointerId: 1, clientY: 110 }));
+
+    await waitFor(() => expect(updateTask).toHaveBeenCalledTimes(3));
+    expect(updateTask.mock.calls[2][1].subtasks.map((s: { id: string; order: number }) => [s.id, s.order])).toEqual([
+      ['sub-2', 0],
+      ['sub-1', 1],
+      ['sub-3', 2],
+    ]);
   });
 
-  it('rolls back optimistic toggle and quick-add when persistence fails', async () => {
+  it('keeps completed tasks strictly read-only without drag handles or interactive checkboxes', () => {
+    const completedTask: Task = { ...taskWithSubtasks, completed: true };
+    const updateTask = vi.fn().mockResolvedValue(true);
+    renderDetail(completedTask, updateTask);
+
+    expect(screen.queryByRole('textbox', { name: '添加子任务' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /拖动排序子任务/ })).not.toBeInTheDocument();
+
+    const checkbox = screen.getByRole('checkbox', { name: '完成子任务：实现数据模型' });
+    expect(checkbox).toBeDisabled();
+    fireEvent.click(checkbox);
+    expect(updateTask).not.toHaveBeenCalled();
+  });
+
+  it('rolls back optimistic toggle and reorder when persistence fails', async () => {
     const updateTask = vi.fn().mockResolvedValue(false);
     renderDetail(taskWithSubtasks, updateTask);
 
-    const checkbox = screen.getByRole('checkbox', { name: '完成子任务：补齐前端交互' });
+    const checkbox = screen.getByRole('checkbox', { name: '完成子任务：实现数据模型' });
     fireEvent.click(checkbox);
 
     await waitFor(() => expect(updateTask).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(checkbox).toHaveAttribute('aria-checked', 'false'));
-    expect(screen.getByTestId('task-subtasks-progress-badge')).toHaveTextContent('1/2');
+    expect(screen.getByTestId('task-subtasks-progress-badge')).toHaveTextContent('1/3');
 
-    // Rejected quick-add rolls back item and restores input text
+    // Rejected keyboard reorder rolls back to original order
     updateTask.mockRejectedValueOnce(new Error('disk error'));
-    const quickInput = screen.getByRole('textbox', { name: '添加子任务' });
-    fireEvent.change(quickInput, { target: { value: '失败回滚项' } });
-    fireEvent.keyDown(quickInput, { key: 'Enter' });
+    const handle = screen.getByRole('button', { name: '拖动排序子任务：补齐前端交互' });
+    fireEvent.keyDown(handle, { key: 'ArrowUp' });
 
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('更新子任务失败'));
-    expect(screen.queryByText('失败回滚项')).not.toBeInTheDocument();
-    expect(quickInput).toHaveValue('失败回滚项');
+    const items = within(screen.getByRole('list', { name: '子任务列表' })).getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('实现数据模型');
+    expect(items[1]).toHaveTextContent('补齐前端交互');
   });
 });
 
 describe('TaskDetail subtasks edit mode and dirty guard', () => {
-  it('supports adding, editing titles, reordering, toggling, deleting to empty, and saving', async () => {
+  it('places GripVertical drag handle left of Trash2, supports keyboard/drag reorder, toggling, adding at bottom, and deleting to empty', async () => {
     const updateTask = vi.fn().mockResolvedValue(true);
     renderDetail(taskWithSubtasks, updateTask);
 
@@ -191,16 +245,27 @@ describe('TaskDetail subtasks edit mode and dirty guard', () => {
     const secondInput = screen.getByRole('textbox', { name: '编辑子任务：补齐前端交互' });
     fireEvent.change(secondInput, { target: { value: '完成 UI 交互' } });
 
-    // Move second subtask up to first position
-    fireEvent.click(screen.getByRole('button', { name: '上移子任务：完成 UI 交互' }));
+    // GripVertical handle sits directly left of the delete button (no up/down chevrons)
+    const dragHandle = screen.getByRole('button', { name: '拖动排序子任务：完成 UI 交互' });
+    const deleteBtn = screen.getByRole('button', { name: '删除子任务：完成 UI 交互' });
+    expect(dragHandle.nextElementSibling).toBe(deleteBtn);
+    expect(dragHandle.querySelectorAll('circle')).toHaveLength(6);
+    expect(screen.queryByRole('button', { name: /上移子任务/ })).not.toBeInTheDocument();
 
-    // Add a third subtask via Enter
+    // Move second subtask up via ArrowUp
+    fireEvent.keyDown(dragHandle, { key: 'ArrowUp' });
+
+    // Add a fourth subtask via Enter at the bottom input
     const addInput = screen.getByRole('textbox', { name: '添加子任务' });
+    const list = screen.getByRole('list', { name: '子任务列表' });
+    expect(list.compareDocumentPosition(addInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
     fireEvent.change(addInput, { target: { value: '发布验证' } });
     fireEvent.keyDown(addInput, { key: 'Enter' });
 
-    // Delete "实现数据模型"
+    // Delete "实现数据模型" and "历史完成项"
     fireEvent.click(screen.getByRole('button', { name: '删除子任务：实现数据模型' }));
+    fireEvent.click(screen.getByRole('button', { name: '删除子任务：历史完成项' }));
 
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
@@ -218,6 +283,7 @@ describe('TaskDetail subtasks edit mode and dirty guard', () => {
     fireEvent.click(screen.getByRole('button', { name: '编辑待办' }));
     fireEvent.click(screen.getByRole('button', { name: '删除子任务：实现数据模型' }));
     fireEvent.click(screen.getByRole('button', { name: '删除子任务：补齐前端交互' }));
+    fireEvent.click(screen.getByRole('button', { name: '删除子任务：历史完成项' }));
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
     await waitFor(() => expect(updateTask).toHaveBeenCalledOnce());
@@ -242,16 +308,7 @@ describe('TaskDetail subtasks edit mode and dirty guard', () => {
     expect(
       hasTaskDetailChanges(taskWithSubtasks, {
         ...cleanDraft,
-        subtasks: [taskWithSubtasks.subtasks![1], taskWithSubtasks.subtasks![0]],
-      }),
-    ).toBe(true);
-    expect(
-      hasTaskDetailChanges(taskWithSubtasks, {
-        ...cleanDraft,
-        subtasks: [
-          { ...taskWithSubtasks.subtasks![0], completed: false },
-          taskWithSubtasks.subtasks![1],
-        ],
+        subtasks: [taskWithSubtasks.subtasks![1], taskWithSubtasks.subtasks![0], taskWithSubtasks.subtasks![2]],
       }),
     ).toBe(true);
 
@@ -272,13 +329,7 @@ describe('TaskDetail subtasks edit mode and dirty guard', () => {
     await screen.findByText('应用设置页');
   });
 
-  it('preserves optimistic read-mode subtask addition across unrelated parent re-renders while in flight', async () => {
-    const taskWithoutSubtasks: Task = {
-      ...taskWithSubtasks,
-      id: 'task-sub-empty',
-      subtasks: undefined,
-    };
-
+  it('preserves optimistic read-mode subtask reorder across unrelated parent re-renders while in flight', async () => {
     let resolveSave!: (value: boolean) => void;
     const updateTask = vi.fn().mockImplementation(
       () =>
@@ -287,25 +338,24 @@ describe('TaskDetail subtasks edit mode and dirty guard', () => {
         }),
     );
 
-    renderDetail(taskWithoutSubtasks, updateTask);
+    renderDetail(taskWithSubtasks, updateTask);
 
-    const input = screen.getByRole('textbox', { name: '添加子任务' });
-    fireEvent.change(input, { target: { value: '首条乐观子任务' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    const handle = screen.getByRole('button', { name: '拖动排序子任务：补齐前端交互' });
+    fireEvent.keyDown(handle, { key: 'ArrowUp' });
 
-    // Optimistic item appears immediately
-    expect(screen.getByText('首条乐观子任务')).toBeVisible();
+    // Optimistic reorder applies immediately
+    const listBefore = within(screen.getByRole('list', { name: '子任务列表' })).getAllByRole('listitem');
+    expect(listBefore[0]).toHaveTextContent('补齐前端交互');
 
-    // Trigger an unrelated store re-render while save is still pending (task.subtasks is still undefined)
+    // Trigger unrelated store re-render while save is still pending
     useTaskStore.setState((state) => ({
       tasks: [...state.tasks],
     }));
 
-    // Optimistic subtask must not be clobbered by the parent re-render
-    expect(screen.getByText('首条乐观子任务')).toBeVisible();
+    const listDuring = within(screen.getByRole('list', { name: '子任务列表' })).getAllByRole('listitem');
+    expect(listDuring[0]).toHaveTextContent('补齐前端交互');
 
     resolveSave(true);
-    await waitFor(() => expect(screen.getByRole('textbox', { name: '添加子任务' })).not.toBeDisabled());
-    expect(screen.getByText('首条乐观子任务')).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: '完成子任务：补齐前端交互' })).not.toBeDisabled());
   });
 });

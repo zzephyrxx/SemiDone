@@ -22,4 +22,3 @@ import './styles/macosRefresh.css';
 
 import './styles/windowAppearance.css';
 import './styles/announcements.css';
-import './styles/markdown.css';
