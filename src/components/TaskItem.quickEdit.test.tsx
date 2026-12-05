@@ -126,3 +126,100 @@ describe('TaskItem quick priority switcher', () => {
     expect(screen.queryByRole('button', { name: /优先级/ })).not.toBeInTheDocument();
   });
 });
+
+describe('TaskItem quick due date editing', () => {
+  it('opens DueDateDialog when clicking an existing due date, saves changes, clears date, and never bubbles to detail', () => {
+    const style = document.createElement('style');
+    style.id = 'quick-edit-styles';
+    style.textContent = readFileSync(resolve('src/styles/workspace.css'), 'utf8').replace(
+      /calc\((\d+(?:\.\d+)?)px \* var\(--ui-font-scale(?:, 1)?\)\)/g,
+      '$1px',
+    );
+    document.head.append(style);
+
+    const taskWithDate: Task = {
+      ...baseTask,
+      dueDate: '2099-01-15T09:00',
+    };
+    const { updateTask, container } = renderWithRoutes(taskWithDate);
+
+    const dueBtn = screen.getByRole('button', { name: /修改截止日期/ });
+    expect(dueBtn).toHaveAttribute('title', '点击修改截止日期');
+    expect(dueBtn).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(getComputedStyle(dueBtn).fontSize).toBe('10px');
+    expect(getComputedStyle(dueBtn).flexShrink).toBe('0');
+
+    fireEvent.click(dueBtn);
+    expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
+
+    const dialog = screen.getByRole('dialog', { name: '选择截止日期' });
+    expect(container.querySelector('.task-card')).not.toContainElement(dialog);
+
+    const picker = within(dialog).getByRole('group', { name: '选择截止日期' });
+    // Non-button click inside DueDateDialog must not bubble to TaskDetail
+    fireEvent.click(within(picker).getByText('时间'));
+    expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
+
+    fireEvent.click(within(picker).getByRole('button', { name: '2099年1月16日' }));
+    fireEvent.change(within(picker).getByRole('spinbutton', { name: '小时' }), { target: { value: '15' } });
+    fireEvent.change(within(picker).getByRole('spinbutton', { name: '分钟' }), { target: { value: '20' } });
+    fireEvent.click(within(picker).getByRole('button', { name: '确定' }));
+
+    expect(updateTask).toHaveBeenCalledWith(taskWithDate.id, { dueDate: '2099-01-16T15:20' });
+    expect(screen.queryByRole('dialog', { name: '选择截止日期' })).not.toBeInTheDocument();
+    expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
+
+    // Backdrop click closes without navigating to TaskDetail
+    fireEvent.click(dueBtn);
+    const reopenedDialog = screen.getByRole('dialog', { name: '选择截止日期' });
+    fireEvent.click(reopenedDialog.parentElement!);
+    expect(screen.queryByRole('dialog', { name: '选择截止日期' })).not.toBeInTheDocument();
+    expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
+
+    // Clear due date
+    fireEvent.click(dueBtn);
+    const clearDialog = screen.getByRole('dialog', { name: '选择截止日期' });
+    fireEvent.click(within(clearDialog).getByRole('button', { name: '清除' }));
+    expect(updateTask).toHaveBeenCalledWith(taskWithDate.id, { dueDate: undefined, clearDueDate: true });
+    expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
+  });
+
+  it('reveals a lightweight set-date button on hover for unfinished tasks without a due date', () => {
+    const { updateTask } = renderWithRoutes(baseTask);
+
+    const card = screen.getByTitle('点击查看详情');
+    const setDateBtn = screen.getByRole('button', { name: '设日期' });
+    expect(setDateBtn).toHaveClass('opacity-0');
+
+    fireEvent.mouseEnter(card);
+    expect(setDateBtn).toHaveClass('opacity-100');
+
+    fireEvent.click(setDateBtn);
+    expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
+
+    const dialog = screen.getByRole('dialog', { name: '选择截止日期' });
+    const picker = within(dialog).getByRole('group', { name: '选择截止日期' });
+    const today = new Date();
+    const dayLabel = `${today.getFullYear()}年${today.getMonth() + 1}月${today.getDate()}日`;
+    fireEvent.click(within(picker).getByRole('button', { name: dayLabel }));
+    fireEvent.change(within(picker).getByRole('spinbutton', { name: '小时' }), { target: { value: '10' } });
+    fireEvent.change(within(picker).getByRole('spinbutton', { name: '分钟' }), { target: { value: '05' } });
+    fireEvent.click(within(picker).getByRole('button', { name: '确定' }));
+
+    const expectedDay = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    expect(updateTask).toHaveBeenCalledWith(baseTask.id, { dueDate: `${expectedDay}T10:05` });
+    expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
+  });
+
+  it('keeps due dates read-only and hides quick set-date for completed tasks', () => {
+    renderWithRoutes({ ...baseTask, completed: true, dueDate: '2099-01-15T09:00' });
+
+    expect(screen.getByText(/截止：/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /修改截止日期/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '设日期' })).not.toBeInTheDocument();
+
+    cleanup();
+    renderWithRoutes({ ...baseTask, completed: true });
+    expect(screen.queryByRole('button', { name: '设日期' })).not.toBeInTheDocument();
+  });
+});
