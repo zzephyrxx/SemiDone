@@ -140,6 +140,9 @@ it('shows a custom description resize handle in edit mode and resets manual heig
 
   // Exiting and re-entering edit mode resets manualHeight.
   fireEvent.click(screen.getByRole('button', { name: '取消' }));
+  const unsavedDialog = screen.getByRole('alertdialog', { name: '放弃未保存的修改？' });
+  fireEvent.click(within(unsavedDialog).getByRole('button', { name: '放弃修改' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '编辑待办' })).toBeVisible());
   fireEvent.click(screen.getByRole('button', { name: '编辑待办' }));
   const reopenedDesc = screen.getByRole('textbox', { name: '待办描述' }) as HTMLTextAreaElement;
   expect(reopenedDesc.style.height).not.toBe('192px');

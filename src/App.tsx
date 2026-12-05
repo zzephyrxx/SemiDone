@@ -1,5 +1,5 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
-import { useEffect } from 'react'
+import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router-dom'
+import { useEffect, useState } from 'react'
 import Layout from './components/Layout';
 import Home from './pages/Home';
 import TaskDetail from './pages/TaskDetail';
@@ -15,7 +15,22 @@ import { TooltipLayer } from './ui/TooltipLayer';
 import { useNativePinMode } from './hooks/useNativePinMode';
 import LiquidGlassRuntime from './components/LiquidGlassRuntime';
 
+export const appRoutes: RouteObject[] = [
+  {
+    path: '/',
+    element: <Layout />,
+    children: [
+      { index: true, element: <Home /> },
+      { path: 'task/:id', element: <TaskDetail /> },
+      { path: 'settings', element: <Other /> },
+      { path: 'usage-stats', element: <UsageStats /> },
+      { path: 'task-calendar', element: <TaskCalendar /> },
+    ],
+  },
+];
+
 function App() {
+  const [router] = useState(() => createBrowserRouter(appRoutes));
   useGlobalInteractionGuards();
   const isPinned = useSettingsStore(state => state.settings.isPinned);
   usePinnedWindowGuard(isPinned);
@@ -54,17 +69,7 @@ function App() {
   return (
     <>
       <LiquidGlassRuntime />
-      <Router>
-        <Routes>
-          <Route path="/" element={<Layout />}>
-            <Route index element={<Home />} />
-            <Route path="task/:id" element={<TaskDetail />} />
-            <Route path="settings" element={<Other />} />
-            <Route path="usage-stats" element={<UsageStats />} />
-            <Route path="task-calendar" element={<TaskCalendar />} />
-          </Route>
-        </Routes>
-      </Router>
+      <RouterProvider router={router} />
       <StartupTip />
       <TooltipLayer />
       {!compact && <Toaster richColors position="top-center" duration={2000} />}

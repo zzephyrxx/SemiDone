@@ -1,20 +1,126 @@
 import { Surface } from '../ui/Surface';
-import React, { useState, useEffect, useId, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useCallback, useContext, useState, useEffect, useId, useRef } from 'react';
+import {
+  UNSAFE_DataRouterContext,
+  useBlocker,
+  useParams,
+  useNavigate,
+  type Blocker,
+} from 'react-router-dom';
+import { toast } from 'sonner';
 import { ArrowLeft, Edit3, Save, Trash2, Calendar, Flag, Type, AlignLeft, Clock, CheckCircle, Circle, Repeat, Clock12, Info } from '../ui/icons';
 import { useTaskStore } from '../store/taskStore';
+import ConfirmDialog from '../components/ConfirmDialog';
 import DeleteConfirmDialog from '../components/DeleteConfirmDialog';
 import RecurrenceEditor from '../components/RecurrenceEditor';
 import DueDateDialog from '../components/DueDateDialog';
 import TaskAttachmentsSection from '../components/TaskAttachmentsSection';
 import AutosizeTextarea from '../components/AutosizeTextarea';
-import type { Priority, UpdateTaskRequest, Attachment, RecurrenceRule } from '../types';
+import type { Task, Priority, UpdateTaskRequest, Attachment, RecurrenceRule } from '../types';
 import { api } from '../api/tauri';
 import { formatRecurrenceText } from '../utils/recurrence';
+
+export interface TaskDetailDraft {
+  title: string;
+  description: string;
+  priority: Priority;
+  dueDate: string;
+  recurrence: RecurrenceRule | undefined;
+  attachments: Attachment[];
+}
+
+function normalizeOptionalString(value?: string): string {
+  return value ?? '';
+}
+
+function normalizeNumberArray(values?: number[]): number[] {
+  return values ? [...values].sort((a, b) => a - b) : [];
+}
+
+function areNumberArraysEqual(a?: number[], b?: number[]): boolean {
+  const left = normalizeNumberArray(a);
+  const right = normalizeNumberArray(b);
+  if (left.length !== right.length) return false;
+  return left.every((value, index) => value === right[index]);
+}
+
+function areRecurrencesEqual(a?: RecurrenceRule, b?: RecurrenceRule): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return (
+    a.type === b.type &&
+    a.interval === b.interval &&
+    areNumberArraysEqual(a.daysOfWeek, b.daysOfWeek) &&
+    areNumberArraysEqual(a.daysOfMonth, b.daysOfMonth)
+  );
+}
+
+function areAttachmentsEqual(a?: Attachment[], b?: Attachment[]): boolean {
+  const left = a ?? [];
+  const right = b ?? [];
+  if (left.length !== right.length) return false;
+  return left.every((item, index) => {
+    const other = right[index];
+    return (
+      item.id === other.id &&
+      item.name === other.name &&
+      item.size === other.size &&
+      item.type === other.type &&
+      normalizeOptionalString(item.path) === normalizeOptionalString(other.path)
+    );
+  });
+}
+
+export function hasTaskDetailChanges(original: Task, draft: TaskDetailDraft): boolean {
+  if (normalizeOptionalString(draft.title) !== normalizeOptionalString(original.title)) return true;
+  if (normalizeOptionalString(draft.description) !== normalizeOptionalString(original.description)) return true;
+  if (draft.priority !== original.priority) return true;
+  if (normalizeOptionalString(draft.dueDate) !== normalizeOptionalString(original.dueDate)) return true;
+  if (!areRecurrencesEqual(draft.recurrence, original.recurrence)) return true;
+  if (!areAttachmentsEqual(draft.attachments, original.attachments)) return true;
+  return false;
+}
+
+function NavigationBlockerBridge({
+  shouldBlockRef,
+  bypassBlockerRef,
+  onBlockerChange,
+}: {
+  shouldBlockRef: React.MutableRefObject<boolean>;
+  bypassBlockerRef: React.MutableRefObject<boolean>;
+  onBlockerChange: (blocker: Blocker | null) => void;
+}) {
+  const blocker = useBlocker(
+    useCallback(
+      ({ currentLocation, nextLocation }) => {
+        if (bypassBlockerRef.current || !shouldBlockRef.current) {
+          return false;
+        }
+        return (
+          currentLocation.pathname !== nextLocation.pathname ||
+          currentLocation.search !== nextLocation.search ||
+          currentLocation.hash !== nextLocation.hash
+        );
+      },
+      [bypassBlockerRef, shouldBlockRef],
+    ),
+  );
+
+  useEffect(() => {
+    onBlockerChange(blocker);
+  }, [blocker, onBlockerChange]);
+
+  useEffect(() => () => onBlockerChange(null), [onBlockerChange]);
+
+  return null;
+}
+
+type PendingLeaveAction = 'back' | 'cancel' | null;
 
 export default function TaskDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const dataRouterContext = useContext(UNSAFE_DataRouterContext);
   const { tasks, updateTask, deleteTask, toggleTaskComplete } = useTaskStore();
 
   const [task, setTask] = useState(() => tasks.find(t => t.id === id));
@@ -24,9 +130,12 @@ export default function TaskDetail() {
   const [dueDate, setDueDate] = useState('');
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDiscarding, setIsDiscarding] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [pendingLeaveAction, setPendingLeaveAction] = useState<PendingLeaveAction>(null);
+  const [routeBlocker, setRouteBlocker] = useState<Blocker | null>(null);
   const datePickerId = useId();
   const dateButtonRef = useRef<HTMLButtonElement>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -34,6 +143,27 @@ export default function TaskDetail() {
   const [newlyAddedAttachments, setNewlyAddedAttachments] = useState<Attachment[]>([]); // 编辑时新上传的附件
   const [recurrence, setRecurrence] = useState<RecurrenceRule | undefined>(undefined);
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({}); // 预加载的图片预览
+
+  const isDirty = Boolean(
+    task &&
+      isEditing &&
+      hasTaskDetailChanges(task, {
+        title,
+        description,
+        priority,
+        dueDate,
+        recurrence,
+        attachments,
+      }),
+  );
+
+  const shouldBlockRef = useRef(false);
+  shouldBlockRef.current = isDirty;
+  const bypassBlockerRef = useRef(false);
+  const isEditingRef = useRef(isEditing);
+  isEditingRef.current = isEditing;
+  const currentTaskIdRef = useRef(task?.id);
+  currentTaskIdRef.current = task?.id;
 
   // 预加载所有图片附件
   useEffect(() => {
@@ -74,18 +204,55 @@ export default function TaskDetail() {
   useEffect(() => {
     const foundTask = tasks.find(t => t.id === id);
     if (foundTask) {
+      const switchedTask = currentTaskIdRef.current !== foundTask.id;
       setTask(foundTask);
-      setTitle(foundTask.title);
-      setDescription(foundTask.description || '');
-      setPriority(foundTask.priority);
-      setDueDate(foundTask.dueDate || '');
-      setAttachments(foundTask.attachments || []);
-      setRecurrence(foundTask.recurrence);
+      if (switchedTask || !isEditingRef.current) {
+        setTitle(foundTask.title);
+        setDescription(foundTask.description || '');
+        setPriority(foundTask.priority);
+        setDueDate(foundTask.dueDate || '');
+        setAttachments(foundTask.attachments || []);
+        setRecurrence(foundTask.recurrence);
+        if (switchedTask) {
+          setIsEditing(false);
+          setShowDatePicker(false);
+          setOriginalAttachments([]);
+          setNewlyAddedAttachments([]);
+          setPendingLeaveAction(null);
+          bypassBlockerRef.current = false;
+        }
+      }
     } else if (id) {
       // 待办不存在，返回首页
+      bypassBlockerRef.current = true;
       navigate('/');
     }
   }, [id, tasks, navigate]);
+
+  const cleanupNewlyAddedAttachments = useCallback(async () => {
+    for (const att of newlyAddedAttachments) {
+      if (att.path) {
+        try {
+          await api.attachment.deleteAttachment(att.path);
+          console.log('[TaskDetail] 放弃编辑，删除新上传的文件:', att.path);
+        } catch (e) {
+          console.warn('[TaskDetail] 删除新上传文件失败:', e);
+        }
+      }
+    }
+  }, [newlyAddedAttachments]);
+
+  const resetDraftFromTask = useCallback((sourceTask: Task) => {
+    setTitle(sourceTask.title);
+    setDescription(sourceTask.description || '');
+    setPriority(sourceTask.priority);
+    setDueDate(sourceTask.dueDate || '');
+    setShowDatePicker(false);
+    setAttachments(sourceTask.attachments || []);
+    setOriginalAttachments([]);
+    setNewlyAddedAttachments([]);
+    setRecurrence(sourceTask.recurrence);
+  }, []);
 
   if (!task) {
     return (
@@ -104,9 +271,10 @@ export default function TaskDetail() {
     );
   }
 
-  const handleSave = async () => {
+  const handleSave = async (): Promise<boolean> => {
     if (!title.trim()) {
-      return;
+      toast.error('请输入待办标题');
+      return false;
     }
 
     setIsSaving(true);
@@ -114,16 +282,23 @@ export default function TaskDetail() {
     console.log('[TaskDetail] handleSave - originalAttachments:', originalAttachments.length);
     console.log('[TaskDetail] handleSave - attachments (current):', attachments.length);
 
-    // 找出被删除的附件（原来有，现在没有了）
+    // 找出被删除的附件（原来有，或本次编辑期间新上传但又被移除的文件）
     const currentAttachmentIds = new Set(attachments.map(a => a.id));
-    const deletedAttachments = originalAttachments.filter(a => !currentAttachmentIds.has(a.id));
+    const removedCandidates = [...originalAttachments, ...newlyAddedAttachments];
+    const seenPaths = new Set<string>();
+    const deletedAttachments = removedCandidates.filter(a => {
+      if (currentAttachmentIds.has(a.id)) return false;
+      if (!a.path) return true;
+      if (seenPaths.has(a.path)) return false;
+      seenPaths.add(a.path);
+      return true;
+    });
     console.log('[TaskDetail] handleSave - deletedAttachments:', deletedAttachments.length, deletedAttachments.map(a => a.name));
 
     // 删除被移除的附件文件
     for (const att of deletedAttachments) {
       if (att.path) {
         try {
-          const { api } = await import('../api/tauri');
           console.log('[TaskDetail] handleSave - deleting file:', att.path);
           const response = await api.attachment.deleteAttachment(att.path);
           if (response.success) {
@@ -158,12 +333,100 @@ export default function TaskDetail() {
       // 清空原始附件列表和新上传列表
       setOriginalAttachments([]);
       setNewlyAddedAttachments([]);
+      return true;
     } catch (error) {
       console.error('Update task error:', error);
+      return false;
     } finally {
       setIsSaving(false);
     }
   };
+
+  const closeUnsavedDialog = () => {
+    if (isSaving || isDiscarding) return;
+    setPendingLeaveAction(null);
+    if (routeBlocker?.state === 'blocked') {
+      routeBlocker.reset?.();
+    }
+  };
+
+  const handleBack = async () => {
+    if (isEditing && isDirty) {
+      setPendingLeaveAction('back');
+      return;
+    }
+    if (isEditing) {
+      await cleanupNewlyAddedAttachments();
+      resetDraftFromTask(task);
+      setIsEditing(false);
+    }
+    shouldBlockRef.current = false;
+    bypassBlockerRef.current = true;
+    navigate('/');
+  };
+
+  const handleCancelEdit = async () => {
+    if (isDirty) {
+      setPendingLeaveAction('cancel');
+      return;
+    }
+    await cleanupNewlyAddedAttachments();
+    resetDraftFromTask(task);
+    setIsEditing(false);
+  };
+
+  const handleDiscardAndLeave = async () => {
+    if (isSaving || isDiscarding) return;
+    setIsDiscarding(true);
+    try {
+      await cleanupNewlyAddedAttachments();
+      resetDraftFromTask(task);
+      setIsEditing(false);
+      shouldBlockRef.current = false;
+      const action = pendingLeaveAction;
+      setPendingLeaveAction(null);
+
+      if (routeBlocker?.state === 'blocked') {
+        bypassBlockerRef.current = true;
+        routeBlocker.proceed?.();
+      } else if (action === 'back') {
+        bypassBlockerRef.current = true;
+        navigate('/');
+      }
+    } finally {
+      setIsDiscarding(false);
+    }
+  };
+
+  const handleSaveAndLeave = async () => {
+    if (isSaving || isDiscarding) return;
+    if (!title.trim()) {
+      toast.error('请输入待办标题');
+      closeUnsavedDialog();
+      document.getElementById('task-detail-title')?.focus();
+      return;
+    }
+
+    const saved = await handleSave();
+    if (!saved) {
+      closeUnsavedDialog();
+      return;
+    }
+
+    shouldBlockRef.current = false;
+    const action = pendingLeaveAction;
+    setPendingLeaveAction(null);
+
+    if (routeBlocker?.state === 'blocked') {
+      bypassBlockerRef.current = true;
+      routeBlocker.proceed?.();
+    } else if (action === 'back') {
+      bypassBlockerRef.current = true;
+      navigate('/');
+    }
+  };
+
+  const showUnsavedDialog = pendingLeaveAction !== null || routeBlocker?.state === 'blocked';
 
   const handleDeleteConfirm = async () => {
     setIsDeleting(true);
@@ -246,10 +509,17 @@ export default function TaskDetail() {
 
   return (
     <div className="task-detail-page container mx-auto px-4 py-4 max-w-4xl">
+      {dataRouterContext && (
+        <NavigationBlockerBridge
+          shouldBlockRef={shouldBlockRef}
+          bypassBlockerRef={bypassBlockerRef}
+          onBlockerChange={setRouteBlocker}
+        />
+      )}
       {/* 头部导航 */}
       <div className="flex items-center justify-between mb-4">
         <button
-          onClick={() => navigate('/')}
+          onClick={() => void handleBack()}
           className="flex items-center space-x-2 text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft className="w-5 h-5" />
@@ -260,38 +530,14 @@ export default function TaskDetail() {
           {isEditing ? (
             <>
               <button
-                onClick={async () => {
-                  // 删除编辑时新上传的附件
-                  for (const att of newlyAddedAttachments) {
-                    if (att.path) {
-                      try {
-                        const { api } = await import('../api/tauri');
-                        await api.attachment.deleteAttachment(att.path);
-                        console.log('[TaskDetail] 取消编辑，删除新上传的文件:', att.path);
-                      } catch (e) {
-                        console.warn('[TaskDetail] 删除新上传文件失败:', e);
-                      }
-                    }
-                  }
-                  setIsEditing(false);
-                  // 重置表单
-                  setTitle(task.title);
-                  setDescription(task.description || '');
-                  setPriority(task.priority);
-                  setDueDate(task.dueDate || '');
-                  setShowDatePicker(false);
-                  setAttachments(task.attachments || []);
-                  setOriginalAttachments([]); // 清空原始附件列表
-                  setNewlyAddedAttachments([]); // 清空新上传列表
-                  setRecurrence(task.recurrence);
-                }}
+                onClick={() => void handleCancelEdit()}
                 className="px-4 py-2 text-muted-foreground hover:text-foreground transition-colors"
               >
                 取消
               </button>
               
               <button
-                onClick={handleSave}
+                onClick={() => void handleSave()}
                 disabled={!title.trim() || isSaving}
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center space-x-2"
               >
@@ -313,7 +559,9 @@ export default function TaskDetail() {
               <button
                 onClick={() => {
                   // 保存编辑前的附件列表
+                  bypassBlockerRef.current = false;
                   setOriginalAttachments(task.attachments || []);
+                  setNewlyAddedAttachments([]);
                   setIsEditing(true);
                 }}
                 aria-label="编辑待办"
@@ -569,6 +817,36 @@ export default function TaskDetail() {
           </Surface>
         </div>
       </div>
+
+      {/* Unsaved Changes Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={showUnsavedDialog}
+        title="放弃未保存的修改？"
+        description="当前待办有未保存的编辑内容。你可以先保存再离开，或直接放弃修改。"
+        onClose={closeUnsavedDialog}
+        actions={[
+          {
+            label: '继续编辑',
+            variant: 'secondary',
+            onClick: closeUnsavedDialog,
+            disabled: isSaving || isDiscarding,
+          },
+          {
+            label: '放弃修改',
+            variant: 'danger',
+            onClick: () => void handleDiscardAndLeave(),
+            disabled: isSaving,
+            loading: isDiscarding,
+          },
+          {
+            label: '保存并离开',
+            variant: 'primary',
+            onClick: () => void handleSaveAndLeave(),
+            disabled: isDiscarding,
+            loading: isSaving,
+          },
+        ]}
+      />
 
       {/* Delete Confirmation Dialog */}
       <DeleteConfirmDialog
