@@ -53,12 +53,15 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
   const [editPriority, setEditPriority] = useState<Priority>(task.priority);
   const [editDueDate, setEditDueDate] = useState(task.dueDate || '');
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showQuickDatePicker, setShowQuickDatePicker] = useState(false);
   const [showPriorityMenu, setShowPriorityMenu] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const datePickerBtnRef = useRef<HTMLButtonElement>(null);
+  const quickDueDateBtnRef = useRef<HTMLButtonElement>(null);
   const priorityBtnRef = useRef<HTMLButtonElement>(null);
   const datePickerId = useId();
+  const quickDatePickerId = useId();
   const priorityMenuId = useId();
 
   // Reset editing state when this task is no longer being edited
@@ -71,12 +74,14 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
       setEditDueDate(task.dueDate || '');
     } else {
       setShowPriorityMenu(false);
+      setShowQuickDatePicker(false);
     }
   }, [isEditing, task.title, task.description, task.priority, task.dueDate]);
 
   useEffect(() => {
     if (task.completed) {
       setShowPriorityMenu(false);
+      setShowQuickDatePicker(false);
     }
   }, [task.completed]);
 
@@ -435,39 +440,86 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
               {/* 下半部分: 底部信息 */}
               <div className="task-card-bottom flex items-center justify-between gap-2">
                 <div className="task-card-metadata flex items-center gap-2 text-xs text-muted-foreground">
-                  {/* 截止日期 */}
+                  {/* 截止日期（未完成可点击快速编辑，已完成只读） */}
                   {task.dueDate && (
-                    <div className={`
-                      flex items-center space-x-1
-                      ${isOverdue
-                        ? 'text-red-500'
-                        : isDueToday
-                          ? 'text-blue-500'
-                          : 'text-muted-foreground'
-                      }
-                    `}>
-                      {isOverdue ? (
-                        <AlertTriangle className="w-3 h-3" />
-                      ) : (
+                    !task.completed ? (
+                      <button
+                        ref={quickDueDateBtnRef}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowQuickDatePicker(true);
+                        }}
+                        aria-label={`修改截止日期：${formatDueDate(task.dueDate)}`}
+                        aria-haspopup="dialog"
+                        aria-expanded={showQuickDatePicker}
+                        aria-controls={showQuickDatePicker ? quickDatePickerId : undefined}
+                        title="点击修改截止日期"
+                        className={`
+                          task-card-meta-item task-card-due-button flex items-center space-x-1 transition-colors
+                          ${isOverdue
+                            ? 'text-red-500'
+                            : isDueToday
+                              ? 'text-blue-500'
+                              : 'text-muted-foreground'
+                          }
+                        `}
+                      >
+                        {isOverdue ? (
+                          <AlertTriangle className="w-3 h-3" />
+                        ) : (
+                          <Calendar className="w-3 h-3" />
+                        )}
+                        <span>截止：{formatDueDate(task.dueDate)}</span>
+                      </button>
+                    ) : (
+                      <div className="task-card-meta-item flex items-center space-x-1 text-muted-foreground">
                         <Calendar className="w-3 h-3" />
-                      )}
-                      <span>截止：{formatDueDate(task.dueDate)}</span>
-                    </div>
+                        <span>截止：{formatDueDate(task.dueDate)}</span>
+                      </div>
+                    )
                   )}
 
                   {/* 循环任务标识 */}
                   {task.recurrence && (
-                    <div className="flex items-center space-x-1 text-purple-500" title="周期任务">
+                    <div className="task-card-meta-item flex items-center space-x-1 text-purple-500" title="周期任务">
                       <Repeat className="w-3 h-3" />
                       <span>{task.recurrence.type === 'day' ? '日重复' : task.recurrence.type === 'week' ? '周重复' : '月重复'}</span>
                     </div>
                   )}
 
                   {/* 创建时间 */}
-                  <div className="task-created-at flex items-center space-x-1">
+                  <div className="task-card-meta-item task-created-at flex items-center space-x-1">
                     <Clock className="w-4 h-4" />
                     <span>创建于 {formatDueDate(task.createdAt)}</span>
                   </div>
+
+                  {/* 无截止日期时的快速设置按钮（hover / focus-within 时显现） */}
+                  {!task.completed && !task.dueDate && (
+                    <button
+                      ref={quickDueDateBtnRef}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowQuickDatePicker(true);
+                      }}
+                      aria-label="设日期"
+                      aria-haspopup="dialog"
+                      aria-expanded={showQuickDatePicker}
+                      aria-controls={showQuickDatePicker ? quickDatePickerId : undefined}
+                      title="点击设置截止日期"
+                      className={`
+                        task-card-meta-item task-card-due-button task-card-due-add flex items-center space-x-1 transition-opacity duration-200
+                        group-hover:opacity-100 group-hover:pointer-events-auto
+                        group-focus-within:opacity-100 group-focus-within:pointer-events-auto
+                        focus:opacity-100 focus:pointer-events-auto
+                        ${isHovered || showQuickDatePicker ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}
+                      `}
+                    >
+                      <Calendar className="w-3 h-3" />
+                      <span>设日期</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* 操作按钮 */}
@@ -568,6 +620,25 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
           })}
         </div>
       </Overlay>
+
+      {/* Quick Due Date Dialog */}
+      <DueDateDialog
+        open={showQuickDatePicker && !task.completed && !isEditing}
+        id={quickDatePickerId}
+        value={task.dueDate || ''}
+        returnFocus={quickDueDateBtnRef}
+        onCancel={() => setShowQuickDatePicker(false)}
+        onClear={() => {
+          setShowQuickDatePicker(false);
+          if (task.dueDate) {
+            void updateTask(task.id, { dueDate: undefined, clearDueDate: true });
+          }
+        }}
+        onConfirm={(value) => {
+          setShowQuickDatePicker(false);
+          void updateTask(task.id, { dueDate: value });
+        }}
+      />
 
       {/* Delete Confirmation Dialog */}
       <DeleteConfirmDialog
