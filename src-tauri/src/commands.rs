@@ -358,10 +358,16 @@ pub async fn get_usage_data(
 #[tauri::command]
 pub async fn save_usage_data(
     usage_data: serde_json::Value,
+    pomodoro_only: Option<bool>,
     storage: StorageState<'_>,
 ) -> Result<ApiResponse<bool>, String> {
     let storage = storage.lock().map_err(|e| e.to_string())?;
-    match storage.save_usage_data(&usage_data) {
+    let saved = if pomodoro_only == Some(true) {
+        storage.save_pomodoro_state(&usage_data)
+    } else {
+        storage.save_usage_data(&usage_data)
+    };
+    match saved {
         Ok(_) => Ok(ApiResponse::success(true)),
         Err(e) => Ok(ApiResponse::error(format!("保存使用数据失败: {}", e))),
     }

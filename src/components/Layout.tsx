@@ -24,7 +24,7 @@ import { PageTransition } from '../ui/PageTransition';
 const INACTIVE_CLOCK = { isActive: false, currentMode: 'work', timeLeft: 0, cycle: 0 };
 
 export default function Layout() {
-  const { t, resolvedLanguage } = useI18n();
+  const { t } = useI18n();
   const nav = useRef<HTMLElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
@@ -208,7 +208,6 @@ export default function Layout() {
             ) : (
               // 普通模式显示励志名言（滚轮密码锁式上滑切换）
               <RotatingQuote
-                key={resolvedLanguage}
                 quote={currentQuote}
                 className="bar-quote text-sm font-medium text-foreground"
                 align="left"

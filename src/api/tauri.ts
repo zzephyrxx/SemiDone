@@ -102,10 +102,10 @@ export const usageApi = {
     () => localStorageApi.usageApi.getUsageData(),
   ),
 
-  saveUsageData: (usageData: UsagePersistedData) => invokeWithBrowserFallback<boolean>(
+  saveUsageData: (usageData: UsagePersistedData, pomodoroOnly = false) => invokeWithBrowserFallback<boolean>(
     'save_usage_data',
-    { usageData },
-    () => localStorageApi.usageApi.saveUsageData(usageData),
+    { usageData, pomodoroOnly },
+    () => localStorageApi.usageApi.saveUsageData(usageData, pomodoroOnly),
   ),
 
   clearUsageData: () => invokeWithBrowserFallback<boolean>(

@@ -49,10 +49,10 @@ export const computeLocalStats = (tasks: Task[], now: Date = new Date()): TaskSt
 };
 
 // 计算下一个周期日期
-export const calculateNextDueDate = (currentDueDate: string, recurrence: RecurrenceRule): string => {
+export const calculateNextDueDate = (currentDueDate: string, recurrence: RecurrenceRule, now: Date = new Date()): string => {
   const parsed = parseDueDate(currentDueDate);
-  const current = parsed ? new Date(parsed.date.getTime()) : new Date(currentDueDate);
-  const hasTime = parsed ? parsed.hasTime : true;
+  const current = new Date(parsed?.date ?? now);
+  const hasTime = parsed?.hasTime ?? false;
   if (!hasTime) {
     current.setHours(0, 0, 0, 0);
   }
@@ -410,10 +410,7 @@ export const useTaskStore = create<TaskState>()(devtools(
       // 处理循环任务：完成时创建下一个周期任务
       if (!wasCompleted && task.recurrence) {
         // 优先使用当前任务的截止日期作为基准日期，避免提前完成时重复生成同一天
-        const fallbackBaseDate = toLocalDateKey(new Date());
-        const baseDate = task.dueDate || fallbackBaseDate;
-        // 计算下一个到期日
-        const nextDueDate = calculateNextDueDate(baseDate, task.recurrence);
+        const nextDueDate = calculateNextDueDate(task.dueDate ?? '', task.recurrence);
 
         // 创建新的周期任务
         const createNextRecurrenceTask = async () => {

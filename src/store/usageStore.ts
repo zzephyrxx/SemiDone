@@ -12,6 +12,7 @@ import type {
 import {
   clearPersistedUsageData,
   loadPersistedUsageData,
+  savePersistedPomodoro,
   savePersistedUsageData,
 } from '../services/usagePersistence';
 import { useSettingsStore } from './settingsStore';
@@ -88,8 +89,12 @@ function isUsageTrackingAllowed(): boolean {
 }
 
 function persistUsageState(state: UsageStore): void {
-  if (!isUsageTrackingAllowed()) return;
-  void savePersistedUsageData(getPersistedData(state));
+  if (!state.isUsageDataLoaded || !useSettingsStore.getState().settingsLoaded || !isUsageTrackingAllowed()) return;
+  void savePersistedUsageData(getPersistedData(state), isUsageTrackingAllowed);
+}
+
+function persistPomodoro(pomodoro: PomodoroState): void {
+  if (useSettingsStore.getState().settingsLoaded) void savePersistedPomodoro(pomodoro);
 }
 
 const MINUTE_MS = 60_000;
@@ -279,21 +284,23 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
 
     usageLoadPromise = (async () => {
       try {
-        const persisted = await loadPersistedUsageData(DEFAULT_POMODORO);
+        const initialPomodoro = get().pomodoro;
+        const persisted = await loadPersistedUsageData(DEFAULT_POMODORO, undefined,
+          () => useSettingsStore.getState().settingsLoaded && isUsageTrackingAllowed());
+        if (get().isUsageDataLoaded) return;
         const thirtyDaysAgo = new Date();
         thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
         const cutoffTime = thirtyDaysAgo.getTime();
         const recentRecords = persisted.usageRecords.filter(r => r.startTime >= cutoffTime);
-        const shouldResumePomodoro = persisted.pomodoro.isActive;
+        const pomodoroChanged = get().pomodoro !== initialPomodoro;
+        const shouldResumePomodoro = !pomodoroChanged && persisted.pomodoro.isActive;
 
         set({
           usageRecords: recentRecords,
           weeklyUsage: persisted.weeklyUsage,
           monthlyUsage: persisted.monthlyUsage,
           isUsageDataLoaded: true,
-          pomodoro: shouldResumePomodoro
-            ? { ...persisted.pomodoro, isActive: false }
-            : persisted.pomodoro,
+          pomodoro: pomodoroChanged ? get().pomodoro : { ...persisted.pomodoro, isActive: false },
         });
 
         // 不恢复旧版 dailyStartTime；它是造成跨天、离线时间被累计的根源。
@@ -446,8 +453,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
     // 开始或继续
     const newPomodoroState = { ...pomodoro, isActive: true };
     set({ pomodoro: newPomodoroState });
-    
-    persistUsageState(get());
+    persistPomodoro(newPomodoroState);
 
     const interval = setInterval(() => {
       const currentState = get();
@@ -466,7 +472,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
       
       set({ pomodoro: updatedPomodoro });
       
-      if (updatedPomodoro.timeLeft % 5 === 0) persistUsageState(get());
+      if (updatedPomodoro.timeLeft % 5 === 0) persistPomodoro(updatedPomodoro);
     }, 1000);
 
     set({ pomodoroInterval: interval });
@@ -478,7 +484,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
     const pausedPomodoro = { ...pomodoro, isActive: false };
     set({ pomodoro: pausedPomodoro });
     
-    persistUsageState(get());
+    persistPomodoro(pausedPomodoro);
 
     if (pomodoroInterval) {
       clearInterval(pomodoroInterval);
@@ -504,7 +510,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
 
     set({ pomodoro: resetState });
     
-    persistUsageState(get());
+    persistPomodoro(resetState);
   },
 
   switchPomodoroMode: () => {
@@ -544,8 +550,6 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
 
     set({ pomodoro: newPomodoroState });
     
-    persistUsageState(get());
-
     // 继续下一阶段
     get().startPomodoro();
 
@@ -571,7 +575,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
 
     set({ pomodoro: newPomodoro });
     
-    persistUsageState(get());
+    persistPomodoro(newPomodoro);
   },
 
   formatTime: (seconds: number): string => {
@@ -627,6 +631,17 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
   }
 }));
 
+async function resumeUsageTracking() {
+  const canResume = () => useSettingsStore.getState().settingsLoaded
+    && isUsageTrackingAllowed()
+    && (typeof document === 'undefined' || !document.hidden);
+  if (!canResume()) return;
+  await useUsageStore.getState().loadUsageData();
+  if (canResume() && useUsageStore.getState().isUsageDataLoaded) {
+    useUsageStore.getState().startTracking();
+  }
+}
+
 // 响应设置中「使用统计」开关变化与初始设置加载完成
 useSettingsStore.subscribe((state, prevState) => {
   const enabled = state.settings.usageTrackingEnabled !== false;
@@ -640,15 +655,7 @@ useSettingsStore.subscribe((state, prevState) => {
     return;
   }
 
-  if (prevEnabled === enabled && !justLoaded) return;
-  if (typeof document !== 'undefined' && document.hidden) return;
-
-  const usageStore = useUsageStore.getState();
-  void usageStore.loadUsageData().then(() => {
-    if (isUsageTrackingAllowed() && (typeof document === 'undefined' || !document.hidden)) {
-      useUsageStore.getState().startTracking();
-    }
-  });
+  if (!prevEnabled || justLoaded) void resumeUsageTracking();
 });
 
 // 页面可见性变化处理
@@ -661,18 +668,8 @@ if (typeof window !== 'undefined') {
       return;
     }
 
-    const store = useUsageStore.getState();
-
-    if (document.hidden) {
-      // 页面隐藏，暂停追踪但不停止
-      if (store.isTrackingEnabled) {
-        // 记录隐藏时间，但继续会话
-      }
-    } else {
-      // 页面显示，仅在允许使用统计时恢复追踪
-      if (!store.isTrackingEnabled) {
-        store.startTracking();
-      }
+    if (!document.hidden && !useUsageStore.getState().isTrackingEnabled) {
+      void resumeUsageTracking();
     }
   });
 
@@ -685,13 +682,7 @@ if (typeof window !== 'undefined') {
   });
 
   // 应用启动时仅在设置已确认启用使用统计后自动开始追踪
-  window.addEventListener('load', async () => {
-    const settingsState = useSettingsStore.getState();
-    if (!settingsState.settingsLoaded || !isUsageTrackingAllowed()) return;
-    const store = useUsageStore.getState();
-    await store.loadUsageData();
-    if (isUsageTrackingAllowed() && !document.hidden) {
-      useUsageStore.getState().startTracking();
-    }
+  window.addEventListener('load', () => {
+    void resumeUsageTracking();
   });
 }

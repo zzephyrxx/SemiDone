@@ -77,4 +77,29 @@ describe('updateStore daily check & manual refresh', () => {
     expect(useUpdateStore.getState().hasUpdate).toBe(true);
     expect(useUpdateStore.getState().result?.latestVersion).toBe('7.1.0');
   });
+
+  it('coalesces startup checks and keeps an older response from overwriting a manual result', async () => {
+    const now = new Date(2026, 11, 6, 10);
+    let finishStartup!: (result: UpdateCheckResult) => void;
+    const checker = vi.fn(() => new Promise<UpdateCheckResult>(resolve => {
+      finishStartup = resolve;
+    }));
+    const startup = useUpdateStore.getState().checkOnStartup('7.0.0', checker, now);
+    const concurrent = useUpdateStore.getState().checkOnStartup('7.0.0', checker, now);
+    await useUpdateStore.getState().checkNow('7.0.0', async () => availableResult, now);
+    expect(checker).toHaveBeenCalledTimes(1);
+
+    finishStartup(currentResult);
+    await Promise.all([startup, concurrent]);
+    expect(useUpdateStore.getState().hasUpdate).toBe(true);
+    useUpdateStore.getState().reset();
+    await expect(useUpdateStore.getState().checkOnStartup('7.0.0', checker, now)).resolves.toEqual(availableResult);
+  });
+
+  it('keeps a known update visible after a failed refresh', async () => {
+    const store = useUpdateStore.getState();
+    await store.checkNow('7.0.0', async () => availableResult);
+    await expect(store.checkNow('7.0.0', async () => { throw new Error('Offline'); })).rejects.toThrow('Offline');
+    expect(useUpdateStore.getState()).toMatchObject({ hasUpdate: true, isChecking: false, result: availableResult });
+  });
 });

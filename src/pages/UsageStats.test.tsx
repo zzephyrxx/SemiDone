@@ -117,7 +117,7 @@ it('hides usage statistics while preserving pomodoro and shows an enable-trackin
   expect(screen.queryByText('使用频率')).not.toBeInTheDocument();
   expect(screen.queryByText('记录中')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '关闭记录' })).not.toBeInTheDocument();
-  expect(loadUsageData).not.toHaveBeenCalled();
+  expect(loadUsageData).toHaveBeenCalledTimes(1);
 
   const enableBtn = screen.getByRole('button', { name: '启用记录' });
   expect(enableBtn).toBeVisible();

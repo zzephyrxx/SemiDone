@@ -4,7 +4,10 @@ import { reorderSubtasks } from '../utils/subtasks';
 
 interface DragSession {
   pointerId: number;
-  itemId: string;
+  handle: HTMLButtonElement;
+  order: string[];
+  startY: number;
+  moved: boolean;
   fromIndex: number;
   currentIndex: number;
 }
@@ -56,12 +59,20 @@ export function useSubtaskDragReorder({
     }
   }, []);
 
-  const clearDrag = useCallback(() => {
+  const releaseDrag = useCallback(() => {
+    const session = sessionRef.current;
     sessionRef.current = null;
+    if (session?.handle.hasPointerCapture?.(session.pointerId)) {
+      session.handle.releasePointerCapture(session.pointerId);
+    }
+  }, []);
+
+  const clearDrag = useCallback(() => {
+    releaseDrag();
     setDraggingId(null);
     setDragFromIndex(null);
     setDragOverIndex(null);
-  }, []);
+  }, [releaseDrag]);
 
   const computeTargetIndex = useCallback((clientY: number, fromIndex: number): number => {
     const list = itemsRef.current;
@@ -96,6 +107,8 @@ export function useSubtaskDragReorder({
     const handlePointerMove = (event: PointerEvent) => {
       const session = sessionRef.current;
       if (!session || event.pointerId !== session.pointerId) return;
+      session.moved ||= Math.abs(event.clientY - session.startY) >= 5;
+      if (!session.moved) return;
       const targetIndex = computeTargetIndex(event.clientY, session.fromIndex);
       if (targetIndex !== session.currentIndex) {
         session.currentIndex = targetIndex;
@@ -106,11 +119,15 @@ export function useSubtaskDragReorder({
     const handlePointerUp = (event: PointerEvent) => {
       const session = sessionRef.current;
       if (!session || event.pointerId !== session.pointerId) return;
-      const finalIndex = computeTargetIndex(event.clientY, session.fromIndex);
+      const list = itemsRef.current;
+      const orderChanged = list.length !== session.order.length
+        || list.some((item, index) => item.id !== session.order[index]);
       const fromIndex = session.fromIndex;
       clearDrag();
-      if (finalIndex !== fromIndex && !disabledRef.current) {
-        onReorderRef.current(reorderSubtasks(itemsRef.current, fromIndex, finalIndex));
+      if (!session.moved || orderChanged || disabledRef.current) return;
+      const finalIndex = computeTargetIndex(event.clientY, fromIndex);
+      if (finalIndex !== fromIndex) {
+        onReorderRef.current(reorderSubtasks(list, fromIndex, finalIndex));
       }
     };
 
@@ -130,20 +147,23 @@ export function useSubtaskDragReorder({
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handleCancel);
+    window.addEventListener('lostpointercapture', handleCancel);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('blur', clearDrag);
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handleCancel);
+      window.removeEventListener('lostpointercapture', handleCancel);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('blur', clearDrag);
+      releaseDrag();
     };
-  }, [draggingId, computeTargetIndex, clearDrag]);
+  }, [draggingId, computeTargetIndex, clearDrag, releaseDrag]);
 
   const handlePointerDown = useCallback(
     (itemId: string, index: number) => (event: React.PointerEvent<HTMLButtonElement>) => {
-      if (disabledRef.current || event.button !== 0 || itemsRef.current.length < 2) return;
+      if (disabledRef.current || sessionRef.current || event.button !== 0 || itemsRef.current.length < 2) return;
       event.preventDefault();
       event.stopPropagation();
       try {
@@ -153,7 +173,10 @@ export function useSubtaskDragReorder({
       }
       sessionRef.current = {
         pointerId: event.pointerId,
-        itemId,
+        handle: event.currentTarget,
+        order: itemsRef.current.map(item => item.id),
+        startY: event.clientY,
+        moved: false,
         fromIndex: index,
         currentIndex: index,
       };
