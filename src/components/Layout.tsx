@@ -1,6 +1,6 @@
-import React, { useState, useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import React, { useContext, useState, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, UNSAFE_DataRouterStateContext, useLocation, useNavigate } from 'react-router-dom';
 import { Settings, User, Pin, PinOff, ChevronsUp, ChevronsDown, CircleArrowCollapse, X, CalendarDays, ListTodo, ChartNoAxesCombined } from '../ui/icons';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
@@ -24,6 +24,7 @@ export default function Layout() {
   const nav = useRef<HTMLElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
+  const dataRouterState = useContext(UNSAFE_DataRouterStateContext);
   const [isUserProfileOpen, setIsUserProfileOpen] = useState(false);
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
 
@@ -37,7 +38,10 @@ export default function Layout() {
   const toggleIsPinned = useSettingsStore(state => state.toggleIsPinned);
   const toggleIsCollapsed = useSettingsStore(state => state.toggleIsCollapsed);
   const setZenMode = useSettingsStore(state => state.setZenMode);
-  useSelectionIndicator(nav, `${location.pathname}:${settings.collapseMode}:${settings.zenMode?.active}`, item => {
+  const blockerStateKey = dataRouterState
+    ? Array.from(dataRouterState.blockers.values()).map(blocker => blocker.state).join(',')
+    : '';
+  useSelectionIndicator(nav, `${location.pathname}|${blockerStateKey}:${settings.collapseMode}:${settings.zenMode?.active}`, item => {
     const destination = item.dataset.navTo;
     if (destination) navigate(destination);
   });
