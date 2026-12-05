@@ -21,6 +21,7 @@ export default function NumberStepper({ label, min, max, value, suffix = '', onC
   const holding = useRef(false);
   const skipPointerClick = useRef(false);
   const wheelControl = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const wheelStep = useRef<(steps: number) => boolean>(() => false);
   const clamp = (next: number) => Math.min(max, Math.max(min, Math.round(next)));
   const readDraft = () => draftRef.current.trim() !== '' && Number.isFinite(Number(draftRef.current))
@@ -113,12 +114,18 @@ export default function NumberStepper({ label, min, max, value, suffix = '', onC
     holdTimer.current = setTimeout(repeat, 350);
   };
   const displayedNumber = draft.trim() !== '' && Number.isFinite(Number(draft)) ? clamp(Number(draft)) : value;
+  const suffixText = suffix.trim();
 
   return <div className="zen-number-stepper">
     <label htmlFor={id} className="zen-stepper-label">{label}</label>
     <div ref={wheelControl} className="zen-stepper-control">
-      <div className="zen-stepper-value">
-        <input id={id} className="zen-stepper-input" type="text" inputMode="numeric" role="spinbutton"
+      <div className="zen-stepper-value" onMouseDown={(event) => {
+        if (event.target !== inputRef.current) {
+          event.preventDefault();
+          inputRef.current?.focus();
+        }
+      }}>
+        <input ref={inputRef} id={id} className="zen-stepper-input" type="text" inputMode="numeric" role="spinbutton"
           autoComplete="off" spellCheck={false} aria-valuemin={min} aria-valuemax={max}
           aria-valuenow={displayedNumber} aria-valuetext={`${displayedNumber}${suffix}`}
           value={draft} onFocus={(event) => event.currentTarget.select()}
@@ -143,7 +150,7 @@ export default function NumberStepper({ label, min, max, value, suffix = '', onC
             event.preventDefault();
             select(next);
           }} />
-        <span aria-hidden="true">{suffix}</span>
+        {suffixText && <span className="zen-stepper-suffix" aria-hidden="true">{suffixText}</span>}
       </div>
       <div className="zen-stepper-buttons">
         {[1, -1].map((direction) => <button key={direction} type="button"
