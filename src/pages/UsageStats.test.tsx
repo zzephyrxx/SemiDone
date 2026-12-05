@@ -65,6 +65,36 @@ it('shows four hour-based metric cards, bottom disable-tracking button, and remo
   expect(updateSettings).toHaveBeenCalledWith({ usageTrackingEnabled: false });
 });
 
+it('switches the dashboard and timer settings to English and keeps Pomodoro visible with tracking off', () => {
+  const updateSettings = vi.fn(async (updates) => {
+    useSettingsStore.setState(state => ({ settings: { ...state.settings, ...updates } }));
+  });
+  useSettingsStore.setState({ updateSettings });
+  useUsageStore.setState({
+    stats: { ...originalUsage.stats, today: 85 },
+    loadUsageData: vi.fn().mockResolvedValue(undefined),
+    calculateStats: vi.fn(),
+    isTrackingEnabled: true,
+  });
+  const view = render(<UsageStats />);
+  act(() => useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'en-US' } })));
+  expect(screen.getByLabelText('Usage overview')).toHaveTextContent('1.4 h');
+  expect(screen.getAllByLabelText('1h 25m')).toHaveLength(1);
+  expect(screen.getByText('Recording')).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Usage trend' })).toBeVisible();
+  expect(view.container.innerHTML).not.toMatch(/\p{Script=Han}/u);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Pause Tracking' }));
+  expect(screen.queryByLabelText('Usage overview')).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Pomodoro', level: 2 })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Start' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Enable Tracking' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Pomodoro settings' }));
+  const dialog = screen.getByRole('dialog', { name: 'Pomodoro settings' });
+  expect(dialog).toHaveTextContent('Long break interval');
+  expect(dialog.innerHTML).not.toMatch(/\p{Script=Han}/u);
+});
+
 it('hides usage statistics while preserving pomodoro and shows an enable-tracking button at the bottom right when disabled', () => {
   const loadUsageData = vi.fn().mockResolvedValue(undefined);
   const updateSettings = vi.fn().mockResolvedValue(undefined);

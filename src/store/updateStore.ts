@@ -1,4 +1,3 @@
-import { t } from '../i18n/runtime';
 import { create } from 'zustand';
 import { getVersion } from '@tauri-apps/api/app';
 import { isTauri } from '@tauri-apps/api/core';
@@ -18,7 +17,7 @@ interface UpdateStoreState {
   result: UpdateCheckResult | null;
   hasUpdate: boolean;
   isChecking: boolean;
-  error: string;
+  error: { cause: unknown } | null;
   lastCheckedDate: string | null;
   checkOnStartup: (
     version?: string,
@@ -54,7 +53,7 @@ export const useUpdateStore = create<UpdateStoreState>((set) => ({
   result: null,
   hasUpdate: false,
   isChecking: false,
-  error: '',
+  error: null,
   lastCheckedDate: null,
 
   checkOnStartup: async (version?: string, checker?: UpdateChecker, now: Date = new Date()) => {
@@ -69,7 +68,7 @@ export const useUpdateStore = create<UpdateStoreState>((set) => ({
         hasUpdate: cached.result.status === 'available',
         lastCheckedDate: cached.dateKey,
         isChecking: false,
-        error: '',
+        error: null,
       });
       return cached.result;
     }
@@ -79,7 +78,7 @@ export const useUpdateStore = create<UpdateStoreState>((set) => ({
     }
 
     const run = (async (): Promise<UpdateCheckResult | null> => {
-      set({ isChecking: true, error: '' });
+      set({ isChecking: true, error: null });
       try {
         const nextResult = await (checker ?? checkForGithubUpdate)(targetVersion);
         writeCachedUpdateCheck(targetVersion, nextResult, now);
@@ -88,16 +87,15 @@ export const useUpdateStore = create<UpdateStoreState>((set) => ({
           hasUpdate: nextResult.status === 'available',
           lastCheckedDate: toLocalDateKey(now),
           isChecking: false,
-          error: '',
+          error: null,
         });
         return nextResult;
       } catch (checkError) {
-        const message = checkError instanceof Error ? checkError.message : t('update.checkFailed');
         set({
           result: null,
           hasUpdate: false,
           isChecking: false,
-          error: message,
+          error: { cause: checkError },
         });
         return null;
       } finally {
@@ -121,7 +119,7 @@ export const useUpdateStore = create<UpdateStoreState>((set) => ({
     const targetVersion = await resolveCurrentAppVersion(version);
     if (!targetVersion || targetVersion === 'N/A') return null;
 
-    set({ isChecking: true, error: '' });
+    set({ isChecking: true, error: null });
     try {
       const nextResult = await (checker ?? checkForGithubUpdate)(targetVersion);
       writeCachedUpdateCheck(targetVersion, nextResult, now);
@@ -130,18 +128,17 @@ export const useUpdateStore = create<UpdateStoreState>((set) => ({
         hasUpdate: nextResult.status === 'available',
         lastCheckedDate: toLocalDateKey(now),
         isChecking: false,
-        error: '',
+        error: null,
       });
       return nextResult;
     } catch (checkError) {
-      const message = checkError instanceof Error ? checkError.message : t('update.checkFailed');
       set({
         result: null,
         hasUpdate: false,
         isChecking: false,
-        error: message,
+        error: { cause: checkError },
       });
-      throw checkError instanceof Error ? checkError : new Error(message);
+      throw checkError;
     }
   },
 
@@ -152,7 +149,7 @@ export const useUpdateStore = create<UpdateStoreState>((set) => ({
       result: null,
       hasUpdate: false,
       isChecking: false,
-      error: '',
+      error: null,
       lastCheckedDate: null,
     });
   },

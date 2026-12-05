@@ -5,12 +5,25 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import HomeContextHeader from './HomeContextHeader';
 import { useSettingsStore } from '../store/settingsStore';
 
-vi.mock('../data/quotes', () => ({ getQuotesByTheme: (theme: string) => theme === 'dark' ? ['粉色短语一', '粉色短语二'] : ['励志短语一', '励志短语二'] }));
+vi.mock('../data/quotes', () => ({ getQuotesByTheme: (theme: string, language: string) => language === 'en-US'
+  ? ['First English quote', 'Second English quote'] : theme === 'dark' ? ['粉色短语一', '粉色短语二'] : ['励志短语一', '励志短语二'] }));
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-26T12:00:00')); localStorage.clear();
-  useSettingsStore.setState(state => ({ settings: { ...state.settings, theme: 'light' } }));
+  useSettingsStore.setState(state => ({ settings: { ...state.settings, theme: 'light', language: 'zh-CN' } }));
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+it('replaces the quote immediately on a language switch and still rolls within the new pool', () => {
+  const view = render(<HomeContextHeader />);
+  expect(screen.getByLabelText('励志短语')).toBeVisible();
+  act(() => useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'en-US' } })));
+  const quote = screen.getByLabelText('Daily quote');
+  expect(quote).toHaveTextContent('First English quote');
+  expect(view.container.innerHTML).not.toMatch(/\p{Script=Han}/u);
+  act(() => vi.advanceTimersByTime(5000));
+  expect(quote).toHaveAttribute('data-rolling', 'true');
+  expect(quote.querySelector('[data-quote-track="entering"]')).toHaveTextContent('Second English quote');
+});
+
 it('rotates the existing phrases every five seconds, keeps its index, and releases the timer', () => {
   const start = vi.spyOn(globalThis, 'setInterval');
   const stop = vi.spyOn(globalThis, 'clearInterval');

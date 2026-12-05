@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UpdateCheckResult } from '../../services/githubUpdateService';
 import { writeCachedUpdateCheck } from '../../services/githubUpdateService';
@@ -13,6 +13,7 @@ const toastMocks = vi.hoisted(() => ({
 }));
 vi.mock('sonner', () => ({ toast: toastMocks }));
 
+import { useSettingsStore } from '../../store/settingsStore';
 import VersionUpdateBadge from './VersionUpdateBadge';
 
 beforeEach(() => {
@@ -89,6 +90,12 @@ describe('VersionUpdateBadge', () => {
     render(<VersionUpdateBadge appVersion="5.0.0" checkForUpdate={checkForUpdate} />);
 
     expect(await screen.findByText('检查失败')).toBeVisible();
+    const changeLanguage = (language: 'en-US' | 'zh-CN') => act(() => {
+      useSettingsStore.setState(state => ({ settings: { ...state.settings, language } }));
+    });
+    changeLanguage('en-US');
+    expect(screen.getByText('Check failed')).toHaveAttribute('title', 'Update check failed');
+    changeLanguage('zh-CN');
     fireEvent.click(screen.getByRole('button', { name: /检查更新/ }));
     await waitFor(() => expect(checkForUpdate).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('已是最新')).toBeVisible();

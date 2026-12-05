@@ -215,7 +215,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
       const date = parseDueDate(dueDate)?.date ?? new Date(dueDate);
       if (isNaN(date.getTime())) return t('task.invalidDate');
       const distance = formatDistanceToNow(date, { addSuffix: true, locale: dateLocale });
-      return resolvedLanguage === 'zh-CN' ? distance.replace('大约', '约') : distance;
+      return resolvedLanguage === 'zh-CN' ? distance.replace(t('date.about'), t('date.aboutShort')) : distance;
     } catch {
       return t('task.invalidDate');
     }

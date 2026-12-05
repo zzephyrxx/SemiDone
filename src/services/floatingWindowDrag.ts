@@ -26,7 +26,7 @@ export async function dragFloatingWindow(
     // button state, so a pause during a drag cannot trigger premature snapping.
     const deadline = Date.now() + 60_000;
     while (await readMouseDown()) {
-      if (Date.now() > deadline) throw new Error('窗口拖动超时，请重试');
+      if (Date.now() > deadline) throw new Error('Window drag timed out');
       await new Promise(resolve => setTimeout(resolve, 30));
     }
   } else {

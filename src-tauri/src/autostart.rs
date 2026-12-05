@@ -1,8 +1,7 @@
 #[cfg(not(feature = "app-store"))]
 use tauri_plugin_autostart::ManagerExt;
 
-const DEVELOPMENT_ERROR: &str =
-    "开发版不支持开机自启动，请在正式安装版中设置，避免启动时连接 localhost 失败";
+pub(crate) const DEVELOPMENT_ERROR: &str = "AUTOSTART_REQUIRES_INSTALLED_BUILD";
 
 pub fn is_supported() -> bool {
     // A Cargo release build can still use devUrl without Tauri's custom protocol.
@@ -74,8 +73,7 @@ mod tests {
     #[test]
     fn rejects_development_before_accessing_system_autostart() {
         let error = ensure_supported(false).unwrap_err();
-        assert!(error.contains("正式安装版"));
-        assert!(error.contains("localhost"));
+        assert_eq!(error, DEVELOPMENT_ERROR);
         assert!(ensure_supported(true).is_ok());
     }
 }

@@ -1,3 +1,6 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { toast } from 'sonner';
+import { getResolvedLanguage, t } from '../i18n/runtime';
 import { create } from 'zustand';
 import type { 
   UsageRecord, 
@@ -297,7 +300,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
         get().calculateStats();
         if (shouldResumePomodoro) get().startPomodoro();
       } catch (error) {
-        console.error('加载使用数据失败:', error);
+        console.error('Failed to load usage data:', error);
       } finally {
         usageLoadPromise = null;
       }
@@ -410,8 +413,8 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
       const totalMinutes = dayRecords.reduce((sum, r) => sum + r.duration, 0);
       
       if (dayRecords.length > 0) {
-        const firstUse = new Date(Math.min(...dayRecords.map(r => r.startTime))).toLocaleTimeString('zh-CN', { hour12: false });
-        const lastUse = new Date(Math.max(...dayRecords.map(r => r.endTime))).toLocaleTimeString('zh-CN', { hour12: false });
+        const firstUse = new Date(Math.min(...dayRecords.map(r => r.startTime))).toLocaleTimeString(getResolvedLanguage(), { hour: 'numeric', minute: '2-digit' });
+        const lastUse = new Date(Math.max(...dayRecords.map(r => r.endTime))).toLocaleTimeString(getResolvedLanguage(), { hour: 'numeric', minute: '2-digit' });
         
         result.push({
           date: dateStr,
@@ -450,7 +453,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
       const currentState = get();
       const { pomodoro: currentPomodoro } = currentState;
       
-      if (currentPomodoro.timeLeft <= 0) {
+      if (currentPomodoro.timeLeft <= 1) {
         // 时间到，切换模式
         currentState.switchPomodoroMode();
         return;
@@ -533,7 +536,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
 
     const newPomodoroState = {
       ...pomodoro,
-      isActive: true,
+      isActive: false,
       currentMode: newMode,
       timeLeft: newTimeLeft,
       cycle: newCycle
@@ -545,6 +548,16 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
 
     // 继续下一阶段
     get().startPomodoro();
+
+    const { notifications, collapseMode } = useSettingsStore.getState().settings;
+    if (notifications) {
+      const title = t('pomodoro.title');
+      const body = t(pomodoro.currentMode === 'work' ? 'pomodoro.focusComplete' : 'pomodoro.breakComplete');
+      toast.info(body);
+      if (isTauri() && typeof document !== 'undefined' && (collapseMode !== 'expanded' || !document.hasFocus())) {
+        void invoke('notify_pomodoro', { title, body }).catch(error => console.warn('Pomodoro notification failed:', error));
+      }
+    }
   },
 
   updatePomodoroSettings: (settings) => {
@@ -568,17 +581,12 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
   },
 
   formatMinutes: (minutes: number): string => {
-    if (minutes < 60) {
-      return `${minutes} 分钟`;
-    } else {
-      const hours = Math.floor(minutes / 60);
-      const remainingMinutes = minutes % 60;
-      if (remainingMinutes === 0) {
-        return `${hours} 小时`;
-      } else {
-        return `${hours} 小时 ${remainingMinutes} 分钟`;
-      }
-    }
+    if (minutes < 60) return t('usage.minuteDuration', { minutes });
+    const hours = Math.floor(minutes / 60);
+    const remaining = minutes % 60;
+    return remaining === 0
+      ? t('usage.hourDuration', { hours })
+      : t('usage.hourMinuteDuration', { hours, minutes: remaining });
   },
 
   clearAllData: () => {

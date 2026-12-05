@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import type { Task } from '../types';
+import { useSettingsStore } from '../store/settingsStore';
 import { TaskCalendarContent } from './TaskCalendar';
 
+const originalSettings = useSettingsStore.getState().settings;
 beforeEach(() => localStorage.removeItem('semidone-calendar-view'));
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); useSettingsStore.setState({ settings: originalSettings }); vi.restoreAllMocks(); });
 
 const tasks: Task[] = [
   {
@@ -55,6 +57,24 @@ describe('TaskCalendarContent', () => {
     expect(screen.getByText('本月完成')).toBeVisible();
     expect(screen.getByText('写完日历视图')).toBeVisible();
     expect(screen.getByRole('button', { name: '7月15日，完成1项' })).toBeVisible();
+  });
+
+  it('updates the calendar controls, dates, and completion details on a language change', () => {
+    const view = render(<MemoryRouter>
+      <TaskCalendarContent tasks={[{ ...tasks[0], title: 'Ship calendar', completedAt: new Date(2026, 6, 15, 12).toISOString() }]} initialAnchor={new Date(2026, 6, 15)} />
+    </MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: '月视图' }));
+    act(() => useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'en-US' } })));
+    expect(screen.getByRole('group', { name: 'Calendar view' })).toBeVisible();
+    expect(screen.getByText('July 2026')).toBeVisible();
+    expect(screen.getByText('Mo')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Go to today' })).toHaveAttribute('title', 'Go to today');
+    expect(screen.getByRole('button', { name: 'Jul 15, 1 task completed' })).toBeVisible();
+    expect(screen.getByRole('link', { name: /Ship calendar/ })).toHaveTextContent(/Jul 15/);
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+    expect(screen.getByText('August 2026')).toBeVisible();
+    expect(screen.getByText('No tasks completed in this period')).toBeVisible();
+    expect(view.container.innerHTML).not.toMatch(/\p{Script=Han}/u);
   });
 
   it('only provides week and month views', () => {

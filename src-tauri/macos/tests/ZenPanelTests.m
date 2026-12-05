@@ -30,17 +30,22 @@ int main(void) {
         assert(webview.hidden);
         NSView *panel = window.contentView.subviews.lastObject;
         assert(!panel.opaque);
-        assert(buttonWithLabel(panel, @"Zen 模式配置"));
-        assert(buttonWithLabel(panel, @"完成：Test task"));
-        NSButton *complete = buttonWithLabel(panel, @"完成：Test task");
+        assert(buttonWithLabel(panel, @"Zen Mode Appearance"));
+        assert(buttonWithLabel(panel, @"Complete: Test task"));
+        NSButton *complete = buttonWithLabel(panel, @"Complete: Test task");
         [complete performClick:nil];
         assert(!complete.enabled);
         assert(semidone_set_zen_panel((__bridge void *)webview, payload));
-        assert(buttonWithLabel(panel, @"完成：Test task").enabled);
+        assert(buttonWithLabel(panel, @"Complete: Test task").enabled);
+        const char *localized = "{\"labels\":{\"settings\":\"Zen 模式配置\"},\"tasks\":[{\"id\":\"one\",\"title\":\"Test task\",\"actionLabel\":\"完成：Test task\"}]}";
+        assert(semidone_set_zen_panel((__bridge void *)webview, localized));
+        assert(buttonWithLabel(panel, @"Zen 模式配置"));
+        assert(buttonWithLabel(panel, @"完成：Test task"));
+        assert(semidone_set_zen_panel((__bridge void *)webview, payload));
         for (NSNumber *width in @[@280, @380, @650]) {
             [panel setFrameSize:NSMakeSize(width.doubleValue, 360)];
             [panel layout];
-            NSArray *labels = @[@"Zen 模式配置", @"置顶窗口", @"返回完整模式", @"关闭应用"];
+            NSArray *labels = @[@"Zen Mode Appearance", @"Pin window on top", @"Return to full mode", @"Quit app"];
             CGFloat previousRight = 0;
             for (NSString *label in labels) {
                 NSButton *button = buttonWithLabel(panel, label);

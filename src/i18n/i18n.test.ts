@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useSettingsStore } from '../store/settingsStore';
 import { enUSMessages, getResolvedLanguage, resolveLanguage, t, zhCNMessages } from './index';
 import { formatPickerYearMonth, getCalendarWeekdayHeaders } from './dateLocale';
+import { tAppError } from './runtime';
+import { getQuotesByTheme } from '../data/quotes';
 import { getTaskDueStatus } from '../utils/dueDate';
 import { formatRecurrenceText } from '../utils/recurrence';
 
@@ -21,8 +23,29 @@ describe('SemiDone localization', () => {
     for (const key of Object.keys(zhCNMessages) as (keyof typeof zhCNMessages)[]) {
       expect(zhCNMessages[key].trim(), key).not.toBe('');
       expect(enUSMessages[key].trim(), key).not.toBe('');
+      expect(enUSMessages[key], key).not.toMatch(/\p{Script=Han}/u);
       expect(params(enUSMessages[key]), key).toEqual(params(zhCNMessages[key]));
     }
+  });
+
+  it.each(['light', 'dark', 'pink'])('provides distinct, compact English quotes for %s', theme => {
+    const quotes = getQuotesByTheme(theme, 'en-US');
+    expect(quotes.length).toBeGreaterThanOrEqual(10);
+    expect(new Set(quotes).size).toBe(quotes.length);
+    for (const quote of quotes) {
+      expect(quote).toMatch(/^.{25,72}$/u);
+      expect(quote).not.toMatch(/\p{Script=Han}/u);
+    }
+    expect(getQuotesByTheme(theme, 'zh-CN')[0]).toMatch(/\p{Script=Han}/u);
+  });
+
+  it('localizes errors from native commands and preserves the installed-build hint', () => {
+    useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'en-US' } }));
+    expect(tAppError('打开文件失败', 'attachments.openFileFailed')).toBe('Failed to open file.');
+    expect(tAppError('AUTOSTART_REQUIRES_INSTALLED_BUILD', 'settingsStore.autoStartFailed'))
+      .toBe('Launch at login is available in the installed version.');
+    useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'zh-CN' } }));
+    expect(tAppError('打开文件失败', 'attachments.openFileFailed')).toBe('打开文件失败');
   });
 
   it('interpolates named parameters and chooses English singular and plural forms', () => {

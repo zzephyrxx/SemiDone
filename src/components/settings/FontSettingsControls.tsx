@@ -23,7 +23,7 @@ export interface FontSettingsControlsProps {
 interface PickerOption<T extends string> {
   id: T;
   label: string;
-  badge: '内置' | '系统';
+  badge: 'builtin' | 'system';
   previewFontFamily: string;
 }
 
@@ -145,10 +145,10 @@ function FontPicker<T extends string>({
                 <span className="font-picker-option-meta">
                   <span
                     className={`font-picker-badge ${
-                      option.badge === '内置' ? 'is-builtin' : ''
+                      option.badge === 'builtin' ? 'is-builtin' : ''
                     }`}
                   >
-                    {t(option.badge === '内置' ? 'common.builtIn' : 'common.system')}
+                    {t(option.badge === 'builtin' ? 'common.builtIn' : 'common.system')}
                   </span>
                   {isSelected && <Check size={13} className="font-picker-check" aria-hidden="true" />}
                 </span>

@@ -41,7 +41,7 @@ export default function LiquidGlassRuntime() {
   useEffect(() => {
     if (!isDesktopRuntime || !isMacOS) return;
     shadowQueue.current = shadowQueue.current.then(() => getCurrentWindow().setShadow(shadowEnabled))
-      .catch(error => { console.warn('设置窗口阴影失败:', error); });
+      .catch(error => { console.warn('Failed to set window shadow:', error); });
   }, [shadowEnabled]);
   const accentColor = useSettingsStore(state => state.settings.accentColor);
   const theme = useSettingsStore(state => state.settings.theme);

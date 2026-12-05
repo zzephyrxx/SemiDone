@@ -101,8 +101,9 @@ export function formatMessage(
   );
 }
 
-// Native error details remain in their original language until the backend is localized.
+// Keep native diagnostic details out of English UI. Known actionable errors have localized text.
 export function tAppError(detail: string | undefined, fallback: MessageKey): string {
+  if (detail === 'AUTOSTART_REQUIRES_INSTALLED_BUILD') return t('api.autoStartDevOnly');
   return (getResolvedLanguage() === 'zh-CN' && detail) || t(fallback);
 }
 

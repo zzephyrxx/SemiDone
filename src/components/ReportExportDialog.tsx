@@ -65,8 +65,8 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
       };
 
       // 分析数据并生成报告
-      const reportData = analyzeTasksForReport(tasks, reportOptions);
-      const markdownContent = generateReportMarkdown(reportData, reportOptions);
+      const reportData = analyzeTasksForReport(tasks, reportOptions, resolvedLanguage);
+      const markdownContent = generateReportMarkdown(reportData, reportOptions, resolvedLanguage);
 
       // 生成文件名和内容
       const periodText = t(reportType === 'week' ? 'dialog.reportPeriodWeek' : 'dialog.reportPeriodMonth');
@@ -104,7 +104,7 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
       }
       setTimeout(() => onClose(), 300);
     } catch (error) {
-      console.error('导出报告失败:', error);
+      console.error('Report export failed:', error);
       toast.error(t('dialog.reportExportFailed'));
     } finally {
       setExporting(false);
@@ -123,7 +123,7 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
       ...options
     };
 
-    return analyzeTasksForReport(tasks, reportOptions);
+    return analyzeTasksForReport(tasks, reportOptions, resolvedLanguage);
   };
 
   const previewStats = getPreviewStats();

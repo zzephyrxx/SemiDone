@@ -1,7 +1,5 @@
 import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router-dom'
-import { getWindowTitle, useI18n } from './i18n';
-import { isTauri } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { useI18n } from './i18n';
 import { useEffect, useState } from 'react'
 import Layout from './components/Layout';
 import Home from './pages/Home';
@@ -35,7 +33,7 @@ const appRoutes: RouteObject[] = [
 ];
 
 function App() {
-  const { resolvedLanguage } = useI18n();
+  const { t } = useI18n();
   const [router] = useState(() => createBrowserRouter(appRoutes));
   useGlobalInteractionGuards();
   const isPinned = useSettingsStore(state => state.settings.isPinned);
@@ -53,14 +51,6 @@ function App() {
     if (isAppStore) return;
     void useUpdateStore.getState().checkOnStartup();
   }, [])
-
-  useEffect(() => {
-    if (isTauri()) {
-      void getCurrentWindow().setTitle(getWindowTitle(resolvedLanguage)).catch(error => {
-        console.warn('Failed to set the window title:', error);
-      });
-    }
-  }, [resolvedLanguage]);
 
   useNativePinMode(zenModeActive || compact);
   useEffect(() => {
@@ -91,7 +81,7 @@ function App() {
       <RouterProvider router={router} />
       <StartupTip />
       <TooltipLayer />
-      {!compact && <Toaster richColors position="top-center" duration={2000} />}
+      {!compact && <Toaster containerAriaLabel={t('app.notifications')} richColors position="top-center" duration={2000} />}
     </>
   );
 }

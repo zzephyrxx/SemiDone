@@ -1,3 +1,4 @@
+import { getResolvedLanguage, t } from '../i18n/runtime';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type {
   ApiResponse,
@@ -14,8 +15,10 @@ const isTauriAvailable = isTauri();
 export const isDesktopRuntime = isTauriAvailable;
 type InvokeArgs = Record<string, unknown>;
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+function commandError(command: string, error: unknown): string {
+  const message = t('api.invokeFailed', { command });
+  const detail = error instanceof Error ? error.message : String(error);
+  return getResolvedLanguage() === 'zh-CN' ? `${message}: ${detail}` : message;
 }
 
 async function invokeWithBrowserFallback<T>(
@@ -29,20 +32,20 @@ async function invokeWithBrowserFallback<T>(
     return await invoke<ApiResponse<T>>(command, args);
   } catch (error) {
     console.error(`Tauri command ${command} failed:`, error);
-    return { success: false, error: `${command} 调用失败: ${errorMessage(error)}` };
+    return { success: false, error: commandError(command, error) };
   }
 }
 
 async function invokeDesktopOnly<T>(command: string, args?: InvokeArgs): Promise<ApiResponse<T>> {
   if (!isTauriAvailable) {
-    return { success: false, error: 'Tauri不可用' };
+    return { success: false, error: t('api.desktopOnly') };
   }
 
   try {
     return await invoke<ApiResponse<T>>(command, args);
   } catch (error) {
     console.error(`Tauri command ${command} failed:`, error);
-    return { success: false, error: `${command} 调用失败: ${errorMessage(error)}` };
+    return { success: false, error: commandError(command, error) };
   }
 }
 

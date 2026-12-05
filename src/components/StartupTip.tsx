@@ -1,7 +1,7 @@
 import { formatReleaseMonth, useI18n } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Sparkles, X, ListTodo, Minimize2, Timer, Palette } from '../ui/icons';
-import { APP_VERSION, RELEASE_MONTH } from '../data/release';
+import { APP_VERSION, RELEASE_FEATURES, RELEASE_MONTH } from '../data/release';
 import { useDialogMotion } from '../ui/useDialogMotion';
 import { Surface } from '../ui/Surface';
 import { useDraggableDialog } from '../ui/useDraggableDialog';
@@ -9,7 +9,6 @@ import { useSettingsStore } from '../store/settingsStore';
 
 const WELCOME_STORAGE_KEY = `welcome_shown_${APP_VERSION}`;
 const FEATURE_ICONS = [ListTodo, Minimize2, Timer, Palette] as const;
-const FEATURE_NUMBERS = [0, 1, 2, 3] as const;
 
 export default function StartupTip() {
   const { resolvedLanguage, t } = useI18n();
@@ -68,11 +67,11 @@ export default function StartupTip() {
             <div className="release-orbit" aria-hidden="true"><span /><span /><span /></div>
           </section>
           <ul className="release-features" aria-label={t('startupTip.highlightsAriaLabel')}>
-            {FEATURE_NUMBERS.map((index) => {
+            {RELEASE_FEATURES.map((feature, index) => {
               const Icon = FEATURE_ICONS[index];
               return <li key={index}>
                 <span className="release-feature-icon" aria-hidden="true"><Icon size={19} /></span>
-                <div><h4>{t(`startupTip.feature${index}.title`)}</h4><p>{t(`startupTip.feature${index}.description`)}</p></div>
+                <div><h4>{t(feature.title)}</h4><p>{t(feature.description)}</p></div>
               </li>;
             })}
           </ul>

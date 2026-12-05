@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Task } from '../types';
 import { useTaskStore } from '../store/taskStore';
@@ -15,6 +16,7 @@ export default function AnimatedTaskList({ tasks, editingTaskId, resetKey, empty
   tasks: Task[]; editingTaskId: string | null; resetKey: string; empty?: ReactNode;
   scrollRoot?: HTMLElement | null; scrollInset?: number;
 }) {
+  const { t } = useI18n();
   const reduced = useReducedMotion();
   const scale = useSettingsStore(state => normalizeFontScale(state.settings.fontScale)) / 100;
   const rowHeight = Math.ceil(ROW * Math.max(1, scale));
@@ -165,7 +167,7 @@ export default function AnimatedTaskList({ tasks, editingTaskId, resetKey, empty
     return () => { pending.forEach(clearTimeout); running.forEach(animation => animation.cancel()); };
   }, []);
 
-  return <div ref={setContainer} className={`home-task-list ${external ? 'home-task-list--page' : 'flex-grow min-h-0 overflow-y-auto'}`} aria-label="待办列表">
+  return <div ref={setContainer} className={`home-task-list ${external ? 'home-task-list--page' : 'flex-grow min-h-0 overflow-y-auto'}`} aria-label={t('taskList.aria')}>
     {entries.length === 0 ? empty : <div style={{ height: range.total, position: 'relative' }}>
       <div className="absolute left-0 right-0" style={{ transform: `translateY(${range.offset}px)` }}>
         {entries.slice(range.start, range.end).map(({ task, leaving }) => <div key={task.id}

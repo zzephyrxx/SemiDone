@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '../ui/motion';
 
@@ -20,8 +21,9 @@ export default function RotatingQuote({
   quote,
   className = '',
   align = 'left',
-  'aria-label': ariaLabel = '励志短语',
+  'aria-label': ariaLabel,
 }: RotatingQuoteProps) {
+  const { t } = useI18n();
   const reducedMotion = useReducedMotion();
   const enteringRef = useRef<HTMLSpanElement>(null);
   const [state, setState] = useState<QuoteRollState>(() => ({
@@ -72,7 +74,7 @@ export default function RotatingQuote({
   return (
     <p
       className={`rotating-quote rotating-quote--${align} ${className}`.trim()}
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? t('nav.quoteAriaLabel')}
       title={quote}
       data-rolling={isRolling ? 'true' : 'false'}
     >

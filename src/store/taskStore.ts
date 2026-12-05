@@ -439,7 +439,7 @@ export const useTaskStore = create<TaskState>()(devtools(
               return response.data;
             }
           } catch (error) {
-            console.error('创建下一个循环任务失败:', error);
+            console.error('Failed to create the next recurring task:', error);
           }
 
           return null;
