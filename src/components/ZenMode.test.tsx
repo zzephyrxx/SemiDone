@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api/tauri';
 import { useSettingsStore } from '../store/settingsStore';
@@ -240,12 +240,12 @@ describe('Zen mode', () => {
       expect(getComputedStyle(preview)[property]).toBe(getComputedStyle(actual)[property]);
     }
     expect(document.querySelector('.zen-preview .zen-task-toggle svg rect')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
+    fireEvent.click(screen.getByRole('button', { name: '重置' }));
     await waitFor(() => expect(useSettingsStore.getState().settings.zenMode)
-      .toMatchObject({ active: true, enabled: true, fontSize: 15 }));
+      .toMatchObject({ active: true, enabled: true, fontSize: 15, rowOpacity: 8 }));
   });
 
-  it('shows a compact subtask progress badge in Zen rows only when a task has subtasks', async () => {
+  it('opens subtask popover from enlarged Zen subtask pill without extra icon, reorders on toggle, and Esc closes only popover without exiting Zen', async () => {
     localStorage.setItem('windows-todo-tasks', JSON.stringify([
       {
         ...pending,
@@ -253,8 +253,9 @@ describe('Zen mode', () => {
         title: '带子任务条目',
         createdAt: '2026-10-21T08:00:00Z',
         subtasks: [
-          { id: 's1', title: '子步骤 1', completed: true, order: 0 },
+          { id: 's1', title: '子步骤 1', completed: false, order: 0 },
           { id: 's2', title: '子步骤 2', completed: false, order: 1 },
+          { id: 's3', title: '子步骤 3', completed: true, order: 2 },
         ],
       },
       {
@@ -262,7 +263,7 @@ describe('Zen mode', () => {
         id: 'all-sub-done',
         title: '子任务全完成条目',
         createdAt: '2026-10-20T09:00:00Z',
-        subtasks: [{ id: 's3', title: '子步骤 3', completed: true, order: 0 }],
+        subtasks: [{ id: 's4', title: '子步骤 4', completed: true, order: 0 }],
       },
       { ...pending, id: 'plain', title: '无子任务条目', createdAt: '2026-10-19T08:00:00Z' },
     ]));
@@ -272,10 +273,45 @@ describe('Zen mode', () => {
 
     const badges = view.container.querySelectorAll('.zen-task-subtasks');
     expect(badges).toHaveLength(2);
-    expect(badges[0]).toHaveTextContent('1/2');
+    expect(badges[0].tagName).toBe('BUTTON');
+    expect(badges[0]).toHaveTextContent('1/3');
+    expect(badges[0].querySelector('svg')).toBeNull(); // No extra icon inside Zen pill
     expect(badges[0]).not.toHaveClass('is-complete');
     expect(badges[1]).toHaveTextContent('1/1');
     expect(badges[1]).toHaveClass('is-complete');
     expect(screen.queryByText('子步骤 1')).not.toBeInTheDocument();
+
+    // Open popover by clicking the Zen subtask pill
+    fireEvent.click(badges[0]);
+    const dialog = screen.getByRole('dialog', { name: '带子任务条目 子任务' });
+    expect(dialog).toBeVisible();
+
+    // Checking "子步骤 1" moves it to the end and persists
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '完成子任务：子步骤 1' }));
+    await waitFor(async () => {
+      const saved = (await api.tasks.getTasks()).data!.find((t) => t.id === 'with-sub');
+      expect(saved?.subtasks?.map((s) => [s.id, s.completed, s.order])).toEqual([
+        ['s2', false, 0],
+        ['s3', true, 1],
+        ['s1', true, 2],
+      ]);
+    });
+    expect(badges[0]).toHaveTextContent('2/3');
+
+    // Unchecking "子步骤 3" moves it to the top and persists
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '取消完成子任务：子步骤 3' }));
+    await waitFor(async () => {
+      const saved = (await api.tasks.getTasks()).data!.find((t) => t.id === 'with-sub');
+      expect(saved?.subtasks?.map((s) => [s.id, s.completed, s.order])).toEqual([
+        ['s3', false, 0],
+        ['s2', false, 1],
+        ['s1', true, 2],
+      ]);
+    });
+
+    // Pressing Esc closes only the subtask popover and keeps Zen mode active
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: '带子任务条目 子任务' })).not.toBeInTheDocument();
+    expect(useSettingsStore.getState().settings.zenMode?.active).toBe(true);
   });
 });

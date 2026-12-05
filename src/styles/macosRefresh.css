@@ -52,12 +52,12 @@ html[data-ui-motion='false'] .rdev-glass-layer * { transition: none !important; 
 .workspace-shell { --content-radius: 18px; }
 .workspace-page :is(.card, .settings-section, .task-detail-content > .rounded-lg) { border-radius: var(--content-radius); }
 .workspace-shell .settings-sections .card { border: 1px solid hsl(var(--foreground) / .055); box-shadow: 0 2px 12px hsl(var(--foreground) / .025); }
-/* Settings cards share one continuous rim. The library's two masked highlight
-   spans and inner border otherwise overlap and clip differently at the bottom. */
-.settings-sections section.card.ui-surface[data-material='glass']::after { inset: -1px; border: 1px solid hsl(var(--foreground) / .28); }
-html[data-theme='light'] .settings-sections section.card.ui-surface[data-material='glass']::after { border-color: hsl(var(--foreground) / .18); }
-.settings-sections section.card.ui-surface > .rdev-glass-layer > span { display: none; }
-.settings-sections section.card.ui-surface > .rdev-glass-layer .glass { border: 0; }
+/* Settings cards and Zen config surfaces share one continuous rim. The library's
+   two masked highlight spans and inner border otherwise overlap and flash white on resize. */
+:is(.settings-sections section.card, .settings-sections .zen-settings-panel, .zen-appearance-panel).ui-surface[data-material='glass']::after { inset: -1px; border: 1px solid hsl(var(--foreground) / .28); }
+html[data-theme='light'] :is(.settings-sections section.card, .settings-sections .zen-settings-panel, .zen-appearance-panel).ui-surface[data-material='glass']::after { border-color: hsl(var(--foreground) / .18); }
+:is(.settings-sections section.card, .settings-sections .zen-settings-panel, .zen-appearance-panel).ui-surface > .rdev-glass-layer > span { display: none; }
+:is(.settings-sections section.card, .settings-sections .zen-settings-panel, .zen-appearance-panel).ui-surface > .rdev-glass-layer .glass { border: 0; }
 .community-accounts { display: grid; width: 100%; max-width: 440px; margin-inline: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 16px; }
 .community-account { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 10px; margin: 0; }
 .community-qr { display: block; width: min(100%, 136px); aspect-ratio: 1; padding: 6px; border-radius: 12px; object-fit: contain; background: #fff; }
@@ -246,7 +246,7 @@ html[data-liquid-glass-dialogs='false'] .ui-surface { -webkit-backdrop-filter: n
 .workspace-profile img, .workspace-profile > div { width: 30px; height: 30px; }
 .zen-toolbar-actions button { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; }
 .zen-toolbar-actions .animated-icon { width: 18px !important; height: 18px !important; }
-.zen-toolbar-actions .zen-icon { width: 22px !important; height: 22px !important; }
+.zen-toolbar-actions .zen-icon { width: 20px !important; height: 20px !important; }
 
 .settings-sections .ui-glass-controls { padding: 12px 0 0; }
 .ui-glass-controls .glass-presets { margin-top: 0; width: 100%; }

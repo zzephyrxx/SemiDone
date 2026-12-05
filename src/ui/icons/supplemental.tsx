@@ -32,3 +32,48 @@ export const ChevronsUpGlyph = glyph(['m7 11 5-5 5 5', 'm7 18 5-5 5 5']);
 export const ChevronsDownGlyph = glyph(['m7 6 5 5 5-5', 'm7 13 5 5 5-5']);
 // User-supplied inward diagonal arrow for collapsing into the floating ball.
 export const CircleArrowCollapseGlyph = glyph(['M12 22a10 10 0 1 1 10-10', 'M18 12h-6v6', 'M22 22 12 12']);
+
+// Standard Lucide-style 3 rows x 2 columns six-dot drag handle glyph.
+const GRIP_VERTICAL_DOTS: ReadonlyArray<readonly [number, number]> = [
+  [9, 5],
+  [15, 5],
+  [9, 12],
+  [15, 12],
+  [9, 19],
+  [15, 19],
+];
+
+export const GripVerticalGlyph = forwardRef<Handle, { size?: number }>(function GripVerticalGlyph({ size = 24 }, ref) {
+  const controls = useAnimation();
+  useImperativeHandle(ref, () => ({
+    startAnimation: () => { void controls.start('animate'); },
+    stopAnimation: () => { void controls.start('normal'); },
+  }));
+  return (
+    <motion.svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      initial="normal"
+      animate={controls}
+    >
+      {GRIP_VERTICAL_DOTS.map(([cx, cy], index) => (
+        <motion.circle
+          key={`${cx}-${cy}`}
+          cx={cx}
+          cy={cy}
+          r={1}
+          variants={{
+            normal: { opacity: 1, scale: 1 },
+            animate: { opacity: [0.55, 1], scale: [0.85, 1], transition: { duration: 0.25, delay: index * 0.025 } },
+          }}
+        />
+      ))}
+    </motion.svg>
+  );
+});

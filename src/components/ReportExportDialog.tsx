@@ -8,6 +8,7 @@ import {
   getMonthRange,
   type ReportOptions 
 } from '../utils/reportGenerator';
+import { toLocalDateKey } from '../utils/dueDate';
 import { isTauri } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeTextFile } from '@tauri-apps/plugin-fs';
@@ -66,9 +67,8 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
       const markdownContent = generateReportMarkdown(reportData, reportOptions);
 
       // 生成文件名和内容
-      const formatDate = (date: Date) => date.toISOString().slice(0, 10);
       const periodText = reportType === 'week' ? '周报' : '月报';
-      const fileName = `事半SemiDone_${periodText}_${formatDate(dateRange.start)}_${formatDate(dateRange.end)}.md`;
+      const fileName = `事半SemiDone_${periodText}_${toLocalDateKey(dateRange.start)}_${toLocalDateKey(dateRange.end)}.md`;
 
       if (isTauri()) {
         const filePath = await save({

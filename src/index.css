@@ -56,6 +56,13 @@ body,
   user-select: text !important;
 }
 
+/* 详情页只读态允许拖选复制待办标题与描述。 */
+#root .task-detail-selectable,
+#root .task-detail-selectable * {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+
 #root img,
 #root svg,
 #root a {
@@ -871,6 +878,11 @@ body.transparent-mode [role="alertdialog"] {
   background-color: rgba(249, 115, 22, 0.1) !important;
 }
 
+.dark .bg-yellow-50,
+.dark .bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.12) !important;
+}
+
 /* 深色主题下的边框色 */
 .dark .border-blue-200 {
   border-color: rgba(59, 130, 246, 0.3) !important;
@@ -892,6 +904,11 @@ body.transparent-mode [role="alertdialog"] {
   border-color: rgba(249, 115, 22, 0.3) !important;
 }
 
+.dark .border-yellow-200,
+.dark .border-amber-200 {
+  border-color: rgba(245, 158, 11, 0.3) !important;
+}
+
 /* 深色主题下的文字颜色优化 */
 .dark .text-blue-600 {
   color: rgb(96, 165, 250) !important;
@@ -911,6 +928,11 @@ body.transparent-mode [role="alertdialog"] {
 
 .dark .text-orange-600 {
   color: rgb(251, 146, 60) !important;
+}
+
+.dark .text-yellow-700,
+.dark .text-amber-700 {
+  color: rgb(252, 211, 77) !important;
 }
 
 /* 新建待办弹窗滚动条美化 - 仅在溢出时显示 */

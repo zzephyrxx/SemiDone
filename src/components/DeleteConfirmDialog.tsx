@@ -4,7 +4,6 @@ import { AlertTriangle, X } from '../ui/icons';
 import type { Task } from '../types';
 import { useDialogMotion } from '../ui/useDialogMotion';
 import { Surface } from '../ui/Surface';
-import { stripMarkdown } from '../utils/markdown';
 
 interface DeleteConfirmDialogProps {
   isOpen: boolean;
@@ -16,7 +15,6 @@ interface DeleteConfirmDialogProps {
 export default function DeleteConfirmDialog({ isOpen, task, onConfirm, onCancel }: DeleteConfirmDialogProps) {
   const { root, present } = useDialogMotion(isOpen && Boolean(task));
   if (!present || !task) return null;
-  const descriptionSummary = task.description ? stripMarkdown(task.description) : '';
 
   const dialogContent = (
     <div ref={root} className="liquid-glass-modal-overlay fixed inset-0 bg-black/50 flex items-center justify-center z-[99999]">
@@ -47,9 +45,9 @@ export default function DeleteConfirmDialog({ isOpen, task, onConfirm, onCancel 
           </p>
           <div className="bg-accent/50 rounded-md p-3 border-l-4 border-red-500">
             <p className="font-medium text-foreground text-sm">{task.title}</p>
-            {descriptionSummary && (
+            {task.description?.trim() && (
               <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                {descriptionSummary}
+                {task.description}
               </p>
             )}
           </div>

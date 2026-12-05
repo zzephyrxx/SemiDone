@@ -1,5 +1,5 @@
 use crate::models::{Priority, Settings, Task, TaskStats};
-use chrono::{Local, NaiveDate};
+use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, TimeZone};
 use serde_json;
 use std::fs;
 use std::path::PathBuf;
@@ -325,51 +325,31 @@ impl Storage {
     }
 
     pub fn get_task_stats(&self, tasks: &[Task]) -> TaskStats {
+        self.get_task_stats_at(tasks, Local::now())
+    }
+
+    pub(crate) fn get_task_stats_at(&self, tasks: &[Task], now: DateTime<Local>) -> TaskStats {
         let total = tasks.len();
         let completed = tasks.iter().filter(|t| t.completed).count();
         let pending = total - completed;
 
-        let today = Local::now().date_naive();
+        let today = now.date_naive();
+        let mut overdue = 0;
+        let mut today_count = 0;
 
-        let overdue = tasks
-            .iter()
-            .filter(|t| {
-                if t.completed || t.due_date.is_none() {
-                    return false;
+        for task in tasks {
+            if task.completed {
+                continue;
+            }
+            if let Some(due_local) = task.due_date.as_deref().and_then(parse_due_date_local) {
+                if due_local < now {
+                    overdue += 1;
                 }
-                if let Ok(due) =
-                    NaiveDate::parse_from_str(&t.due_date.as_ref().unwrap(), "%Y-%m-%dT%H:%M:%S%.f")
-                {
-                    return due < today;
+                if due_local.date_naive() == today {
+                    today_count += 1;
                 }
-                if let Ok(due) =
-                    NaiveDate::parse_from_str(&t.due_date.as_ref().unwrap()[..10], "%Y-%m-%d")
-                {
-                    return due < today;
-                }
-                false
-            })
-            .count();
-
-        let today_count = tasks
-            .iter()
-            .filter(|t| {
-                if t.completed || t.due_date.is_none() {
-                    return false;
-                }
-                if let Ok(due) =
-                    NaiveDate::parse_from_str(&t.due_date.as_ref().unwrap(), "%Y-%m-%dT%H:%M:%S%.f")
-                {
-                    return due == today;
-                }
-                if let Ok(due) =
-                    NaiveDate::parse_from_str(&t.due_date.as_ref().unwrap()[..10], "%Y-%m-%d")
-                {
-                    return due == today;
-                }
-                false
-            })
-            .count();
+            }
+        }
 
         let high_priority = tasks
             .iter()
@@ -762,6 +742,112 @@ mod tests {
 
         std::fs::remove_dir_all(data_dir).expect("remove test data directory");
     }
+
+    #[test]
+    fn task_stats_counts_exact_local_overdue_and_due_today_without_panicking() {
+        use chrono::{Duration, Local, NaiveDate, TimeZone};
+
+        let storage = Storage {
+            data_dir: std::env::temp_dir(),
+        };
+        let now_naive = NaiveDate::from_ymd_opt(2026, 12, 6)
+            .unwrap()
+            .and_hms_opt(14, 30, 0)
+            .unwrap();
+        let now = Local
+            .from_local_datetime(&now_naive)
+            .earliest()
+            .expect("valid local datetime");
+
+        let make_task = |title: &str, due: Option<&str>, completed: bool| {
+            let mut t = Task::new(
+                title.into(),
+                None,
+                None,
+                due.map(|s| s.to_string()),
+                None,
+                None,
+                false,
+                None,
+            );
+            t.completed = completed;
+            t
+        };
+
+        let rfc3339_earlier_today = (now - Duration::minutes(15)).to_rfc3339();
+        let rfc3339_later_today = (now + Duration::minutes(45)).to_rfc3339();
+
+        let tasks = vec![
+            // Due earlier today -> BOTH today and overdue
+            make_task("今日已过时", Some("2026-12-06T09:00"), false),
+            // Due earlier today via RFC3339 -> BOTH today and overdue
+            make_task("今日RFC3339已过时", Some(&rfc3339_earlier_today), false),
+            // Due later today -> today ONLY
+            make_task("今日未过时", Some("2026-12-06T18:00"), false),
+            // Due later today via RFC3339 -> today ONLY
+            make_task("今日RFC3339未过时", Some(&rfc3339_later_today), false),
+            // Date-only today -> today ONLY (treated as 23:59:59.999)
+            make_task("今日纯日期", Some("2026-12-06"), false),
+            // Yesterday -> overdue ONLY
+            make_task("昨日逾期", Some("2026-12-05T23:59"), false),
+            // Tomorrow -> neither
+            make_task("明日任务", Some("2026-12-07T08:00"), false),
+            // Completed today / yesterday -> neither
+            make_task("已完成今日", Some("2026-12-06T09:00"), true),
+            make_task("已完成昨日", Some("2026-12-05T09:00"), true),
+            // Short/malformed due dates must not panic
+            make_task("短字符串", Some("bad"), false),
+            make_task("空字符串", Some(""), false),
+            make_task("中文短串", Some("明天"), false),
+        ];
+
+        let stats = storage.get_task_stats_at(&tasks, now);
+        assert_eq!(stats.total, 12);
+        assert_eq!(stats.completed, 2);
+        assert_eq!(stats.pending, 10);
+        // today: 09:00, rfc3339_earlier, 18:00, rfc3339_later, date-only => 5
+        assert_eq!(stats.today, 5);
+        // overdue: 09:00, rfc3339_earlier, yesterday => 3
+        assert_eq!(stats.overdue, 3);
+    }
+}
+
+fn parse_due_date_local(raw: &str) -> Option<DateTime<Local>> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    if let Ok(dt) = DateTime::parse_from_rfc3339(trimmed) {
+        return Some(dt.with_timezone(&Local));
+    }
+
+    const LOCAL_FORMATS: [&str; 6] = [
+        "%Y-%m-%dT%H:%M:%S%.f",
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%dT%H:%M",
+        "%Y-%m-%d %H:%M:%S%.f",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M",
+    ];
+    for fmt in LOCAL_FORMATS {
+        if let Ok(ndt) = NaiveDateTime::parse_from_str(trimmed, fmt) {
+            return Local
+                .from_local_datetime(&ndt)
+                .earliest()
+                .or_else(|| Local.from_local_datetime(&ndt).latest());
+        }
+    }
+
+    if let Ok(date) = NaiveDate::parse_from_str(trimmed, "%Y-%m-%d") {
+        let ndt = date.and_hms_milli_opt(23, 59, 59, 999)?;
+        return Local
+            .from_local_datetime(&ndt)
+            .earliest()
+            .or_else(|| Local.from_local_datetime(&ndt).latest());
+    }
+
+    None
 }
 
 fn validate_component(value: &str) -> Result<(), Box<dyn std::error::Error>> {

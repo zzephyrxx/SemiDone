@@ -58,13 +58,13 @@
               "identifier": "opener:allow-open-url",
               "allow": [
                 {
-                  "url": "https://*"
+                  "url": "https://github.com/zzephyrxx/SemiDone/releases/*"
                 },
                 {
-                  "url": "http://*"
+                  "url": "https://semidone.zephyrxx.top"
                 },
                 {
-                  "url": "mailto:*"
+                  "url": "https://semidone.zephyrxx.top/*"
                 }
               ]
             },

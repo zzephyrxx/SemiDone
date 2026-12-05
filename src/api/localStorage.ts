@@ -5,6 +5,7 @@ import { DEFAULT_ZEN_MODE_SETTINGS, normalizeZenModeSettings } from '../utils/ze
 import { normalizeAccentColor } from '../utils/accentColor';
 import { normalizeFontScale } from '../utils/interfaceSettings';
 import { normalizeSubtasks } from '../utils/subtasks';
+import { isTaskDueToday, isTaskOverdue } from '../utils/dueDate';
 import { isAppStore } from '../platform/distribution';
 
 // localStorage键名常量
@@ -172,20 +173,14 @@ export const taskApi = {
       const tasksJson = localStorage.getItem(STORAGE_KEYS.TASKS);
       const tasks = safeJsonParse(tasksJson, []);
       
-      const today = new Date().toDateString();
+      const now = new Date();
       
       const stats: TaskStats = {
         total: tasks.length,
         completed: tasks.filter((task: Task) => task.completed).length,
         pending: tasks.filter((task: Task) => !task.completed).length,
-        overdue: tasks.filter((task: Task) => {
-          if (!task.dueDate || task.completed) return false;
-          return new Date(task.dueDate) < new Date();
-        }).length,
-        today: tasks.filter((task: Task) => {
-          if (!task.dueDate) return false;
-          return new Date(task.dueDate).toDateString() === today;
-        }).length,
+        overdue: tasks.filter((task: Task) => isTaskOverdue(task, now)).length,
+        today: tasks.filter((task: Task) => isTaskDueToday(task, now)).length,
         highPriority: tasks.filter((task: Task) => task.priority === 'high').length,
         mediumPriority: tasks.filter((task: Task) => task.priority === 'medium').length,
         lowPriority: tasks.filter((task: Task) => task.priority === 'low').length,

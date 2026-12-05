@@ -160,8 +160,10 @@ describe('TaskItem quick due date editing', () => {
     const dueBtn = screen.getByRole('button', { name: /修改截止日期/ });
     expect(dueBtn).toHaveAttribute('title', '点击修改截止日期');
     expect(dueBtn).toHaveAttribute('aria-haspopup', 'dialog');
-    expect(getComputedStyle(dueBtn).fontSize).toBe('10px');
+    expect(getComputedStyle(dueBtn).fontSize).toBe('var(--type-caption)');
     expect(getComputedStyle(dueBtn).flexShrink).toBe('0');
+    // When dueDate is set, "创建于" is omitted to keep the footer uncluttered
+    expect(screen.queryByText(/创建于/)).not.toBeInTheDocument();
 
     fireEvent.click(dueBtn);
     expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
@@ -198,12 +200,30 @@ describe('TaskItem quick due date editing', () => {
     expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
   });
 
-  it('reveals a lightweight set-date button on hover for unfinished tasks without a due date', () => {
-    const { updateTask } = renderWithRoutes(baseTask);
+  it('reveals a lightweight set-due button on hover alongside createdAt for unfinished tasks without a due date', () => {
+    const style = document.createElement('style');
+    style.id = 'quick-edit-styles';
+    style.textContent = readFileSync(resolve('src/styles/workspace.css'), 'utf8').replace(
+      /calc\((\d+(?:\.\d+)?)px \* var\(--ui-font-scale(?:, 1)?\)\)/g,
+      '$1px',
+    );
+    document.head.append(style);
 
+    const { updateTask, container } = renderWithRoutes(baseTask);
+
+    expect(screen.getByText(/创建于/)).toBeVisible();
     const card = screen.getByTitle('点击查看详情');
-    const setDateBtn = screen.getByRole('button', { name: '设日期' });
+    const setDateBtn = screen.getByRole('button', { name: '设截止' });
     expect(setDateBtn).toHaveClass('opacity-0');
+    expect(setDateBtn).toHaveTextContent('设截止');
+
+    // All footer metadata icons share uniform 12px dimensions
+    const metaIcons = container.querySelectorAll<HTMLElement>('.task-card-metadata .task-card-meta-item .animated-icon');
+    expect(metaIcons.length).toBeGreaterThanOrEqual(2);
+    metaIcons.forEach((icon) => {
+      expect(getComputedStyle(icon).width).toBe('12px');
+      expect(getComputedStyle(icon).height).toBe('12px');
+    });
 
     fireEvent.mouseEnter(card);
     expect(setDateBtn).toHaveClass('opacity-100');
@@ -225,56 +245,117 @@ describe('TaskItem quick due date editing', () => {
     expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
   });
 
-  it('keeps due dates read-only and hides quick set-date for completed tasks', () => {
+  it('keeps due dates read-only and hides quick set-due for completed tasks', () => {
     renderWithRoutes({ ...baseTask, completed: true, dueDate: '2099-01-15T09:00' });
 
     expect(screen.getByText(/截止：/)).toBeVisible();
+    expect(screen.queryByText(/创建于/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /修改截止日期/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '设日期' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '设截止' })).not.toBeInTheDocument();
 
     cleanup();
     renderWithRoutes({ ...baseTask, completed: true });
-    expect(screen.queryByRole('button', { name: '设日期' })).not.toBeInTheDocument();
+    expect(screen.getByText(/创建于/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: '设截止' })).not.toBeInTheDocument();
   });
 });
 
-describe('TaskItem subtask progress badge', () => {
-  it('renders a compact progress badge in metadata only when subtasks exist, highlights when complete, and never expands subtask items', () => {
-    const { container, rerender } = renderWithRoutes(baseTask);
+describe('TaskItem subtask progress badge and popover', () => {
+  it('opens a portal subtask popover on click, reorders completed to tail and unchecked to top, and keeps completed tasks read-only', async () => {
+    const { container } = renderWithRoutes(baseTask);
     expect(container.querySelector('.task-card-subtasks-badge')).not.toBeInTheDocument();
 
     const partialTask: Task = {
       ...baseTask,
       subtasks: [
-        { id: 's1', title: '子任务一', completed: true, order: 0 },
+        { id: 's1', title: '子任务一', completed: false, order: 0 },
         { id: 's2', title: '子任务二', completed: false, order: 1 },
-        { id: 's3', title: '子任务三', completed: false, order: 2 },
+        { id: 's3', title: '子任务三', completed: true, order: 2 },
       ],
     };
 
     cleanup();
-    const partialView = renderWithRoutes(partialTask);
+    const updateTask = vi.fn().mockResolvedValue(true);
+    const partialView = renderWithRoutes(partialTask, updateTask);
     const badge = partialView.container.querySelector('.task-card-subtasks-badge')!;
-    expect(badge).toBeInTheDocument();
+    expect(badge.tagName).toBe('BUTTON');
     expect(badge).toHaveTextContent('1/3');
     expect(badge).not.toHaveClass('is-complete');
     expect(partialView.container.querySelector('.task-card-metadata')).toContainElement(badge as HTMLElement);
-    // Card must never expand subtask titles inline (preserves fixed ROW = 95px)
     expect(screen.queryByText('子任务一')).not.toBeInTheDocument();
 
+    // Clicking badge opens popover without navigating to detail
+    fireEvent.click(badge);
+    expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: `${partialTask.title} 子任务` });
+    expect(partialView.container.querySelector('.task-card')).not.toContainElement(dialog);
+
+    // Checking "子任务一" moves it to the tail
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '完成子任务：子任务一' }));
+    expect(updateTask).toHaveBeenLastCalledWith(
+      partialTask.id,
+      expect.objectContaining({
+        subtasks: [
+          expect.objectContaining({ id: 's2', completed: false, order: 0 }),
+          expect.objectContaining({ id: 's3', completed: true, order: 1 }),
+          expect.objectContaining({ id: 's1', completed: true, order: 2 }),
+        ],
+      }),
+    );
+
+    // Wait for mutation to finish, then uncheck "子任务三" -> moves to the top
+    await screen.findByRole('checkbox', { name: '取消完成子任务：子任务三' });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '取消完成子任务：子任务三' }));
+    expect(updateTask).toHaveBeenLastCalledWith(
+      partialTask.id,
+      expect.objectContaining({
+        subtasks: [
+          expect.objectContaining({ id: 's3', completed: false, order: 0 }),
+          expect.objectContaining({ id: 's2', completed: false, order: 1 }),
+          expect.objectContaining({ id: 's1', completed: true, order: 2 }),
+        ],
+      }),
+    );
+
+    // Escape closes popover without navigating to detail
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: `${partialTask.title} 子任务` })).not.toBeInTheDocument();
+    expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
+
+    // Scroll & window blur close popover
+    fireEvent.click(badge);
+    expect(screen.getByRole('dialog', { name: `${partialTask.title} 子任务` })).toBeVisible();
+    fireEvent.scroll(window);
+    expect(screen.queryByRole('dialog', { name: `${partialTask.title} 子任务` })).not.toBeInTheDocument();
+
+    fireEvent.click(badge);
+    expect(screen.getByRole('dialog', { name: `${partialTask.title} 子任务` })).toBeVisible();
+    fireEvent.blur(window);
+    expect(screen.queryByRole('dialog', { name: `${partialTask.title} 子任务` })).not.toBeInTheDocument();
+
+    // Completed task still opens subtask popover, but checkboxes are disabled (read-only)
     cleanup();
+    const completedUpdate = vi.fn().mockResolvedValue(true);
     const completeTask: Task = {
       ...baseTask,
+      completed: true,
       subtasks: [
         { id: 's1', title: '子任务一', completed: true, order: 0 },
         { id: 's2', title: '子任务二', completed: true, order: 1 },
       ],
     };
-    const completeView = renderWithRoutes(completeTask);
+    const completeView = renderWithRoutes(completeTask, completedUpdate);
     const completeBadge = completeView.container.querySelector('.task-card-subtasks-badge')!;
     expect(completeBadge).toHaveTextContent('2/2');
     expect(completeBadge).toHaveClass('is-complete');
     expect(completeBadge).toHaveAttribute('aria-label', '子任务进度：2/2，已全部完成');
-    void rerender;
+
+    fireEvent.click(completeBadge);
+    const readonlyDialog = screen.getByRole('dialog', { name: `${completeTask.title} 子任务` });
+    expect(within(readonlyDialog).getByText('只读')).toBeVisible();
+    const readonlyCheckbox = within(readonlyDialog).getByRole('checkbox', { name: '子任务（只读）：子任务一' });
+    expect(readonlyCheckbox).toBeDisabled();
+    fireEvent.click(readonlyCheckbox);
+    expect(completedUpdate).not.toHaveBeenCalled();
   });
 });

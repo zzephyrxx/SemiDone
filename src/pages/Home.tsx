@@ -55,6 +55,13 @@ export default function Home() {
     loadTasks();
   }, [loadTasks]);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      useTaskStore.getState().tickClock();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const getEmptyStateMessage = () => {
     if (searchQuery) {
       return `没有找到包含 "${searchQuery}" 的待办`;
