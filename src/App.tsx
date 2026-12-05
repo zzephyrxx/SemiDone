@@ -15,7 +15,7 @@ import { TooltipLayer } from './ui/TooltipLayer';
 import { useNativePinMode } from './hooks/useNativePinMode';
 import LiquidGlassRuntime from './components/LiquidGlassRuntime';
 
-export const appRoutes: RouteObject[] = [
+const appRoutes: RouteObject[] = [
   {
     path: '/',
     element: <Layout />,

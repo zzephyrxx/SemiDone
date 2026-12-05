@@ -77,4 +77,35 @@ describe('QuickAddTask upload prompt, paste support, and description resize hand
       expect(screen.getByText('单文件 ≤10MB · 已用 11 B / 50MB')).toBeVisible();
     });
   });
+
+  it('does not block plain text paste into title, description, or subtask inputs', () => {
+    render(<QuickAddTask onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '显示高级选项' }));
+
+    const targets = [
+      screen.getByRole('textbox', { name: '待办标题' }),
+      screen.getByRole('textbox', { name: '待办描述' }),
+      screen.getByRole('textbox', { name: '添加子任务' }),
+    ];
+
+    for (const target of targets) {
+      const textPaste = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(textPaste, 'clipboardData', {
+        value: {
+          items: [
+            {
+              kind: 'string',
+              type: 'text/plain',
+              getAsFile: () => null,
+            },
+          ],
+          files: [],
+        },
+      });
+      target.dispatchEvent(textPaste);
+      expect(textPaste.defaultPrevented).toBe(false);
+    }
+
+    expect(screen.queryByText(/已添加附件/)).not.toBeInTheDocument();
+  });
 });

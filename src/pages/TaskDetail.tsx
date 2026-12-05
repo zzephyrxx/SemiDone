@@ -22,84 +22,7 @@ import type { Task, Priority, UpdateTaskRequest, Attachment, RecurrenceRule, Sub
 import { api } from '../api/tauri';
 import { formatRecurrenceText } from '../utils/recurrence';
 import { normalizeSubtasks, sortSubtasks } from '../utils/subtasks';
-
-export interface TaskDetailDraft {
-  title: string;
-  description: string;
-  priority: Priority;
-  dueDate: string;
-  recurrence: RecurrenceRule | undefined;
-  attachments: Attachment[];
-  subtasks?: Subtask[];
-}
-
-function normalizeOptionalString(value?: string): string {
-  return value ?? '';
-}
-
-function normalizeNumberArray(values?: number[]): number[] {
-  return values ? [...values].sort((a, b) => a - b) : [];
-}
-
-function areNumberArraysEqual(a?: number[], b?: number[]): boolean {
-  const left = normalizeNumberArray(a);
-  const right = normalizeNumberArray(b);
-  if (left.length !== right.length) return false;
-  return left.every((value, index) => value === right[index]);
-}
-
-function areRecurrencesEqual(a?: RecurrenceRule, b?: RecurrenceRule): boolean {
-  if (!a && !b) return true;
-  if (!a || !b) return false;
-  return (
-    a.type === b.type &&
-    a.interval === b.interval &&
-    areNumberArraysEqual(a.daysOfWeek, b.daysOfWeek) &&
-    areNumberArraysEqual(a.daysOfMonth, b.daysOfMonth)
-  );
-}
-
-function areAttachmentsEqual(a?: Attachment[], b?: Attachment[]): boolean {
-  const left = a ?? [];
-  const right = b ?? [];
-  if (left.length !== right.length) return false;
-  return left.every((item, index) => {
-    const other = right[index];
-    return (
-      item.id === other.id &&
-      item.name === other.name &&
-      item.size === other.size &&
-      item.type === other.type &&
-      normalizeOptionalString(item.path) === normalizeOptionalString(other.path)
-    );
-  });
-}
-
-function areSubtasksEqual(draftSubtasks?: Subtask[], originalSubtasks?: Subtask[]): boolean {
-  if (draftSubtasks === undefined) return true;
-  const left = draftSubtasks;
-  const right = sortSubtasks(originalSubtasks);
-  if (left.length !== right.length) return false;
-  return left.every((item, index) => {
-    const other = right[index];
-    return (
-      item.id === other.id &&
-      item.title.trim() === other.title.trim() &&
-      Boolean(item.completed) === Boolean(other.completed)
-    );
-  });
-}
-
-export function hasTaskDetailChanges(original: Task, draft: TaskDetailDraft): boolean {
-  if (normalizeOptionalString(draft.title) !== normalizeOptionalString(original.title)) return true;
-  if (normalizeOptionalString(draft.description) !== normalizeOptionalString(original.description)) return true;
-  if (draft.priority !== original.priority) return true;
-  if (normalizeOptionalString(draft.dueDate) !== normalizeOptionalString(original.dueDate)) return true;
-  if (!areRecurrencesEqual(draft.recurrence, original.recurrence)) return true;
-  if (!areAttachmentsEqual(draft.attachments, original.attachments)) return true;
-  if (!areSubtasksEqual(draft.subtasks, original.subtasks)) return true;
-  return false;
-}
+import { hasTaskDetailChanges } from '../utils/taskDetailDirty';
 
 function NavigationBlockerBridge({
   shouldBlockRef,
@@ -162,6 +85,7 @@ export default function TaskDetail() {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [originalAttachments, setOriginalAttachments] = useState<Attachment[]>([]); // 编辑前的附件列表
   const [newlyAddedAttachments, setNewlyAddedAttachments] = useState<Attachment[]>([]); // 编辑时新上传的附件
+  const newlyAddedAttachmentsRef = useRef<Attachment[]>([]);
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [recurrence, setRecurrence] = useState<RecurrenceRule | undefined>(undefined);
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({}); // 预加载的图片预览
@@ -224,6 +148,43 @@ export default function TaskDetail() {
     loadAllPreviews();
   }, [task?.attachments]);
 
+  const cleanupNewlyAddedAttachments = useCallback(async () => {
+    const toDelete = newlyAddedAttachmentsRef.current;
+    if (toDelete.length === 0) return;
+    newlyAddedAttachmentsRef.current = [];
+    setNewlyAddedAttachments([]);
+
+    const seenPaths = new Set<string>();
+    for (const att of toDelete) {
+      if (att.path && !seenPaths.has(att.path)) {
+        seenPaths.add(att.path);
+        try {
+          await api.attachment.deleteAttachment(att.path);
+          console.log('[TaskDetail] 放弃编辑，删除新上传的文件:', att.path);
+        } catch (e) {
+          console.warn('[TaskDetail] 删除新上传文件失败:', e);
+        }
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      const orphaned = newlyAddedAttachmentsRef.current;
+      if (orphaned.length === 0) return;
+      newlyAddedAttachmentsRef.current = [];
+      const seenPaths = new Set<string>();
+      for (const att of orphaned) {
+        if (att.path && !seenPaths.has(att.path)) {
+          seenPaths.add(att.path);
+          void api.attachment.deleteAttachment(att.path).catch((e) => {
+            console.warn('[TaskDetail] 卸载清理临时附件失败:', e);
+          });
+        }
+      }
+    };
+  }, []);
+
   useEffect(() => {
     const foundTask = tasks.find(t => t.id === id);
     if (foundTask) {
@@ -238,6 +199,7 @@ export default function TaskDetail() {
         setSubtasks(sortSubtasks(foundTask.subtasks));
         setRecurrence(foundTask.recurrence);
         if (switchedTask) {
+          void cleanupNewlyAddedAttachments();
           setIsEditing(false);
           setDescriptionMode('edit');
           setShowDatePicker(false);
@@ -252,20 +214,7 @@ export default function TaskDetail() {
       bypassBlockerRef.current = true;
       navigate('/');
     }
-  }, [id, tasks, navigate]);
-
-  const cleanupNewlyAddedAttachments = useCallback(async () => {
-    for (const att of newlyAddedAttachments) {
-      if (att.path) {
-        try {
-          await api.attachment.deleteAttachment(att.path);
-          console.log('[TaskDetail] 放弃编辑，删除新上传的文件:', att.path);
-        } catch (e) {
-          console.warn('[TaskDetail] 删除新上传文件失败:', e);
-        }
-      }
-    }
-  }, [newlyAddedAttachments]);
+  }, [id, tasks, navigate, cleanupNewlyAddedAttachments]);
 
   const resetDraftFromTask = useCallback((sourceTask: Task) => {
     setTitle(sourceTask.title);
@@ -276,6 +225,7 @@ export default function TaskDetail() {
     setShowDatePicker(false);
     setAttachments(sourceTask.attachments || []);
     setOriginalAttachments([]);
+    newlyAddedAttachmentsRef.current = [];
     setNewlyAddedAttachments([]);
     setSubtasks(sortSubtasks(sourceTask.subtasks));
     setRecurrence(sourceTask.recurrence);
@@ -322,25 +272,6 @@ export default function TaskDetail() {
     });
     console.log('[TaskDetail] handleSave - deletedAttachments:', deletedAttachments.length, deletedAttachments.map(a => a.name));
 
-    // 删除被移除的附件文件
-    for (const att of deletedAttachments) {
-      if (att.path) {
-        try {
-          console.log('[TaskDetail] handleSave - deleting file:', att.path);
-          const response = await api.attachment.deleteAttachment(att.path);
-          if (response.success) {
-            console.log('[TaskDetail] 已删除附件文件:', att.path);
-          } else {
-            console.warn('[TaskDetail] 删除附件文件失败:', response.error);
-          }
-        } catch (e) {
-          console.warn('[TaskDetail] 删除附件异常:', e);
-        }
-      } else {
-        console.log('[TaskDetail] 删除附件无 path，跳过文件删除:', att.name);
-      }
-    }
-
     const normalizedSubtasks = normalizeSubtasks(subtasks);
     const request: UpdateTaskRequest = {
       title: title.trim(),
@@ -360,11 +291,32 @@ export default function TaskDetail() {
       if (result === false) {
         return false;
       }
+
+      // 仅在持久化成功后再清理被移除的附件文件，避免保存失败时误删仍在引用的文件
+      for (const att of deletedAttachments) {
+        if (att.path) {
+          try {
+            console.log('[TaskDetail] handleSave - deleting file:', att.path);
+            const response = await api.attachment.deleteAttachment(att.path);
+            if (response.success) {
+              console.log('[TaskDetail] 已删除附件文件:', att.path);
+            } else {
+              console.warn('[TaskDetail] 删除附件文件失败:', response.error);
+            }
+          } catch (e) {
+            console.warn('[TaskDetail] 删除附件异常:', e);
+          }
+        } else {
+          console.log('[TaskDetail] 删除附件无 path，跳过文件删除:', att.name);
+        }
+      }
+
       setIsEditing(false);
       setDescriptionMode('edit');
       setShowDatePicker(false);
       // 清空原始附件列表和新上传列表
       setOriginalAttachments([]);
+      newlyAddedAttachmentsRef.current = [];
       setNewlyAddedAttachments([]);
       return true;
     } catch (error) {
@@ -606,6 +558,7 @@ export default function TaskDetail() {
                   // 保存编辑前的附件列表
                   bypassBlockerRef.current = false;
                   setOriginalAttachments(task.attachments || []);
+                  newlyAddedAttachmentsRef.current = [];
                   setNewlyAddedAttachments([]);
                   setSubtasks(sortSubtasks(task.subtasks));
                   setDescriptionMode('edit');
@@ -752,7 +705,8 @@ export default function TaskDetail() {
           </div>
 
           <TaskSubtasksSection
-            taskSubtasks={task.subtasks ?? []}
+            taskId={task.id}
+            taskSubtasks={task.subtasks}
             editingSubtasks={subtasks}
             isEditing={isEditing}
             onEditingSubtasksChange={setSubtasks}
@@ -768,7 +722,11 @@ export default function TaskDetail() {
             onAttachmentsChange={setAttachments}
             onFilesAdded={(newFiles) => {
               console.log('[TaskDetail] 新上传的附件:', newFiles.map(file => file.path || file.name));
-              setNewlyAddedAttachments(previous => [...previous, ...newFiles]);
+              setNewlyAddedAttachments(previous => {
+                const next = [...previous, ...newFiles];
+                newlyAddedAttachmentsRef.current = next;
+                return next;
+              });
             }}
           />
         </Surface>

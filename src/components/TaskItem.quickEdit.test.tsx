@@ -118,6 +118,20 @@ describe('TaskItem quick priority switcher', () => {
     fireEvent.click(dialog.parentElement!);
     expect(screen.queryByRole('dialog', { name: '更改优先级' })).not.toBeInTheDocument();
     expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
+
+    // List scroll closes priority popover without navigating to detail
+    fireEvent.click(badge);
+    expect(screen.getByRole('dialog', { name: '更改优先级' })).toBeVisible();
+    fireEvent.scroll(window);
+    expect(screen.queryByRole('dialog', { name: '更改优先级' })).not.toBeInTheDocument();
+    expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
+
+    // Window blur closes priority popover without navigating to detail
+    fireEvent.click(badge);
+    expect(screen.getByRole('dialog', { name: '更改优先级' })).toBeVisible();
+    fireEvent.blur(window);
+    expect(screen.queryByRole('dialog', { name: '更改优先级' })).not.toBeInTheDocument();
+    expect(screen.queryByText('任务详情页')).not.toBeInTheDocument();
   });
 
   it('does not render priority badge or quick switcher for completed tasks', () => {

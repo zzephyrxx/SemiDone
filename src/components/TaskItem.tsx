@@ -63,6 +63,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
   const datePickerBtnRef = useRef<HTMLButtonElement>(null);
   const quickDueDateBtnRef = useRef<HTMLButtonElement>(null);
   const priorityBtnRef = useRef<HTMLButtonElement>(null);
+  const priorityMenuRef = useRef<HTMLDivElement>(null);
   const datePickerId = useId();
   const quickDatePickerId = useId();
   const priorityMenuId = useId();
@@ -87,6 +88,28 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
       setShowQuickDatePicker(false);
     }
   }, [task.completed]);
+
+  useEffect(() => {
+    if (!showPriorityMenu) return;
+
+    const handleScroll = (event: Event) => {
+      if (event.target instanceof Node && priorityMenuRef.current?.contains(event.target)) {
+        return;
+      }
+      setShowPriorityMenu(false);
+    };
+
+    const handleBlur = () => {
+      setShowPriorityMenu(false);
+    };
+
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('blur', handleBlur);
+    };
+  }, [showPriorityMenu]);
 
   const handleToggleComplete = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -603,6 +626,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
         dialogClassName="ui-overlay-dialog--priority"
       >
         <div
+          ref={priorityMenuRef}
           id={priorityMenuId}
           role="menu"
           aria-label="选择优先级"

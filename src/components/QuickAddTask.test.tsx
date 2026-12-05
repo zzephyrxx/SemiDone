@@ -143,4 +143,21 @@ describe('QuickAddTask default priority and due date controls', () => {
       { title: '第三步：验证', completed: false, order: 1 },
     ]);
   });
+
+  it('guards against duplicate task creation on rapid Cmd/Ctrl+Enter presses while submitting', async () => {
+    const onClose = vi.fn();
+    render(<QuickAddTask onClose={onClose} />);
+
+    const titleInput = screen.getByRole('textbox', { name: '待办标题' });
+    fireEvent.change(titleInput, { target: { value: '防重复提交测试' } });
+
+    fireEvent.keyDown(titleInput, { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(titleInput, { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(titleInput, { key: 'Enter', ctrlKey: true });
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    const saved: Task[] = JSON.parse(localStorage.getItem('windows-todo-tasks')!);
+    expect(saved).toHaveLength(1);
+    expect(saved[0].title).toBe('防重复提交测试');
+  });
 });

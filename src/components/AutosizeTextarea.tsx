@@ -73,9 +73,15 @@ const AutosizeTextarea = forwardRef<HTMLTextAreaElement, AutosizeTextareaProps>(
       event.preventDefault();
       event.stopPropagation();
 
+      cleanupDragRef.current?.();
+
       const handle = event.currentTarget;
       const pointerId = event.pointerId;
-      handle.setPointerCapture?.(pointerId);
+      try {
+        handle.setPointerCapture?.(pointerId);
+      } catch {
+        // Synthetic or detached pointer events may not support capture.
+      }
 
       const rectHeight = textarea.getBoundingClientRect().height;
       const inlineHeight = parseFloat(textarea.style.height);
@@ -90,7 +96,15 @@ const AutosizeTextarea = forwardRef<HTMLTextAreaElement, AutosizeTextareaProps>(
 
       setIsResizing(true);
 
+      const isMatchingPointer = (pointerEvent: PointerEvent) =>
+        !(
+          typeof pointerId === 'number' &&
+          typeof pointerEvent.pointerId === 'number' &&
+          pointerEvent.pointerId !== pointerId
+        );
+
       const handlePointerMove = (moveEvent: PointerEvent) => {
+        if (!isMatchingPointer(moveEvent)) return;
         const deltaY = moveEvent.clientY - startY;
         const rawNext = Math.round(startHeight + deltaY);
         const clamped =
@@ -108,15 +122,22 @@ const AutosizeTextarea = forwardRef<HTMLTextAreaElement, AutosizeTextareaProps>(
           }
         }
         window.removeEventListener('pointermove', handlePointerMove);
-        window.removeEventListener('pointerup', finishDrag);
-        window.removeEventListener('pointercancel', finishDrag);
+        window.removeEventListener('pointerup', handlePointerUp);
+        window.removeEventListener('pointercancel', handlePointerUp);
+        window.removeEventListener('blur', finishDrag);
         cleanupDragRef.current = null;
+      };
+
+      const handlePointerUp = (upEvent: PointerEvent) => {
+        if (!isMatchingPointer(upEvent)) return;
+        finishDrag();
       };
 
       cleanupDragRef.current = finishDrag;
       window.addEventListener('pointermove', handlePointerMove);
-      window.addEventListener('pointerup', finishDrag);
-      window.addEventListener('pointercancel', finishDrag);
+      window.addEventListener('pointerup', handlePointerUp);
+      window.addEventListener('pointercancel', handlePointerUp);
+      window.addEventListener('blur', finishDrag);
     };
 
     const textareaElement = (

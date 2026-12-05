@@ -139,6 +139,13 @@ describe('MarkdownContent', () => {
     mocks.openExternalUrl.mockRejectedValueOnce(new Error('opener failed'));
     fireEvent.click(link);
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('打开链接失败，请重试'));
+
+    // Middle-click (auxclick button=1) also prevents WebView navigation and opens externally
+    mocks.openExternalUrl.mockClear();
+    const middleClick = new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 });
+    link.dispatchEvent(middleClick);
+    expect(middleClick.defaultPrevented).toBe(true);
+    expect(mocks.openExternalUrl).toHaveBeenCalledWith('https://github.com/zzephyrxx/SemiDone');
   });
 
   it('overrides global user-select: none inside #root so notes and code remain selectable', () => {
