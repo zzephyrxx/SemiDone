@@ -19,6 +19,7 @@ import { useNativeZenPanel } from './useNativeZenPanel';
 import zenOffSvg from '../assets/icons/zen-off.svg?raw';
 import { isZenTaskAvailable } from '../utils/zenTaskAvailability';
 import { getSubtaskProgress, normalizeSubtasks } from '../utils/subtasks';
+import { normalizeFontConfig } from '../utils/fontConfig';
 
 interface Props { onClose: () => void }
 interface Completion { task: Task; index: number; phase: 'saving' | 'exiting'; saved: boolean }
@@ -40,7 +41,7 @@ export default function ZenMode({ onClose }: Props) {
   const [completion, setCompletion] = useState<Completion | null>(null);
   const completing = useRef(false);
   const appearanceButton = useRef<HTMLButtonElement>(null);
-  const subtaskAnchorRef = useRef<HTMLButtonElement>(null);
+  const subtaskAnchorRef = useRef<HTMLButtonElement | null>(null);
   const subtaskButtonsRef = useRef(new Map<string, HTMLButtonElement>());
   const subtaskPopoverId = useId();
   const pendingTasks = useMemo(() => tasks.filter(isZenTaskAvailable)
@@ -57,6 +58,13 @@ export default function ZenMode({ onClose }: Props) {
     () => (activeSubtaskTaskId ? displayedTasks.find((task) => task.id === activeSubtaskTaskId) ?? null : null),
     [activeSubtaskTaskId, displayedTasks],
   );
+
+  function toggleSubtaskPopover(taskId: string) {
+    const button = subtaskButtonsRef.current.get(taskId);
+    if (!button) return;
+    subtaskAnchorRef.current = button;
+    setActiveSubtaskTaskId(current => current === taskId ? null : taskId);
+  }
 
   useEffect(() => {
     if (activeSubtaskTaskId && (!activeSubtaskTask || getSubtaskProgress(activeSubtaskTask.subtasks).total === 0)) {
@@ -119,12 +127,15 @@ export default function ZenMode({ onClose }: Props) {
     }
   };
 
+  const fonts = normalizeFontConfig(settings.fontConfig);
   useNativeZenPanel({
     appearance: { ...appearance, fontSize: appearance.fontSize * (settings.fontScale ?? 100) / 100 },
     pinned: settings.isPinned,
     exitIcon: zenOffSvg,
     toolbarIcons: ZEN_TOOLBAR_ICONS,
     motion: !reducedMotion,
+    brandFont: fonts.ui.en,
+    taskFont: fonts.zen,
     labels: {
       settings: t('zen.appearance'),
       pin: t(settings.isPinned ? 'nav.unpinWindow' : 'nav.pinWindow'),
@@ -136,6 +147,7 @@ export default function ZenMode({ onClose }: Props) {
     },
     tasks: displayedTasks.map(task => {
       const phase = completion?.task.id === task.id ? completion.phase : undefined;
+      const progress = getSubtaskProgress(task.subtasks);
       return {
         id: task.id,
         title: task.title,
@@ -143,13 +155,18 @@ export default function ZenMode({ onClose }: Props) {
         recurring: !!task.recurrence,
         busy: completion !== null,
         done: phase === 'exiting',
+        subtasks: progress.total ? {
+          caption: `${progress.completed}/${progress.total}`,
+          label: t('zen.subtasks', { completed: progress.completed, total: progress.total }),
+        } : undefined,
       };
     }),
-  }, showAppearance, (event) => {
+  }, showAppearance || Boolean(activeSubtaskTask), (event) => {
     if (event.action === 'settings') setShowAppearance(true);
     else if (event.action === 'pin') void toggleIsPinned();
     else if (event.action === 'exit') void setZenMode({ active: false });
     else if (event.action === 'close') onClose();
+    else if (event.action === 'subtasks' && event.taskId) toggleSubtaskPopover(event.taskId);
     else if (event.action === 'task') {
       const index = displayedTasks.findIndex(task => task.id === event.taskId);
       if (index >= 0 && !completion && useTaskStore.getState().tasks.some(task => task.id === event.taskId && isZenTaskAvailable(task))) {
@@ -227,7 +244,7 @@ export default function ZenMode({ onClose }: Props) {
                           if (element) {
                             subtaskButtonsRef.current.set(task.id, element);
                             if (activeSubtaskTaskId === task.id) {
-                              (subtaskAnchorRef as React.MutableRefObject<HTMLButtonElement | null>).current = element;
+                              subtaskAnchorRef.current = element;
                             }
                           } else {
                             subtaskButtonsRef.current.delete(task.id);
@@ -241,13 +258,7 @@ export default function ZenMode({ onClose }: Props) {
                         title={t('zen.subtaskProgress', { completed: subtaskProgress.completed, total: subtaskProgress.total })}
                         onClick={(event) => {
                           event.stopPropagation();
-                          if (activeSubtaskTaskId === task.id) {
-                            setActiveSubtaskTaskId(null);
-                            return;
-                          }
-                          (subtaskAnchorRef as React.MutableRefObject<HTMLButtonElement | null>).current =
-                            subtaskButtonsRef.current.get(task.id) ?? event.currentTarget;
-                          setActiveSubtaskTaskId(task.id);
+                          toggleSubtaskPopover(task.id);
                         }}
                       >
                         {subtaskProgress.completed}/{subtaskProgress.total}

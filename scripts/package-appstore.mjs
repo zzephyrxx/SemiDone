@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -19,6 +19,23 @@ if (process.platform !== 'darwin' || process.arch !== 'arm64') {
   throw new Error('当前商店构建目标为 Apple Silicon，请在对应 Mac 上构建');
 }
 const config = JSON.parse(readFileSync('src-tauri/tauri.appstore.conf.json', 'utf8'));
+const zenFonts = 'Resources/ZenFonts';
+const wenKai = 'node_modules/lxgw-wenkai-lite-webfont';
+const fontFiles = {
+  ...config.bundle.macOS.files,
+  [`${zenFonts}/LXGW-WenKai-OFL.txt`]: resolve(wenKai, 'OFL.txt'),
+};
+for (const name of readdirSync(resolve(wenKai, 'files'))) {
+  if (/^lxgwwenkailite-regular-subset-\d+\.woff2$/.test(name)) {
+    fontFiles[`${zenFonts}/${name}`] = resolve(wenKai, 'files', name);
+  }
+}
+for (const family of ['inter', 'lora', 'jetbrains-mono']) {
+  const packageRoot = `node_modules/@fontsource/${family}`;
+  fontFiles[`${zenFonts}/${family}.woff2`] = resolve(packageRoot, 'files', `${family}-latin-400-normal.woff2`);
+  fontFiles[`${zenFonts}/${family}-OFL.txt`] = resolve(packageRoot, 'LICENSE');
+}
+config.bundle.macOS.files = fontFiles;
 config.bundle.macOS.entitlements = resolve(output, 'Entitlements.plist');
 config.bundle.macOS.infoPlist = resolve('src-tauri/appstore/Info.plist');
 config.bundle.macOS.bundleVersion = process.env.SEMIDONE_BUILD_NUMBER || '1';
@@ -47,7 +64,7 @@ if (preview) {
     throw new Error('请使用启用沙盒的 Mac App Store Connect 分发描述文件');
   }
   entitlements = entitlements.replace('</dict>', `<key>com.apple.application-identifier</key><string>${appId}</string><key>com.apple.developer.team-identifier</key><string>${team}</string></dict>`);
-  config.bundle.macOS.files = { 'embedded.provisionprofile': profile };
+  config.bundle.macOS.files['embedded.provisionprofile'] = profile;
   config.app.security.capabilities[0].permissions.find(item => item.identifier === 'opener:allow-open-url').allow.push({ url: privacyUrl });
 }
 writeFileSync(config.bundle.macOS.entitlements, entitlements);

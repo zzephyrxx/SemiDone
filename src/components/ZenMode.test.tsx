@@ -11,6 +11,7 @@ import type { Task } from '../types';
 import { DEFAULT_ZEN_MODE_SETTINGS } from '../utils/zenModeSettings';
 import ZenMode from './ZenMode';
 import { normalizeGlassPresetSettings } from '../utils/liquidGlassSettings';
+import * as nativeZen from './useNativeZenPanel';
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
@@ -38,6 +39,26 @@ beforeEach(async () => {
 afterEach(() => { cleanup(); document.getElementById('zen-typography-styles')?.remove(); document.getElementById('zen-panel-material-css')?.remove(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('Zen mode', () => {
+  it('switches the native Zen panel to the shared subtask popover and restores it after Escape', async () => {
+    const panel = vi.spyOn(nativeZen, 'useNativeZenPanel');
+    localStorage.setItem('windows-todo-tasks', JSON.stringify([{
+      ...pending,
+      subtasks: [{ id: 'check', title: '核对图表', completed: false, order: 0 }],
+    }]));
+    render(<ZenMode onClose={vi.fn()} />);
+    await screen.findByRole('button', { name: /0\/1/ });
+    const [state, paused, onAction] = panel.mock.lastCall!;
+    expect(paused).toBe(false);
+    expect(state.tasks[0].subtasks).toMatchObject({ caption: '0/1' });
+
+    act(() => onAction({ action: 'subtasks', taskId: pending.id }));
+    const subtask = screen.getByRole('checkbox', { name: '完成子任务：核对图表' });
+    expect(panel.mock.lastCall?.[1]).toBe(true);
+    fireEvent.keyDown(subtask, { key: 'Escape' });
+    expect(panel.mock.lastCall?.[1]).toBe(false);
+    expect(useSettingsStore.getState().settings.zenMode?.active).toBe(true);
+  });
+
   it('hot-switches the toolbar, recurring marker, subtask capsule, and empty state to English', async () => {
     localStorage.setItem('windows-todo-tasks', JSON.stringify([{
       ...pending, title: 'Review results', recurrence: { type: 'day', interval: 1 },
