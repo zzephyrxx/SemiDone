@@ -1,3 +1,32 @@
+/* Self-contained floating ball visuals: never relies on global document theme mutations. */
+.floating-ball-shell {
+  isolation: isolate;
+  color-scheme: normal;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.floating-ball-static-logo {
+  position: relative;
+  z-index: 1;
+  opacity: 1;
+}
+
+.floating-ball-static-logo.is-hidden {
+  opacity: 0;
+}
+
+.floating-ball-shell .floating-ball-logo {
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.floating-ball-shell .floating-ball-logo.is-ready {
+  opacity: 1;
+}
+
 /* Force logo to fill the entire ball - no inner padding */
 .floating-ball-shell .liquid-glass-logo-fallback > img {
   object-fit: contain;

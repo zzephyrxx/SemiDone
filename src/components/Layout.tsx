@@ -14,6 +14,7 @@ import FloatingBall from './FloatingBall';
 import ZenMode from './ZenMode';
 import ZenIcon from './icons/ZenIcon';
 import { useRotatingQuote } from '../hooks/useRotatingQuote';
+import RotatingQuote from './RotatingQuote';
 import { useShallow } from 'zustand/react/shallow';
 import { Surface } from '../ui/Surface';
 import { useSelectionIndicator } from '../ui/SelectionIndicator';
@@ -203,12 +204,13 @@ export default function Layout() {
                 />
               </div>
             ) : (
-              // 普通模式显示励志名言
-              <p
-                className="text-sm font-medium text-foreground truncate animate-fade-in"
-              >
-                {currentQuote}
-              </p>
+              // 普通模式显示励志名言（滚轮密码锁式上滑切换）
+              <RotatingQuote
+                quote={currentQuote}
+                className="bar-quote text-sm font-medium text-foreground"
+                align="left"
+                aria-label="励志短语"
+              />
             )}
           </div>
         ) : (

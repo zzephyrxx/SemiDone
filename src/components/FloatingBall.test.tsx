@@ -122,3 +122,17 @@ it('starts native movement only after a left drag and does not expand on the rel
   fireEvent.click(image);
   expect(expand).toHaveBeenCalledOnce();
 });
+
+it('renders the static logo immediately on first frame even when WebGL floating animation is enabled', () => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  useSettingsStore.setState(state => ({
+    settings: { ...state.settings, animationsEnabled: true, floatingBallAnimationEnabled: true, isEdgeSnapped: false },
+  }));
+  const { container } = render(<FloatingBall onExpand={vi.fn()} />);
+  const staticLogo = container.querySelector('.floating-ball-static-logo');
+  const webglLogo = container.querySelector('.floating-ball-logo');
+  expect(staticLogo).toBeInTheDocument();
+  expect(staticLogo).toHaveAttribute('src', '/Logo3D.png');
+  expect(webglLogo).toBeInTheDocument();
+  expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+});

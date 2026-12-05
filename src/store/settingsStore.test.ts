@@ -32,6 +32,7 @@ vi.mock('../api/tauri', () => ({
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: mocks.invoke,
+  isTauri: () => true,
 }));
 
 vi.mock('@tauri-apps/api/window', () => {
@@ -346,6 +347,126 @@ describe('settings action notifications', () => {
       .toBeLessThan(mocks.setSize.mock.invocationCallOrder[0]);
     expect(mocks.setSize.mock.invocationCallOrder[0])
       .toBeLessThan(mocks.setSizeConstraints.mock.invocationCallOrder[1]);
+  });
+
+  it('resizes to expanded geometry before mounting expanded DOM and animates on both Windows and macOS', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 1; });
+    try {
+      localStorage.setItem('expandedWindowSize', JSON.stringify({ width: 620, height: 820 }));
+      useSettingsStore.setState({
+        settings: {
+          ...defaultSettings,
+          animationsEnabled: true,
+          isCollapsed: true,
+          collapseMode: 'floating',
+          useCapsuleMode: true,
+        },
+        loading: false,
+      });
+
+      const events: string[] = [];
+      const unsubscribe = useSettingsStore.subscribe((state, prev) => {
+        if (state.settings.collapseMode !== prev.settings.collapseMode) {
+          events.push(`mode:${state.settings.collapseMode}`);
+        }
+      });
+      mocks.invoke.mockImplementation(async (cmd: string, args?: { phase?: string }) => {
+        if (cmd === 'set_window_expansion_phase' && args?.phase) {
+          events.push(`native:${args.phase}`);
+        }
+      });
+      mocks.setSize.mockImplementation(async () => {
+        events.push(`resize:during-${useSettingsStore.getState().settings.collapseMode}`);
+      });
+
+      const expand = useSettingsStore.getState().toggleIsCollapsed();
+      await vi.runAllTimersAsync();
+      await expand;
+      unsubscribe();
+
+      expect(events).toEqual([
+        'native:prepare',
+        'resize:during-floating',
+        'mode:expanded',
+        'native:reveal',
+        'native:reset',
+      ]);
+      expect(document.documentElement.dataset.windowTransition).toBeUndefined();
+      expect(document.documentElement.dataset.windowExpansion).toBeUndefined();
+      expect(document.documentElement.dataset.windowCollapse).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('skips collapse/expand transition delays and leaves no residual markers when animations are disabled', async () => {
+    vi.useFakeTimers();
+    try {
+      useSettingsStore.setState({
+        settings: {
+          ...defaultSettings,
+          animationsEnabled: false,
+          isCollapsed: false,
+          collapseMode: 'expanded',
+          useCapsuleMode: true,
+        },
+        loading: false,
+      });
+
+      // Resolves immediately without advancing timers (no animation wait).
+      await useSettingsStore.getState().toggleIsCollapsed();
+      expect(useSettingsStore.getState().settings.collapseMode).toBe('floating');
+      expect(mocks.invoke).not.toHaveBeenCalledWith('set_window_expansion_phase', expect.anything());
+      expect(document.documentElement.dataset.windowTransition).toBeUndefined();
+      expect(document.documentElement.dataset.windowCollapse).toBeUndefined();
+
+      let modeDuringExpandResize: string | undefined;
+      mocks.setSize.mockImplementationOnce(async () => {
+        modeDuringExpandResize = useSettingsStore.getState().settings.collapseMode;
+      });
+      await useSettingsStore.getState().toggleIsCollapsed();
+      expect(modeDuringExpandResize).toBe('floating');
+      expect(useSettingsStore.getState().settings.collapseMode).toBe('expanded');
+      expect(document.documentElement.dataset.windowTransition).toBeUndefined();
+      expect(document.documentElement.dataset.windowExpansion).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('collapses to floating ball without blocking for a 2000ms WebGL logo-ready event', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 1; });
+    try {
+      useSettingsStore.setState({
+        settings: {
+          ...defaultSettings,
+          animationsEnabled: true,
+          floatingBallAnimationEnabled: true,
+          isCollapsed: false,
+          collapseMode: 'expanded',
+          useCapsuleMode: true,
+        },
+        loading: false,
+      });
+
+      let settled = false;
+      const collapse = useSettingsStore.getState().toggleIsCollapsed().then(() => { settled = true; });
+      // Advance far less than the legacy 2000ms WebGL wait timeout without dispatching semidone-floating-logo-ready.
+      await vi.advanceTimersByTimeAsync(400);
+      await collapse;
+
+      expect(settled).toBe(true);
+      expect(useSettingsStore.getState().settings.collapseMode).toBe('floating');
+      expect(document.documentElement.dataset.windowTransition).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('relocks the floating size after leaving edge snap', async () => {

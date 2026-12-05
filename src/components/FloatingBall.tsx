@@ -18,6 +18,7 @@ export default function FloatingBall({ onExpand }: FloatingBallProps) {
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const ballRef = useRef<HTMLButtonElement>(null);
   const [isNearEdge, setIsNearEdge] = useState(false);
+  const [readyBallSize, setReadyBallSize] = useState<number | null>(null);
   const pressPoint = useRef({ x: 0, y: 0 });
   const nativeDragging = useRef(false);
   const suppressClick = useRef(false);
@@ -134,6 +135,7 @@ export default function FloatingBall({ onExpand }: FloatingBallProps) {
   const logoCanvas = Math.round(ballSize * 1.9);
   const logoOffset = Math.round((ballSize - logoCanvas) / 2);
   const animateLogo = settings.floatingBallAnimationEnabled !== false;
+  const webglReady = animateLogo && readyBallSize === ballSize;
 
   return (
     <button
@@ -156,17 +158,34 @@ export default function FloatingBall({ onExpand }: FloatingBallProps) {
         WebkitAppRegion: 'no-drag',
       } as React.CSSProperties}
     >
-      {animateLogo ? <LiquidGlassLogo
-        key={ballSize}
-        className="floating-ball-logo"
-        logo="/Logo3D.png" ending="logo" text="" mark="" theme="light"
-        logoColor="original" logoSize={ballSize} logoScale={1} finalLogoScale={1} maxDpr={2} tile={false} speed={2.5}
-        aria-label="事半·SemiDone"
-        onRendererReady={() => window.dispatchEvent(new Event('semidone-floating-logo-ready'))}
-        style={{ background: 'transparent', minHeight: 0, position: 'absolute',
-          left: `${logoOffset}px`, top: `${logoOffset}px`, width: `${logoCanvas}px`, height: `${logoCanvas}px` }}
-      /> : <img src="/Logo3D.png" alt="事半·SemiDone"
-        className="w-full h-full object-cover block p-0 m-0" draggable={false} />}
+      <img
+        src="/Logo3D.png"
+        alt="事半·SemiDone"
+        className={`floating-ball-static-logo w-full h-full object-cover block p-0 m-0 ${webglReady ? 'is-hidden' : ''}`}
+        draggable={false}
+      />
+      {animateLogo && (
+        <LiquidGlassLogo
+          key={ballSize}
+          className={`floating-ball-logo ${webglReady ? 'is-ready' : ''}`}
+          logo="/Logo3D.png" ending="logo" text="" mark="" theme="light"
+          logoColor="original" logoSize={ballSize} logoScale={1} finalLogoScale={1} maxDpr={2} tile={false} speed={2.5}
+          aria-label="事半·SemiDone"
+          onRendererReady={() => {
+            setReadyBallSize(ballSize);
+            window.dispatchEvent(new Event('semidone-floating-logo-ready'));
+          }}
+          style={{
+            background: 'transparent',
+            minHeight: 0,
+            position: 'absolute',
+            left: `${logoOffset}px`,
+            top: `${logoOffset}px`,
+            width: `${logoCanvas}px`,
+            height: `${logoCanvas}px`,
+          }}
+        />
+      )}
     </button>
   );
 }
