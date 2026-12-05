@@ -1,0 +1,300 @@
+/* Markdown content typography, horizontal overflow protection, and text selection override. */
+
+#root .markdown-content,
+#root .markdown-content *,
+.markdown-content,
+.markdown-content * {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+
+#root .markdown-content input[type='checkbox'],
+.markdown-content input[type='checkbox'] {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
+.markdown-content {
+  min-width: 0;
+  max-width: 100%;
+  color: hsl(var(--foreground));
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  cursor: text;
+}
+
+.markdown-content > :first-child {
+  margin-top: 0;
+}
+
+.markdown-content > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3,
+.markdown-content h4,
+.markdown-content h5,
+.markdown-content h6 {
+  margin: 0.95em 0 0.45em;
+  color: hsl(var(--foreground));
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+.markdown-content h1 {
+  font-size: calc(20px * var(--ui-font-scale, 1));
+  font-weight: 700;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid hsl(var(--border) / 0.75);
+}
+
+.markdown-content h2 {
+  font-size: calc(17px * var(--ui-font-scale, 1));
+  padding-bottom: 0.2em;
+  border-bottom: 1px solid hsl(var(--border) / 0.55);
+}
+
+.markdown-content h3 {
+  font-size: calc(15px * var(--ui-font-scale, 1));
+}
+
+.markdown-content h4 {
+  font-size: calc(14px * var(--ui-font-scale, 1));
+}
+
+.markdown-content h5 {
+  font-size: calc(13px * var(--ui-font-scale, 1));
+}
+
+.markdown-content h6 {
+  font-size: calc(12px * var(--ui-font-scale, 1));
+  color: hsl(var(--muted-foreground));
+}
+
+.markdown-content p {
+  margin: 0.55em 0;
+}
+
+.markdown-content strong {
+  font-weight: 600;
+}
+
+.markdown-content em {
+  font-style: italic;
+}
+
+.markdown-content del {
+  text-decoration: line-through;
+  color: hsl(var(--muted-foreground));
+}
+
+.markdown-content ul,
+.markdown-content ol {
+  margin: 0.55em 0;
+  padding-left: 1.5em;
+}
+
+.markdown-content ul {
+  list-style-type: disc;
+}
+
+.markdown-content ul ul {
+  list-style-type: circle;
+}
+
+.markdown-content ul ul ul {
+  list-style-type: square;
+}
+
+.markdown-content ol {
+  list-style-type: decimal;
+}
+
+.markdown-content li {
+  margin: 0.22em 0;
+}
+
+.markdown-content li > ul,
+.markdown-content li > ol {
+  margin: 0.25em 0;
+}
+
+.markdown-content ul.contains-task-list {
+  list-style-type: none;
+  padding-left: 0.25em;
+}
+
+.markdown-content li.task-list-item {
+  list-style-type: none;
+}
+
+.markdown-content .markdown-task-checkbox {
+  width: 14px;
+  height: 14px;
+  margin-right: 0.45em;
+  vertical-align: -2px;
+  accent-color: hsl(var(--primary));
+  cursor: default;
+}
+
+.markdown-content :not(pre) > code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  font-size: 0.88em;
+  padding: 0.14em 0.38em;
+  border-radius: 5px;
+  background: hsl(var(--muted) / 0.85);
+  color: hsl(var(--foreground));
+  border: 1px solid hsl(var(--border) / 0.65);
+}
+
+.markdown-content pre {
+  margin: 0.75em 0;
+  padding: 10px 12px;
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 10px;
+  background: hsl(var(--muted) / 0.75);
+  border: 1px solid hsl(var(--border) / 0.7);
+}
+
+.markdown-content pre code {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  font-size: calc(12.5px * var(--ui-font-scale, 1));
+  line-height: 1.55;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.markdown-content blockquote {
+  margin: 0.7em 0;
+  padding: 0.35em 0.85em;
+  border-left: 3px solid hsl(var(--primary) / 0.65);
+  background: hsl(var(--muted) / 0.45);
+  border-radius: 0 8px 8px 0;
+  color: hsl(var(--muted-foreground));
+}
+
+.markdown-content blockquote > :first-child {
+  margin-top: 0;
+}
+
+.markdown-content blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-content hr {
+  margin: 0.9em 0;
+  border: 0;
+  border-top: 1px solid hsl(var(--border) / 0.85);
+}
+
+.markdown-content .markdown-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 0.75em 0;
+  border: 1px solid hsl(var(--border) / 0.75);
+  border-radius: 8px;
+}
+
+.markdown-content table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: calc(13px * var(--ui-font-scale, 1));
+}
+
+.markdown-content th,
+.markdown-content td {
+  padding: 6px 10px;
+  border-bottom: 1px solid hsl(var(--border) / 0.65);
+  border-right: 1px solid hsl(var(--border) / 0.5);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown-content th:last-child,
+.markdown-content td:last-child {
+  border-right: 0;
+}
+
+.markdown-content tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.markdown-content thead th {
+  background: hsl(var(--muted) / 0.7);
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.markdown-content tbody tr:nth-child(even) {
+  background: hsl(var(--muted) / 0.25);
+}
+
+.markdown-content a {
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+
+.markdown-content a:hover {
+  opacity: 0.8;
+}
+
+.markdown-content .markdown-link-blocked {
+  color: hsl(var(--muted-foreground));
+  text-decoration: line-through;
+}
+
+.markdown-content img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0.55em 0;
+  border-radius: 8px;
+}
+
+.markdown-content .markdown-image-fallback {
+  color: hsl(var(--muted-foreground));
+  font-style: italic;
+}
+
+/* Liquid Glass & transparent window contrast adjustments */
+html[data-liquid-glass-dialogs='true'] .markdown-content pre,
+body.transparent-mode .markdown-content pre {
+  background: hsl(var(--muted) / 0.55);
+  border-color: hsl(var(--border) / 0.55);
+}
+
+html[data-liquid-glass-dialogs='true'] .markdown-content :not(pre) > code,
+body.transparent-mode .markdown-content :not(pre) > code {
+  background: hsl(var(--muted) / 0.62);
+  border-color: hsl(var(--border) / 0.55);
+}
+
+html[data-liquid-glass-dialogs='true'] .markdown-content blockquote,
+body.transparent-mode .markdown-content blockquote {
+  background: hsl(var(--muted) / 0.35);
+}
+
+html[data-liquid-glass-dialogs='true'] .markdown-content thead th,
+body.transparent-mode .markdown-content thead th {
+  background: hsl(var(--muted) / 0.52);
+}
+
+/* Pink theme link consistency */
+[data-theme='pink'] .markdown-content a {
+  color: hsl(var(--primary));
+}

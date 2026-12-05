@@ -148,3 +148,67 @@ it('shows a custom description resize handle in edit mode and resets manual heig
   expect(reopenedDesc.style.height).not.toBe('192px');
   vi.unstubAllGlobals();
 });
+
+it('renders Markdown in read mode, supports edit/preview toggle in edit mode, and allows up to 5000 characters', async () => {
+  const task: Task = {
+    id: 'markdown-detail',
+    title: 'Markdown 待办',
+    description: '## 计划\n\n- [x] 支持 **Markdown**\n- [ ] 预览切换',
+    completed: false,
+    priority: 'medium',
+    createdAt: '',
+    updatedAt: '',
+  };
+  const updateTask = vi.fn().mockResolvedValue(undefined);
+  useTaskStore.setState({ tasks: [task], updateTask });
+
+  const { container } = render(
+    <MemoryRouter initialEntries={['/task/markdown-detail']}>
+      <Routes>
+        <Route path="/task/:id" element={<TaskDetail />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  // Read mode renders Markdown directly
+  expect(container.querySelector('.markdown-content h2')).toHaveTextContent('计划');
+  expect(container.querySelector('.markdown-content strong')).toHaveTextContent('Markdown');
+  expect(container.querySelectorAll('.markdown-content input[type="checkbox"]')).toHaveLength(2);
+
+  // Enter edit mode -> default is Edit tab with 5000 maxLength
+  fireEvent.click(screen.getByRole('button', { name: '编辑待办' }));
+  const modeGroup = screen.getByRole('group', { name: '待办描述模式' });
+  const editBtn = within(modeGroup).getByRole('button', { name: '编辑' });
+  const previewBtn = within(modeGroup).getByRole('button', { name: '预览' });
+  expect(editBtn).toHaveAttribute('aria-pressed', 'true');
+  expect(previewBtn).toHaveAttribute('aria-pressed', 'false');
+
+  const descEditor = screen.getByRole('textbox', { name: '待办描述' });
+  expect(descEditor).toHaveAttribute('maxLength', '5000');
+  expect(screen.getByText(`${task.description!.length}/5000`)).toBeVisible();
+
+  // Edit draft and switch to Preview -> live renders updated Markdown
+  const updatedMarkdown = '### 实时草稿\n\n`hello_world`';
+  fireEvent.change(descEditor, { target: { value: updatedMarkdown } });
+  expect(screen.getByText(`${updatedMarkdown.length}/5000`)).toBeVisible();
+
+  fireEvent.click(previewBtn);
+  expect(previewBtn).toHaveAttribute('aria-pressed', 'true');
+  const previewBox = screen.getByTestId('task-detail-description-preview');
+  expect(previewBox.querySelector('h3')).toHaveTextContent('实时草稿');
+  expect(previewBox.querySelector('code')).toHaveTextContent('hello_world');
+
+  // Empty draft in preview shows friendly placeholder
+  fireEvent.click(editBtn);
+  fireEvent.change(screen.getByRole('textbox', { name: '待办描述' }), { target: { value: '   ' } });
+  fireEvent.click(previewBtn);
+  expect(screen.getByTestId('task-detail-description-preview')).toHaveTextContent('暂无可预览的描述内容');
+
+  // Switch back, restore draft, and save
+  fireEvent.click(editBtn);
+  fireEvent.change(screen.getByRole('textbox', { name: '待办描述' }), { target: { value: updatedMarkdown } });
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  await waitFor(() =>
+    expect(updateTask).toHaveBeenCalledWith(task.id, expect.objectContaining({ description: updatedMarkdown })),
+  );
+});

@@ -58,7 +58,13 @@
               "identifier": "opener:allow-open-url",
               "allow": [
                 {
-                  "url": "https://zzephyrxx.github.io/"
+                  "url": "https://*"
+                },
+                {
+                  "url": "http://*"
+                },
+                {
+                  "url": "mailto:*"
                 }
               ]
             },
