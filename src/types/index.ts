@@ -94,10 +94,34 @@ export interface ZenModeSettings {
   rowOpacity: number;
 }
 
+export type AppLanguage = 'zh' | 'en';
+
+export type FontScene = 'ui' | 'task' | 'numeric' | 'zen';
+
+export type ZhFontId = 'system' | 'lxgw-wenkai' | 'heiti' | 'kaiti' | 'rounded';
+
+export type EnFontId =
+  | 'system'
+  | 'inter'
+  | 'lora'
+  | 'jetbrains-mono'
+  | 'system-classic'
+  | 'system-serif'
+  | 'system-mono';
+
+export interface SceneFontSelection {
+  zh: ZhFontId;
+  en: EnFontId;
+}
+
+export type FontConfig = Record<FontScene, SceneFontSelection>;
+
 export interface Settings {
   theme: Theme;
   accentColor?: string;
   fontScale?: number;
+  fontConfig?: FontConfig;
+  language?: AppLanguage;
   animationsEnabled?: boolean;
   floatingBallAnimationEnabled?: boolean;
   windowShadowEnabled?: boolean;

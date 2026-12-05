@@ -4,6 +4,7 @@ import { DEFAULT_LIQUID_GLASS_SETTINGS, normalizeGlassPresetSettings } from '../
 import { DEFAULT_ZEN_MODE_SETTINGS, normalizeZenModeSettings } from '../utils/zenModeSettings';
 import { normalizeAccentColor } from '../utils/accentColor';
 import { normalizeFontScale } from '../utils/interfaceSettings';
+import { cloneDefaultFontConfig, normalizeFontConfig } from '../utils/fontConfig';
 import { normalizeSubtasks } from '../utils/subtasks';
 import { isTaskDueToday, isTaskOverdue } from '../utils/dueDate';
 import { isAppStore } from '../platform/distribution';
@@ -19,6 +20,7 @@ const STORAGE_KEYS = {
 const DEFAULT_SETTINGS: Settings = {
   theme: 'light' as Theme,
   fontScale: 100,
+  fontConfig: cloneDefaultFontConfig(),
   animationsEnabled: true,
   floatingBallAnimationEnabled: true,
   windowShadowEnabled: isAppStore,
@@ -210,6 +212,7 @@ export const settingsApi = {
         accentColor: normalizeAccentColor(currentSettings.accentColor),
         closeToTray: currentSettings.closeToTray !== false,
         fontScale: normalizeFontScale(currentSettings.fontScale),
+        fontConfig: normalizeFontConfig(currentSettings.fontConfig),
         animationsEnabled: currentSettings.animationsEnabled !== false,
         floatingBallAnimationEnabled: currentSettings.floatingBallAnimationEnabled !== false,
         usageTrackingEnabled: currentSettings.usageTrackingEnabled !== false,

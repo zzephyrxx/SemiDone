@@ -116,7 +116,7 @@ export function TaskCalendarContent({ tasks, initialAnchor = new Date() }: TaskC
             </div>
             <div className="text-right">
               <div className="text-xs font-medium text-muted-foreground">{summaryLabel(view)}</div>
-              <div className="font-mono text-3xl font-bold tabular-nums text-foreground">
+              <div className="calendar-numeric font-mono text-3xl font-bold tabular-nums text-foreground">
                 {completedTasks.length}
                 <span className="ml-1 text-xs font-medium text-muted-foreground">项</span>
               </div>
@@ -172,10 +172,10 @@ export function TaskCalendarContent({ tasks, initialAnchor = new Date() }: TaskC
                     completionDensityClass(cell.count)
                   } ${!cell.inCurrentMonth ? 'opacity-35' : ''} ${isSameDay(cell.date, anchor) ? 'ring-2 ring-primary/50' : ''}`}
                 >
-                  <span className={`text-xs font-semibold ${isToday(cell.date) ? 'text-primary' : 'text-foreground'}`}>
+                  <span className={`calendar-day-number text-xs font-semibold tabular-nums ${isToday(cell.date) ? 'text-primary' : 'text-foreground'}`}>
                     {format(cell.date, 'd', { locale: zhCN })}
                   </span>
-                  <span className="mt-auto font-mono text-sm font-bold tabular-nums text-foreground">
+                  <span className="calendar-numeric mt-auto font-mono text-sm font-bold tabular-nums text-foreground">
                     {cell.count > 0 ? `${cell.count}项` : '—'}
                   </span>
                   {cell.count > 0 && (
@@ -210,8 +210,8 @@ export function TaskCalendarContent({ tasks, initialAnchor = new Date() }: TaskC
                     className="flex items-center gap-3 rounded-xl border border-border/70 bg-background/60 px-3 py-2.5 transition-colors hover:border-primary/30 hover:bg-accent/60"
                   >
                     <CheckCircle2 className="h-4 w-4 flex-shrink-0 text-emerald-600" />
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{task.title}</span>
-                    <time className="flex-shrink-0 font-mono text-[11px] text-muted-foreground">
+                    <span className="calendar-task-title min-w-0 flex-1 truncate text-sm font-medium text-foreground">{task.title}</span>
+                    <time className="calendar-numeric flex-shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
                       {completedAt ? format(completedAt, 'M/d HH:mm') : ''}
                     </time>
                   </Link>

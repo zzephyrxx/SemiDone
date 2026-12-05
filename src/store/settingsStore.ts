@@ -10,7 +10,7 @@ import { isAppStore } from '../platform/distribution';
 import { FULL_WINDOW_SIZE, FULL_WINDOW_MINIMUM } from '../platform/runtime';
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
-import type { LiquidGlassSettings, ZenModeSettings, Settings, Theme } from '../types';
+import type { FontConfig, LiquidGlassSettings, ZenModeSettings, Settings, Theme } from '../types';
 import { api, isDesktopRuntime } from '../api/tauri';
 import { toast } from 'sonner';
 import { DEFAULT_LIQUID_GLASS_SETTINGS, normalizeGlassPresetSettings } from '../utils/liquidGlassSettings';
@@ -18,6 +18,7 @@ import { DEFAULT_ZEN_MODE_SETTINGS, normalizeZenModeSettings } from '../utils/ze
 import { setZenWindowMode } from '../services/zenWindowService';
 import { normalizeAccentColor } from '../utils/accentColor';
 import { normalizeFontScale } from '../utils/interfaceSettings';
+import { cloneDefaultFontConfig, normalizeFontConfig } from '../utils/fontConfig';
 
 interface SettingsState {
   // 状态
@@ -38,12 +39,15 @@ interface SettingsState {
   toggleAutoStart: () => Promise<void>;
   setLiquidGlass: (updates: Partial<LiquidGlassSettings>) => Promise<void>;
   setZenMode: (updates: Partial<ZenModeSettings>) => Promise<void>;
+  setFontConfig: (config: FontConfig) => Promise<void>;
+  resetFontConfig: () => Promise<void>;
 }
 
 const defaultSettings: Settings = {
   theme: 'light',
   accentColor: undefined,
   fontScale: 100,
+  fontConfig: cloneDefaultFontConfig(),
   animationsEnabled: true,
   floatingBallAnimationEnabled: true,
   windowShadowEnabled: isAppStore,
@@ -157,6 +161,7 @@ export const useSettingsStore = create<SettingsState>()(devtools(
               closeToTray: storedSettings.closeToTray !== false,
               usageTrackingEnabled: storedSettings.usageTrackingEnabled !== false,
               fontScale: normalizeFontScale(storedSettings.fontScale),
+              fontConfig: normalizeFontConfig(storedSettings.fontConfig),
               animationsEnabled: storedSettings.animationsEnabled !== false,
               floatingBallAnimationEnabled: storedSettings.floatingBallAnimationEnabled !== false,
               windowShadowEnabled: storedSettings.windowShadowEnabled ?? isAppStore,
@@ -248,6 +253,7 @@ export const useSettingsStore = create<SettingsState>()(devtools(
           ...updates,
           ...('accentColor' in updates ? { accentColor: normalizeAccentColor(updates.accentColor) } : {}),
           ...(updates.fontScale !== undefined ? { fontScale: normalizeFontScale(updates.fontScale) } : {}),
+          ...('fontConfig' in updates ? { fontConfig: normalizeFontConfig(updates.fontConfig) } : {}),
           ...(updates.liquidGlass ? { liquidGlass: normalizeGlassPresetSettings(updates.liquidGlass) } : {}),
           ...(updates.zenMode ? { zenMode: normalizeZenModeSettings(updates.zenMode) } : {}),
         };
@@ -335,6 +341,48 @@ export const useSettingsStore = create<SettingsState>()(devtools(
         const transition = zenModeTransitionQueue.then(() => updateZenMode(updates));
         zenModeTransitionQueue = transition.catch(() => undefined);
         return transition;
+      },
+
+      setFontConfig: async (config: FontConfig) => {
+        const previousSettings = get().settings;
+        const fontConfig = normalizeFontConfig(config);
+        const nextSettings = { ...previousSettings, fontConfig };
+        set({ settings: nextSettings });
+
+        const rollbackIfCurrent = () => {
+          const currentSettings = get().settings;
+          if (currentSettings.fontConfig !== fontConfig) return;
+          set({
+            settings: {
+              ...currentSettings,
+              fontConfig: previousSettings.fontConfig,
+            },
+          });
+        };
+
+        const persistenceTask = appearancePersistenceQueue.then(() =>
+          api.settings.updateSettings(get().settings),
+        );
+        appearancePersistenceQueue = persistenceTask.then(
+          () => undefined,
+          () => undefined,
+        );
+
+        try {
+          const response = await persistenceTask;
+          if (!response.success) {
+            rollbackIfCurrent();
+            toast.error(response.error || '保存字体设置失败');
+          }
+        } catch (error) {
+          rollbackIfCurrent();
+          console.error('Update font config error:', error);
+          toast.error('保存字体设置失败');
+        }
+      },
+
+      resetFontConfig: async () => {
+        await get().setFontConfig(cloneDefaultFontConfig());
       },
       toggleAutoSave: async () => {
         const currentSettings = get().settings;

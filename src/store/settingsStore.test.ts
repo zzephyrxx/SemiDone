@@ -605,3 +605,40 @@ it('persists and reloads an optional accent color while preserving other prefere
   await useSettingsStore.getState().updateSettings({ accentColor: undefined });
   expect(mocks.updateSettings.mock.lastCall?.[0].accentColor).toBeUndefined();
 });
+
+it('loads legacy settings without fontConfig as defaults and persists/resets 4-scene fontConfig', async () => {
+  mocks.getSettings.mockResolvedValue({ success: true, data: { ...defaultSettings } });
+  await useSettingsStore.getState().loadSettings();
+  expect(useSettingsStore.getState().settings.fontConfig).toEqual({
+    ui: { zh: 'system', en: 'system' },
+    task: { zh: 'system', en: 'system' },
+    numeric: { zh: 'system', en: 'system' },
+    zen: { zh: 'system', en: 'system' },
+  });
+
+  await useSettingsStore.getState().setFontConfig({
+    ui: { zh: 'lxgw-wenkai', en: 'inter' },
+    task: { zh: 'kaiti', en: 'lora' },
+    numeric: { zh: 'system', en: 'jetbrains-mono' },
+    zen: { zh: 'rounded', en: 'system-serif' },
+  });
+  const saved = mocks.updateSettings.mock.lastCall?.[0];
+  expect(saved.fontConfig).toEqual({
+    ui: { zh: 'lxgw-wenkai', en: 'inter' },
+    task: { zh: 'kaiti', en: 'lora' },
+    numeric: { zh: 'system', en: 'jetbrains-mono' },
+    zen: { zh: 'rounded', en: 'system-serif' },
+  });
+
+  mocks.getSettings.mockResolvedValue({ success: true, data: saved });
+  await useSettingsStore.getState().loadSettings();
+  expect(useSettingsStore.getState().settings.fontConfig).toEqual(saved.fontConfig);
+
+  await useSettingsStore.getState().resetFontConfig();
+  expect(useSettingsStore.getState().settings.fontConfig).toEqual({
+    ui: { zh: 'system', en: 'system' },
+    task: { zh: 'system', en: 'system' },
+    numeric: { zh: 'system', en: 'system' },
+    zen: { zh: 'system', en: 'system' },
+  });
+});

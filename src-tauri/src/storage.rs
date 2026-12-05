@@ -934,4 +934,48 @@ mod store_safety_tests {
         assert!(!root.join("other").exists());
         fs::remove_dir_all(root).unwrap();
     }
+
+    #[test]
+    fn settings_file_loads_legacy_json_and_round_trips_font_config_on_disk() {
+        use crate::models::{FontConfig, SceneFontSelection, Settings};
+
+        let (root, storage) = container();
+        let settings_file = storage.get_settings_file();
+
+        // 1. Legacy settings.json without fontConfig loads without error
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("fontConfig");
+        fs::write(&settings_file, serde_json::to_string_pretty(&legacy).unwrap()).unwrap();
+        let loaded_legacy = storage.load_settings().expect("load legacy settings.json");
+        assert!(loaded_legacy.font_config.is_none());
+
+        // 2. Settings with full 4-scene fontConfig round-trip cleanly on disk
+        let font_config = FontConfig {
+            ui: SceneFontSelection {
+                zh: "lxgw-wenkai".into(),
+                en: "inter".into(),
+            },
+            task: SceneFontSelection {
+                zh: "heiti".into(),
+                en: "lora".into(),
+            },
+            numeric: SceneFontSelection {
+                zh: "system".into(),
+                en: "jetbrains-mono".into(),
+            },
+            zen: SceneFontSelection {
+                zh: "kaiti".into(),
+                en: "system-mono".into(),
+            },
+        };
+        let with_fonts = Settings {
+            font_config: Some(font_config.clone()),
+            ..Settings::default()
+        };
+        fs::write(&settings_file, serde_json::to_string_pretty(&with_fonts).unwrap()).unwrap();
+        let reloaded = storage.load_settings().expect("reload settings.json with fontConfig");
+        assert_eq!(reloaded.font_config, Some(font_config));
+
+        fs::remove_dir_all(root).unwrap();
+    }
 }

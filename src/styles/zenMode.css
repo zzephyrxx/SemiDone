@@ -18,7 +18,12 @@ html[data-zen-mode='true'] #root {
 .zen-mode, .zen-preview {
   --zen-effective-font-size: calc(var(--zen-font-size) * var(--ui-font-scale, 1));
   --zen-line-height: calc(var(--zen-effective-font-size) * 1.35);
-  font-family: 'Segoe UI Variable', 'Microsoft YaHei UI', sans-serif;
+  font-family: var(--font-zen, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif);
+}
+.zen-toolbar,
+.zen-drag-label,
+.zen-appearance-panel {
+  font-family: var(--font-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif);
 }
 .zen-mode {
   position: absolute;

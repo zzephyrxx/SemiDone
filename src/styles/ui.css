@@ -7,6 +7,10 @@
   --surface-edge: .65;
   --ui-font-scale: 1;
   --window-radius: 20px;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+  --font-task: var(--font-ui);
+  --font-numeric: var(--font-ui);
+  --font-zen: var(--font-ui);
 }
 html[data-theme='dark'] { --surface-tint: .78; --surface-edge: .12; }
 .ui-tooltip { position: fixed; z-index: 2147483647; pointer-events: none; max-width: min(280px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: hidden; padding: 5px 8px; border: 1px solid hsl(var(--border)); border-radius: 7px; background: hsl(var(--popover)); color: hsl(var(--popover-foreground)); font-size: calc(11px * var(--ui-font-scale, 1)); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -98,7 +102,8 @@ html:not([data-window-shape='floating']) body { background-color: transparent; }
 .workspace-shell { border-radius: var(--window-radius); overflow: hidden; }
 html[data-window-shape='bar'] { clip-path: none; }
 html[data-window-shape='bar'] #root { clip-path: inset(1px round var(--window-radius)); isolation: isolate; }
-.workspace-bar { border-radius: var(--window-radius); background: hsl(var(--background)); border: 1px solid hsl(var(--border) / .6); }
+.workspace-bar { border-radius: var(--window-radius); background: hsl(var(--background)); border: 1px solid hsl(var(--border) / .6); font-family: var(--font-ui); }
+.bar-pomodoro-timer { font-family: var(--font-numeric, var(--font-ui)); font-variant-numeric: tabular-nums; }
 .workspace-bar .titlebar { height: 100%; min-height: 0; border-bottom: 0; }
 .home-task-row .task-card.is-editing { height: auto; min-height: 0; cursor: default; }
 .task-edit-form .task-description-input { font-size: calc(12px * var(--ui-font-scale)); line-height: 1.5; }

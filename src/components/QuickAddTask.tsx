@@ -443,7 +443,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
                           }`}
                         >
                           <Circle className="w-3.5 h-3.5 flex-shrink-0 text-muted-foreground" />
-                          <span className="min-w-0 flex-1 truncate text-foreground">
+                          <span className="quick-add-subtask-title min-w-0 flex-1 truncate text-foreground">
                             {item.title}
                           </span>
                           <div className="flex flex-shrink-0 items-center gap-0.5">

@@ -192,7 +192,7 @@ export default function Layout() {
                    pomodoro.currentMode === 'break' ? '短休息' :
                    '长休息'}
                 </div>
-                <div className="font-mono text-lg font-bold text-foreground">
+                <div className="bar-pomodoro-timer font-mono text-lg font-bold text-foreground">
                   {formatTime(pomodoro.timeLeft)}
                 </div>
                 <div className="text-xs text-muted-foreground">
