@@ -60,6 +60,10 @@ npm run dev
 
 运行 `npm run check` 和 `npm test` 进行检查。macOS 使用 `npm run build:mac` 打包，Windows 使用 `npm run build:tauri` 打包。更多平台细节见 [macOS 开发说明](./MACOS.md)。
 
+## 下一步计划
+
+- **多语言支持** · 让应用界面支持多种语言。
+
 ## 反馈与贡献
 
 欢迎通过 [GitHub Issues](https://github.com/zzephyrxx/SemiDone/issues) 报告问题或提出建议。报告问题时请注明系统、应用版本和复现步骤。也欢迎提交 Pull Request。
