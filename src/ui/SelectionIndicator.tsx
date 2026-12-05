@@ -65,7 +65,7 @@ export function useSelectionIndicator(ref: RefObject<HTMLElement>, selected: str
       const target = destination.item;
       settle(); paint(destination);
       suppressClick = true;
-      clearTimeout(releaseClick); releaseClick = setTimeout(() => { suppressClick = false; }, 0);
+      clearTimeout(releaseClick); releaseClick = setTimeout(() => { suppressClick = false; measure(); }, 0);
       target.focus({ preventScroll: true });
       if (commit.current) commit.current(target); else target.click();
       try { host.releasePointerCapture(event.pointerId); } catch { /* Already released. */ }

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { createMemoryRouter, Link, Outlet, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ConfirmDialog from '../components/ConfirmDialog';
+import Layout from '../components/Layout';
 import TaskDetail, { hasTaskDetailChanges } from './TaskDetail';
 import { useTaskStore } from '../store/taskStore';
 import { useSettingsStore } from '../store/settingsStore';
@@ -361,5 +362,88 @@ describe('TaskDetail unsaved changes guard', () => {
 
     await screen.findByText('应用设置页');
     expect(updateTask).toHaveBeenCalledWith(baseTask.id, expect.objectContaining({ title: '保存后去设置页' }));
+  });
+
+  it('keeps Layout SelectionIndicator synced with the active route when sidebar navigation is blocked and canceled', async () => {
+    vi.stubGlobal(
+      'PointerEvent',
+      class extends MouseEvent {
+        pointerId: number;
+        constructor(type: string, init: PointerEventInit = {}) {
+          super(type, init);
+          this.pointerId = init.pointerId ?? 1;
+        }
+      },
+    );
+
+    useTaskStore.setState({
+      tasks: [baseTask],
+      updateTask: vi.fn().mockResolvedValue(undefined),
+      deleteTask: vi.fn().mockResolvedValue(undefined),
+      toggleTaskComplete: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/',
+          element: <Layout />,
+          children: [
+            { index: true, element: <div>待办列表首页</div> },
+            { path: 'task/:id', element: <TaskDetail /> },
+            { path: 'settings', element: <div>应用设置页</div> },
+          ],
+        },
+      ],
+      { initialEntries: [`/task/${baseTask.id}`] },
+    );
+
+    try {
+      render(<RouterProvider router={router} />);
+      const nav = screen.getByRole('navigation', { name: '主导航' });
+      const links = nav.querySelectorAll<HTMLElement>('.workspace-nav-link');
+      links.forEach((link, index) => {
+        Object.defineProperties(link, {
+          offsetLeft: { configurable: true, value: index * 100 },
+          offsetTop: { configurable: true, value: 0 },
+          offsetWidth: { configurable: true, value: 96 },
+          offsetHeight: { configurable: true, value: 40 },
+        });
+      });
+
+      // On /task/:id no primary nav tab is active, so indicator starts hidden
+      expect(nav.style.getPropertyValue('--selection-opacity')).toBe('0');
+
+      // Make TaskDetail dirty
+      fireEvent.click(screen.getByRole('button', { name: '编辑待办' }));
+      fireEvent.change(screen.getByRole('textbox', { name: '待办标题' }), { target: { value: '未保存草稿' } });
+
+      // Pointer click sidebar "设置" -> blocked by useBlocker
+      const settingsLink = screen.getByRole('link', { name: '设置' });
+      fireEvent.pointerDown(settingsLink, { button: 0, clientX: 348, clientY: 20, pointerId: 1 });
+      fireEvent.pointerUp(nav, { clientX: 348, clientY: 20, pointerId: 1 });
+
+      const navDialog = await screen.findByRole('alertdialog', { name: '放弃未保存的修改？' });
+      // Indicator must not remain stuck on "设置"
+      expect(nav.style.getPropertyValue('--selection-opacity')).toBe('0');
+
+      // Choose "继续编辑" -> still on TaskDetail and indicator remains off "设置"
+      fireEvent.click(within(navDialog).getByRole('button', { name: '继续编辑' }));
+      expect(screen.queryByRole('alertdialog', { name: '放弃未保存的修改？' })).not.toBeInTheDocument();
+      expect(nav.style.getPropertyValue('--selection-opacity')).toBe('0');
+
+      // Now click "设置" again and choose "放弃修改" -> indicator moves onto "设置"
+      fireEvent.pointerDown(settingsLink, { button: 0, clientX: 348, clientY: 20, pointerId: 2 });
+      fireEvent.pointerUp(nav, { clientX: 348, clientY: 20, pointerId: 2 });
+      const discardDialog = await screen.findByRole('alertdialog', { name: '放弃未保存的修改？' });
+      fireEvent.click(within(discardDialog).getByRole('button', { name: '放弃修改' }));
+
+      await screen.findByText('应用设置页');
+      expect(settingsLink).toHaveAttribute('aria-current', 'page');
+      expect(nav.style.getPropertyValue('--selection-opacity')).toBe('1');
+      expect(nav.style.getPropertyValue('--selection-x')).toBe('300px');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

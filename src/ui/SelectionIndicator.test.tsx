@@ -81,3 +81,57 @@ it('keeps a plain activation on its pressed tab when WebKit reports a zero-coord
   fireEvent.pointerUp(screen.getByTestId('nav'), { clientX: 0, clientY: 0, pointerId: 1 });
   expect(screen.getByText('Page 3')).toBeVisible();
 });
+
+it('restores the indicator to the real active tab when navigation is blocked', () => {
+  function BlockedScene({ activeIndex }: { activeIndex: number | null }) {
+    const ref = useRef<HTMLElement>(null);
+    useSelectionIndicator(ref, `${activeIndex ?? 'none'}:false`, () => {
+      // Simulate a blocked navigation that declines to change the active route
+    });
+    return (
+      <nav ref={ref} data-testid="nav">
+        {[0, 1, 2].map(index => (
+          <button
+            key={index}
+            className="workspace-nav-link"
+            data-index={index}
+            aria-current={index === activeIndex ? 'page' : undefined}
+            ref={node => {
+              if (node) {
+                Object.defineProperties(node, {
+                  offsetLeft: { configurable: true, value: index * 100 },
+                  offsetTop: { configurable: true, value: 0 },
+                  offsetWidth: { configurable: true, value: 96 },
+                  offsetHeight: { configurable: true, value: 40 },
+                });
+              }
+            }}
+          >
+            Tab {index}
+          </button>
+        ))}
+      </nav>
+    );
+  }
+
+  const { rerender } = render(<BlockedScene activeIndex={0} />);
+  const nav = screen.getByTestId('nav');
+  expect(nav.style.getPropertyValue('--selection-x')).toBe('0px');
+
+  fireEvent.pointerDown(screen.getByText('Tab 2'), { button: 0, clientX: 248, clientY: 20, pointerId: 1 });
+  fireEvent.pointerUp(nav, { clientX: 248, clientY: 20, pointerId: 1 });
+  act(() => { vi.runAllTimers(); });
+
+  expect(nav.style.getPropertyValue('--selection-x')).toBe('0px');
+  expect(nav.style.getPropertyValue('--selection-opacity')).toBe('1');
+
+  // When no nav tab matches the current route (e.g. /task/:id), indicator hides again
+  rerender(<BlockedScene activeIndex={null} />);
+  expect(nav.style.getPropertyValue('--selection-opacity')).toBe('0');
+
+  fireEvent.pointerDown(screen.getByText('Tab 1'), { button: 0, clientX: 148, clientY: 20, pointerId: 2 });
+  fireEvent.pointerUp(nav, { clientX: 148, clientY: 20, pointerId: 2 });
+  act(() => { vi.runAllTimers(); });
+
+  expect(nav.style.getPropertyValue('--selection-opacity')).toBe('0');
+});
