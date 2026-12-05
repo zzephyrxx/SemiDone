@@ -23,6 +23,7 @@ import type { Task, Priority, UpdateTaskRequest } from '../types';
 import { useTaskStore } from '../store/taskStore';
 import DeleteConfirmDialog from './DeleteConfirmDialog';
 import DueDateDialog from './DueDateDialog';
+import AutosizeTextarea from './AutosizeTextarea';
 import { IsoPushPin } from './icons/IsoPushPin';
 import { useShallow } from 'zustand/react/shallow';
 
@@ -86,8 +87,8 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
     setShowDatePicker(false);
   };
 
-  const handleSave = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleSave = async (e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
     if (!editTitle.trim()) return;
 
     setIsSaving(true);
@@ -254,13 +255,24 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
               <div className="space-y-3">
                 {/* 标题编辑 */}
                 <div className="relative">
-                  <Type className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <input
-                    type="text"
+                  <Type className="pointer-events-none absolute left-3 top-3 z-[1] w-4 h-4 text-muted-foreground" />
+                  <AutosizeTextarea
                     aria-label="待办标题"
+                    rows={1}
+                    wrap="soft"
                     value={editTitle}
-                    onChange={(e) => setEditTitle(e.target.value)}
-                    className="task-title-input w-full pl-9 pr-3 py-2 font-medium bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+                    onChange={(e) => setEditTitle(e.target.value.replace(/[\r\n]+/g, ' '))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        if (!e.shiftKey && editTitle.trim() && !isSaving) {
+                          void handleSave(e);
+                        }
+                      }
+                    }}
+                    maxHeight={180}
+                    resetKey={`${task.id}:${isEditing}`}
+                    className="task-title-input task-detail-text w-full pl-9 pr-3 py-2 font-medium bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
                     placeholder="待办标题"
                     maxLength={100}
                     onClick={(e) => e.stopPropagation()}
@@ -269,12 +281,17 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
 
                 {/* 描述编辑 */}
                 <div className="relative">
-                  <FileText className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
-                  <textarea
+                  <FileText className="pointer-events-none absolute left-3 top-3 z-[1] w-4 h-4 text-muted-foreground" />
+                  <AutosizeTextarea
                     aria-label="待办描述"
                     value={editDescription}
                     onChange={(e) => setEditDescription(e.target.value)}
-                    className="task-description-input w-full pl-9 pr-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent resize-y min-h-16 max-h-[40vh]"
+                    wrap="soft"
+                    resizable
+                    minHeight={64}
+                    resetKey={`${task.id}:${isEditing}`}
+                    resizeHandleLabel="拖动调整待办描述高度"
+                    className="task-description-input task-detail-text w-full pl-9 pr-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent min-h-16 max-h-[40vh]"
                     placeholder="待办描述"
                     rows={2}
                     maxLength={500}

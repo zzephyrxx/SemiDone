@@ -100,3 +100,48 @@ it('sends an explicit deadline removal when clearing an existing deadline', asyn
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
   await waitFor(() => expect(updateTask).toHaveBeenCalledWith(task.id, expect.objectContaining({ clearDueDate: true, dueDate: undefined })));
 });
+
+it('shows a custom description resize handle in edit mode and resets manual height when leaving edit mode', async () => {
+  vi.stubGlobal('PointerEvent', MouseEvent);
+  const task: Task = {
+    id: 'resizable-detail',
+    title: '标题',
+    description: '简短描述',
+    completed: false,
+    priority: 'medium',
+    createdAt: '',
+    updatedAt: '',
+  };
+  useTaskStore.setState({ tasks: [task], updateTask: vi.fn().mockResolvedValue(undefined) });
+  render(
+    <MemoryRouter initialEntries={['/task/resizable-detail']}>
+      <Routes>
+        <Route path="/task/:id" element={<TaskDetail />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: '编辑待办' }));
+  const desc = screen.getByRole('textbox', { name: '待办描述' }) as HTMLTextAreaElement;
+  const handle = screen.getByRole('separator', { name: '拖动调整待办描述高度' });
+  expect(handle.querySelector('svg')).not.toBeNull();
+
+  Object.defineProperty(desc, 'scrollHeight', { configurable: true, value: 72 });
+  vi.spyOn(desc, 'getBoundingClientRect').mockReturnValue({ height: 72 } as DOMRect);
+
+  fireEvent.pointerDown(handle, { button: 0, clientY: 100 });
+  fireEvent(window, new MouseEvent('pointermove', { clientY: 220 }));
+  fireEvent(window, new MouseEvent('pointerup'));
+  expect(desc.style.height).toBe('192px');
+
+  // Typing shorter content must not shrink below manualHeight.
+  fireEvent.change(desc, { target: { value: '继续输入' } });
+  expect(desc.style.height).toBe('192px');
+
+  // Exiting and re-entering edit mode resets manualHeight.
+  fireEvent.click(screen.getByRole('button', { name: '取消' }));
+  fireEvent.click(screen.getByRole('button', { name: '编辑待办' }));
+  const reopenedDesc = screen.getByRole('textbox', { name: '待办描述' }) as HTMLTextAreaElement;
+  expect(reopenedDesc.style.height).not.toBe('192px');
+  vi.unstubAllGlobals();
+});

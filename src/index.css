@@ -203,6 +203,11 @@ body.transparent-mode .overflow-y-auto {
   background-color: rgba(255, 255, 255, 0.5);
 }
 
+::-webkit-scrollbar-corner,
+::-webkit-resizer {
+  background-color: transparent;
+}
+
 /* 深色主题日期/时间输入框图标修复 */
 .dark input[type="date"]::-webkit-calendar-picker-indicator,
 .dark input[type="time"]::-webkit-calendar-picker-indicator,
