@@ -82,21 +82,24 @@ it('keeps a plain activation on its pressed tab when WebKit reports a zero-coord
   expect(screen.getByText('Page 3')).toBeVisible();
 });
 
-it('restores the indicator to the real active tab when navigation is blocked', () => {
-  function BlockedScene({ activeIndex }: { activeIndex: number | null }) {
+it('does not bounce back to the previous tab when router transition commits asynchronously after pointerup', () => {
+  function DeferredRouterScene() {
     const ref = useRef<HTMLElement>(null);
-    useSelectionIndicator(ref, `${activeIndex ?? 'none'}:false`, () => {
-      // Simulate a blocked navigation that declines to change the active route
+    const [selected, setSelected] = useState(0);
+    useSelectionIndicator(ref, `${selected}|unblocked:false`, (item) => {
+      const next = Number(item.dataset.index);
+      // Simulate React Router Data Router startTransition committing after a delay
+      setTimeout(() => setSelected(next), 32);
     });
     return (
       <nav ref={ref} data-testid="nav">
-        {[0, 1, 2].map(index => (
+        {[0, 1, 2, 3].map((index) => (
           <button
             key={index}
             className="workspace-nav-link"
             data-index={index}
-            aria-current={index === activeIndex ? 'page' : undefined}
-            ref={node => {
+            aria-current={index === selected ? 'page' : undefined}
+            ref={(node) => {
               if (node) {
                 Object.defineProperties(node, {
                   offsetLeft: { configurable: true, value: index * 100 },
@@ -114,24 +117,78 @@ it('restores the indicator to the real active tab when navigation is blocked', (
     );
   }
 
+  render(<DeferredRouterScene />);
+  const nav = screen.getByTestId('nav');
+  expect(nav.style.getPropertyValue('--selection-x')).toBe('0px');
+
+  fireEvent.pointerDown(screen.getByText('Tab 2'), { button: 0, clientX: 248, clientY: 20, pointerId: 1 });
+  fireEvent.pointerUp(nav, { clientX: 248, clientY: 20, pointerId: 1 });
+  expect(nav.style.getPropertyValue('--selection-x')).toBe('200px');
+
+  // After 0ms macrotask (before the async transition commits), indicator MUST NOT snap back to Tab 0!
+  act(() => { vi.advanceTimersByTime(10); });
+  expect(nav.style.getPropertyValue('--selection-x')).toBe('200px');
+
+  // Once the transition commits, indicator remains smoothly at Tab 2
+  act(() => { vi.advanceTimersByTime(30); });
+  expect(screen.getByText('Tab 2')).toHaveAttribute('aria-current', 'page');
+  expect(nav.style.getPropertyValue('--selection-x')).toBe('200px');
+});
+
+it('restores the indicator to the real active tab when navigation is blocked via blockerStateKey', () => {
+  function BlockedScene({ activeIndex }: { activeIndex: number | null }) {
+    const ref = useRef<HTMLElement>(null);
+    const [blockerState, setBlockerState] = useState<'unblocked' | 'blocked'>('unblocked');
+    useSelectionIndicator(ref, `${activeIndex ?? 'none'}|${blockerState}:false`, () => {
+      // Simulate Data Router useBlocker transitioning from unblocked -> blocked
+      setBlockerState('blocked');
+    });
+    return (
+      <>
+        <button type="button" onClick={() => setBlockerState('unblocked')}>ResetBlocker</button>
+        <nav ref={ref} data-testid="nav">
+          {[0, 1, 2].map(index => (
+            <button
+              key={index}
+              className="workspace-nav-link"
+              data-index={index}
+              aria-current={index === activeIndex ? 'page' : undefined}
+              ref={node => {
+                if (node) {
+                  Object.defineProperties(node, {
+                    offsetLeft: { configurable: true, value: index * 100 },
+                    offsetTop: { configurable: true, value: 0 },
+                    offsetWidth: { configurable: true, value: 96 },
+                    offsetHeight: { configurable: true, value: 40 },
+                  });
+                }
+              }}
+            >
+              Tab {index}
+            </button>
+          ))}
+        </nav>
+      </>
+    );
+  }
+
   const { rerender } = render(<BlockedScene activeIndex={0} />);
   const nav = screen.getByTestId('nav');
   expect(nav.style.getPropertyValue('--selection-x')).toBe('0px');
 
   fireEvent.pointerDown(screen.getByText('Tab 2'), { button: 0, clientX: 248, clientY: 20, pointerId: 1 });
   fireEvent.pointerUp(nav, { clientX: 248, clientY: 20, pointerId: 1 });
-  act(() => { vi.runAllTimers(); });
 
   expect(nav.style.getPropertyValue('--selection-x')).toBe('0px');
   expect(nav.style.getPropertyValue('--selection-opacity')).toBe('1');
 
-  // When no nav tab matches the current route (e.g. /task/:id), indicator hides again
+  // Reset blocker and switch to a route without an active tab (e.g. /task/:id)
+  fireEvent.click(screen.getByText('ResetBlocker'));
   rerender(<BlockedScene activeIndex={null} />);
   expect(nav.style.getPropertyValue('--selection-opacity')).toBe('0');
 
   fireEvent.pointerDown(screen.getByText('Tab 1'), { button: 0, clientX: 148, clientY: 20, pointerId: 2 });
   fireEvent.pointerUp(nav, { clientX: 148, clientY: 20, pointerId: 2 });
-  act(() => { vi.runAllTimers(); });
 
   expect(nav.style.getPropertyValue('--selection-opacity')).toBe('0');
 });
