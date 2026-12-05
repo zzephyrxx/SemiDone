@@ -54,6 +54,12 @@ html[data-ui-motion='false'] .ui-selection-host[data-nav-pressed='true'] { --sel
 .ui-overlay-dialog--date .due-date-picker svg { width: 14.4px; height: 14.4px; }
 .ui-overlay--anchored { display: block; }
 .ui-overlay--anchored .ui-overlay-dialog { position: fixed; width: calc(100% - 32px); }
+.ui-overlay.ui-overlay--popover,
+html[data-liquid-glass-dialogs='true'] .ui-overlay.ui-overlay--popover,
+html.dark[data-liquid-glass-dialogs='true'] .ui-overlay.ui-overlay--popover,
+html[data-theme='dark'][data-liquid-glass-dialogs='true'] .ui-overlay.ui-overlay--popover { background: transparent !important; }
+.ui-overlay--anchored .ui-overlay-dialog.ui-overlay-dialog--priority { width: max-content; min-width: 112px; max-width: 164px; }
+.ui-overlay-dialog.ui-overlay-dialog--priority > .ui-surface { border-radius: 12px; box-shadow: 0 8px 24px hsl(var(--foreground) / .12); }
 .ui-overlay-dialog.ui-overlay-dialog--recurrence { max-width: 340px; overflow-y: auto; }
 .ui-overlay-dialog.ui-overlay-dialog--pomodoro { max-width: 248px; overflow-y: auto; }
 .ui-overlay-dialog--pomodoro .ui-surface[data-material='solid'] { background: hsl(var(--card)); }

@@ -1,10 +1,12 @@
 import { Surface } from '../ui/Surface';
+import { Overlay } from '../ui/Overlay';
 import React, { useState, useRef, useEffect, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow, isBefore, startOfDay } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
 import {
   Calendar,
+  Check,
   Clock,
   Edit3,
   Trash2,
@@ -51,10 +53,13 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
   const [editPriority, setEditPriority] = useState<Priority>(task.priority);
   const [editDueDate, setEditDueDate] = useState(task.dueDate || '');
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showPriorityMenu, setShowPriorityMenu] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const datePickerBtnRef = useRef<HTMLButtonElement>(null);
+  const priorityBtnRef = useRef<HTMLButtonElement>(null);
   const datePickerId = useId();
+  const priorityMenuId = useId();
 
   // Reset editing state when this task is no longer being edited
   useEffect(() => {
@@ -64,8 +69,16 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
       setEditDescription(task.description || '');
       setEditPriority(task.priority);
       setEditDueDate(task.dueDate || '');
+    } else {
+      setShowPriorityMenu(false);
     }
   }, [isEditing, task.title, task.description, task.priority, task.dueDate]);
+
+  useEffect(() => {
+    if (task.completed) {
+      setShowPriorityMenu(false);
+    }
+  }, [task.completed]);
 
   const handleToggleComplete = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -377,7 +390,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                 </div>
 
                 {/* 右侧信息区域 */}
-                <div className="ml-4 flex-shrink-0 flex items-center space-x-2">
+                <div className="task-card-top-right ml-4 flex-shrink-0 flex items-center space-x-2">
                   {/* 完成状态指示器 */}
                   {task.completed && (
                     <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-200 shadow-sm">
@@ -385,17 +398,30 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                     </span>
                   )}
 
-                  {/* 优先级标识 */}
+                  {/* 优先级标识（未完成待办可点击快速修改） */}
                   {!task.completed && task.priority && (
-                    <div className={`
-                      flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium border transition-all duration-200
-                      ${getPriorityBg(task.priority)}
-                    `}>
+                    <button
+                      ref={priorityBtnRef}
+                      type="button"
+                      aria-haspopup="menu"
+                      aria-expanded={showPriorityMenu}
+                      aria-controls={showPriorityMenu ? priorityMenuId : undefined}
+                      aria-label={`优先级：${getPriorityLabel(task.priority)}，点击修改`}
+                      title="点击修改优先级"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowPriorityMenu((open) => !open);
+                      }}
+                      className={`
+                        task-card-priority flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium border transition-all duration-200
+                        ${getPriorityBg(task.priority)}
+                      `}
+                    >
                       <Flag className={`w-4 h-4 ${getPriorityColor(task.priority)}`} />
                       <span className={getPriorityColor(task.priority)}>
                         {getPriorityLabel(task.priority)}
                       </span>
-                    </div>
+                    </button>
                   )}
                 </div>
               </div>
@@ -495,6 +521,54 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
         </button>
       )}
     </Surface>
+      {/* Priority Quick-Switch Popover */}
+      <Overlay
+        label="更改优先级"
+        open={showPriorityMenu && !task.completed && !isEditing}
+        onClose={() => setShowPriorityMenu(false)}
+        returnFocus={priorityBtnRef}
+        anchor={priorityBtnRef}
+        overlayClassName="ui-overlay--popover"
+        dialogClassName="ui-overlay-dialog--priority"
+      >
+        <div
+          id={priorityMenuId}
+          role="menu"
+          aria-label="选择优先级"
+          className="task-priority-menu p-1.5 flex flex-col gap-1"
+        >
+          {(['high', 'medium', 'low'] as Priority[]).map((p) => {
+            const active = task.priority === p;
+            return (
+              <button
+                key={p}
+                type="button"
+                role="menuitemradio"
+                aria-checked={active}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowPriorityMenu(false);
+                  if (p !== task.priority) {
+                    void updateTask(task.id, { priority: p });
+                  }
+                }}
+                className={`task-priority-option flex items-center justify-between gap-2 w-full px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  active
+                    ? `${getPriorityBg(p)} ${getPriorityColor(p)}`
+                    : 'text-foreground hover:bg-accent'
+                }`}
+              >
+                <span className="flex items-center gap-1.5">
+                  <Flag className={`w-3.5 h-3.5 ${getPriorityColor(p)}`} />
+                  <span>{getPriorityLabel(p)}</span>
+                </span>
+                {active && <Check className={`w-3.5 h-3.5 ${getPriorityColor(p)}`} />}
+              </button>
+            );
+          })}
+        </div>
+      </Overlay>
+
       {/* Delete Confirmation Dialog */}
       <DeleteConfirmDialog
         isOpen={showDeleteDialog}
