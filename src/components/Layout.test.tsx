@@ -186,13 +186,24 @@ describe('Layout header', () => {
     expect(screen.getByRole('link', { name: '待办' })).not.toHaveAttribute('aria-current');
   });
 
-  it('rotates the bar-mode quote every five seconds', () => {
+  it('rotates the bar-mode quote every five seconds with roller transition', () => {
     render(<MemoryRouter><Layout /></MemoryRouter>);
+    const quoteEl = screen.getByLabelText('励志短语');
     expect(screen.getByText('第一条名言')).toBeVisible();
+    expect(quoteEl).toHaveAttribute('data-rolling', 'false');
+    expect(quoteEl).toHaveAttribute('title', '第一条名言');
 
     act(() => vi.advanceTimersByTime(5000));
 
+    expect(quoteEl).toHaveAttribute('data-rolling', 'true');
+    expect(quoteEl).toHaveAttribute('title', '第二条名言');
+    expect(quoteEl.querySelector('[data-quote-track="leaving"]')).toHaveTextContent('第一条名言');
+    expect(quoteEl.querySelector('[data-quote-track="entering"]')).toHaveTextContent('第二条名言');
     expect(screen.getByText('第二条名言')).toBeVisible();
+
+    act(() => vi.advanceTimersByTime(360));
+    expect(quoteEl).toHaveAttribute('data-rolling', 'false');
+    expect(quoteEl.querySelector('[data-quote-track="leaving"]')).not.toBeInTheDocument();
   });
 
   it('keeps the calendar destination accessible without a hover tooltip', () => {

@@ -1,6 +1,13 @@
-import { leaveWindowMode, enterWindowMode, prepareWindowExpansion, waitForWindowLayout, finishWindowTransition, canAnimateWindow, waitForFloatingLogo, revealFloatingLogo } from '../services/windowModeTransition';
+import {
+  canAnimateWindow,
+  enterWindowMode,
+  finishWindowTransition,
+  leaveWindowMode,
+  prepareWindowCollapse,
+  prepareWindowExpansion,
+} from '../services/windowModeTransition';
 import { isAppStore } from '../platform/distribution';
-import { FULL_WINDOW_SIZE, FULL_WINDOW_MINIMUM, isMacOS } from '../platform/runtime';
+import { FULL_WINDOW_SIZE, FULL_WINDOW_MINIMUM } from '../platform/runtime';
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import type { LiquidGlassSettings, ZenModeSettings, Settings, Theme } from '../types';
@@ -368,18 +375,12 @@ export const useSettingsStore = create<SettingsState>()(devtools(
           const { getCurrentWindow, LogicalSize } = await import('@tauri-apps/api/window');
           const appWindow = getCurrentWindow();
           
-          const animated = isMacOS && currentSettings.animationsEnabled !== false;
+          const animated = canAnimateWindow(currentSettings.animationsEnabled !== false);
           const resize = (width: number, height: number) => appWindow.setSize(new LogicalSize(width, height));
-          const transitioning = newCollapsedState ? await leaveWindowMode(animated, currentSettings.useCapsuleMode ? 'floating' : 'bar') : canAnimateWindow(animated);
-          if (!newCollapsedState) {
-            await prepareWindowExpansion(currentSettings.collapseMode);
-            // Publish the destination before enlarging the WebView: the floating
-            // component must release its white backing while still hidden.
-            set({ settings: { ...currentSettings, isCollapsed: false, collapseMode: 'expanded', isEdgeSnapped: false } });
-            await waitForWindowLayout();
-          }
-          let newCollapseMode: import('../types').CollapseMode;
-          
+          const newCollapseMode: import('../types').CollapseMode = newCollapsedState
+            ? (currentSettings.useCapsuleMode ? 'floating' : 'bar')
+            : 'expanded';
+
           if (newCollapsedState) {
             // 折叠前先保存当前窗口尺寸（如果是展开状态）
             if (currentSettings.collapseMode === 'expanded') {
@@ -397,9 +398,12 @@ export const useSettingsStore = create<SettingsState>()(devtools(
                 console.error('保存当前尺寸失败:', error);
               }
             }
-            
-            // 根据胶囊模式设置选择折叠方式
-            newCollapseMode = currentSettings.useCapsuleMode ? 'floating' : 'bar';
+
+            if (animated) {
+              await leaveWindowMode(true, newCollapseMode);
+            } else if (isAppStore) {
+              await prepareWindowCollapse(newCollapseMode);
+            }
 
             let collapsedWidth: number;
             let collapsedHeight: number;
@@ -431,8 +435,10 @@ export const useSettingsStore = create<SettingsState>()(devtools(
               fixedWindowSizeConstraints(collapsedWidth, collapsedHeight),
             );
           } else {
-            // 展开模式：恢复保存的尺寸
-            newCollapseMode = 'expanded';
+            // 展开模式：先收束并进入原生隐藏遮罩态，再调整窗口到主窗口尺寸，最后挂载完整主界面
+            if (animated || isAppStore) {
+              await prepareWindowExpansion(currentSettings.collapseMode, animated);
+            }
 
             // 折叠态的 min/max 相同，必须先完整解除再放大窗口。
             await appWindow.setSizeConstraints(null);
@@ -451,27 +457,19 @@ export const useSettingsStore = create<SettingsState>()(devtools(
             await appWindow.setSizeConstraints(EXPANDED_WINDOW_SIZE_CONSTRAINTS);
           }
           
-          // 更新状态
+          // 窗口尺寸与约束调整完毕后再切换 DOM：避免在 60x60 小视口内强排首页，也不再阻塞等待 WebGL
           const newSettings = { 
             ...currentSettings, 
             isCollapsed: newCollapsedState,
             collapseMode: newCollapseMode,
             isEdgeSnapped: false // 重置吸附状态
           };
-          const logoReady = isAppStore && transitioning && currentSettings.floatingBallAnimationEnabled !== false && newCollapsedState && newCollapseMode === 'floating'
-            ? waitForFloatingLogo() : null;
           set({ settings: newSettings });
-          if (transitioning || !newCollapsedState) {
-            if (newCollapsedState && newCollapseMode === 'floating') {
-              if (logoReady) {
-                await logoReady;
-                await revealFloatingLogo();
-              } else {
-                await enterWindowMode('floating', false);
-              }
-            } else {
-              await enterWindowMode(newCollapsedState ? 'expanded' : currentSettings.collapseMode, transitioning);
-            }
+          if (animated || isAppStore) {
+            await enterWindowMode(
+              newCollapsedState ? 'expanded' : currentSettings.collapseMode,
+              animated,
+            );
           }
           
           // 异步保存到后端

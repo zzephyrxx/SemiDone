@@ -27,20 +27,91 @@ pub async fn set_native_zen_panel(window: tauri::WebviewWindow, payload: Option<
     { let _ = (window, payload); Ok(()) }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WindowExpansionPhase {
+    Prepare,
+    Reveal,
+    Reset,
+    Collapse,
+    LogoReveal,
+}
+
+impl WindowExpansionPhase {
+    fn parse(phase: &str) -> Result<Self, String> {
+        match phase {
+            "prepare" => Ok(Self::Prepare),
+            "reveal" => Ok(Self::Reveal),
+            "reset" => Ok(Self::Reset),
+            "collapse" => Ok(Self::Collapse),
+            "logo-reveal" => Ok(Self::LogoReveal),
+            _ => Err("无效的窗口展开阶段".into()),
+        }
+    }
+
+    #[cfg(any(all(target_os = "macos", feature = "app-store"), test))]
+    fn as_ffi_code(self) -> u32 {
+        match self {
+            Self::Prepare => 0,
+            Self::Reveal => 1,
+            Self::Reset => 2,
+            Self::Collapse => 3,
+            Self::LogoReveal => 4,
+        }
+    }
+}
+
+fn clamp_expansion_duration_ms(duration_ms: u32) -> f64 {
+    duration_ms.min(400) as f64
+}
+
+#[cfg(any(all(target_os = "macos", not(feature = "app-store")), test))]
+#[derive(Default)]
+struct DesktopWindowAlphaGuard {
+    saved_alpha: std::collections::HashMap<usize, f64>,
+}
+
+#[cfg(any(all(target_os = "macos", not(feature = "app-store")), test))]
+impl DesktopWindowAlphaGuard {
+    /// Returns the target `NSWindow.alphaValue` to apply, if any.
+    fn apply(
+        &mut self,
+        window_key: usize,
+        phase: WindowExpansionPhase,
+        current_alpha: f64,
+    ) -> Option<f64> {
+        match phase {
+            WindowExpansionPhase::Prepare => {
+                self.saved_alpha.entry(window_key).or_insert_with(|| {
+                    if current_alpha.is_finite() && current_alpha > 0.0 {
+                        current_alpha.min(1.0)
+                    } else {
+                        1.0
+                    }
+                });
+                Some(0.0)
+            }
+            WindowExpansionPhase::Reveal
+            | WindowExpansionPhase::LogoReveal
+            | WindowExpansionPhase::Reset => self.saved_alpha.remove(&window_key),
+            WindowExpansionPhase::Collapse => None,
+        }
+    }
+}
+
+#[cfg(all(target_os = "macos", not(feature = "app-store")))]
+fn desktop_alpha_guard() -> &'static Mutex<DesktopWindowAlphaGuard> {
+    static GUARD: std::sync::OnceLock<Mutex<DesktopWindowAlphaGuard>> = std::sync::OnceLock::new();
+    GUARD.get_or_init(|| Mutex::new(DesktopWindowAlphaGuard::default()))
+}
+
 #[tauri::command]
 pub async fn set_window_expansion_phase(
     window: tauri::WebviewWindow,
     phase: String,
     duration_ms: u32,
 ) -> Result<(), String> {
-    let action = match phase.as_str() {
-        "prepare" => 0,
-        "reveal" => 1,
-        "reset" => 2,
-        "collapse" => 3,
-        "logo-reveal" => 4,
-        _ => return Err("无效的窗口展开阶段".into()),
-    };
+    let parsed = WindowExpansionPhase::parse(&phase)?;
+    let clamped_duration_ms = clamp_expansion_duration_ms(duration_ms);
     #[cfg(all(target_os = "macos", feature = "app-store"))]
     {
         unsafe extern "C" {
@@ -50,6 +121,7 @@ pub async fn set_window_expansion_phase(
                 duration_ms: f64,
             );
         }
+        let action = parsed.as_ffi_code();
         let (send, receive) = std::sync::mpsc::channel();
         let target = window.clone();
         window
@@ -62,7 +134,7 @@ pub async fn set_window_expansion_phase(
                             semidone_window_expansion(
                                 pointer.cast(),
                                 action,
-                                duration_ms.min(400) as f64,
+                                clamped_duration_ms,
                             )
                         };
                     });
@@ -73,9 +145,47 @@ pub async fn set_window_expansion_phase(
             .recv_timeout(std::time::Duration::from_secs(2))
             .map_err(|error| error.to_string())?
     }
-    #[cfg(not(all(target_os = "macos", feature = "app-store")))]
+    #[cfg(all(target_os = "macos", not(feature = "app-store")))]
     {
-        let _ = (window, action, duration_ms);
+        let _ = clamped_duration_ms;
+        let (send, receive) = std::sync::mpsc::channel();
+        let target = window.clone();
+        window
+            .run_on_main_thread(move || {
+                let result = target
+                    .ns_window()
+                    .map_err(|error| error.to_string())
+                    .and_then(|pointer| {
+                        let native = unsafe {
+                            (pointer as *const objc2_app_kit::NSWindow).as_ref()
+                        }
+                        .ok_or_else(|| "macOS 窗口不可用".to_string())?;
+                        let current_alpha = native.alphaValue();
+                        let next_alpha = desktop_alpha_guard()
+                            .lock()
+                            .map_err(|error| error.to_string())?
+                            .apply(pointer as usize, parsed, current_alpha);
+                        if let Some(alpha) = next_alpha {
+                            native.setAlphaValue(alpha);
+                            if alpha > 0.0 {
+                                native.invalidateShadow();
+                            }
+                        }
+                        Ok(())
+                    });
+                let _ = send.send(result);
+            })
+            .map_err(|error| error.to_string())?;
+        receive
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .map_err(|error| error.to_string())?
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        // Windows transparent WebView2 uses DirectComposition; CSS `switching`
+        // hides content cleanly without touching HWND visibility (which flickers
+        // the taskbar and fights WindowPinning) or WS_EX_LAYERED.
+        let _ = (window, parsed, clamped_duration_ms);
         Ok(())
     }
 }
@@ -798,9 +908,82 @@ pub async fn set_data_dir(
 
 #[cfg(test)]
 mod tests {
-    use super::migrate_core_data_files;
+    use super::{
+        clamp_expansion_duration_ms, migrate_core_data_files, DesktopWindowAlphaGuard,
+        WindowExpansionPhase,
+    };
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn window_expansion_phase_parses_known_phases_and_clamps_duration() {
+        assert_eq!(
+            WindowExpansionPhase::parse("prepare").unwrap().as_ffi_code(),
+            0
+        );
+        assert_eq!(
+            WindowExpansionPhase::parse("reveal").unwrap().as_ffi_code(),
+            1
+        );
+        assert_eq!(
+            WindowExpansionPhase::parse("reset").unwrap().as_ffi_code(),
+            2
+        );
+        assert_eq!(
+            WindowExpansionPhase::parse("collapse").unwrap().as_ffi_code(),
+            3
+        );
+        assert_eq!(
+            WindowExpansionPhase::parse("logo-reveal")
+                .unwrap()
+                .as_ffi_code(),
+            4
+        );
+        assert!(WindowExpansionPhase::parse("unknown").is_err());
+        assert_eq!(clamp_expansion_duration_ms(0), 0.0);
+        assert_eq!(clamp_expansion_duration_ms(185), 185.0);
+        assert_eq!(clamp_expansion_duration_ms(999), 400.0);
+    }
+
+    #[test]
+    fn desktop_window_alpha_guard_hides_and_restores_without_losing_original_alpha() {
+        let mut guard = DesktopWindowAlphaGuard::default();
+        let window_key = 0x1234usize;
+
+        // Happy path: prepare -> reveal -> idempotent reset.
+        assert_eq!(
+            guard.apply(window_key, WindowExpansionPhase::Prepare, 0.95),
+            Some(0.0)
+        );
+        // Repeated prepare while already hidden must keep original alpha (0.95), not 0.0.
+        assert_eq!(
+            guard.apply(window_key, WindowExpansionPhase::Prepare, 0.0),
+            Some(0.0)
+        );
+        assert_eq!(
+            guard.apply(window_key, WindowExpansionPhase::Collapse, 0.0),
+            None
+        );
+        assert_eq!(
+            guard.apply(window_key, WindowExpansionPhase::Reveal, 0.0),
+            Some(0.95)
+        );
+        // Subsequent reset is a safe no-op once already restored.
+        assert_eq!(
+            guard.apply(window_key, WindowExpansionPhase::Reset, 0.95),
+            None
+        );
+
+        // Error recovery: if reveal never ran, reset restores alpha safely; non-positive initial alpha falls back to 1.0.
+        assert_eq!(
+            guard.apply(window_key, WindowExpansionPhase::Prepare, 0.0),
+            Some(0.0)
+        );
+        assert_eq!(
+            guard.apply(window_key, WindowExpansionPhase::Reset, 0.0),
+            Some(1.0)
+        );
+    }
 
     #[test]
     fn data_directory_migration_moves_usage_with_tasks_and_settings() {

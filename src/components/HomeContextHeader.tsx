@@ -1,5 +1,6 @@
 import { useRotatingQuote } from '../hooks/useRotatingQuote';
 import { useSettingsStore } from '../store/settingsStore';
+import RotatingQuote from './RotatingQuote';
 
 export default function HomeContextHeader() {
   const theme = useSettingsStore(state => state.settings.theme);
@@ -8,6 +9,6 @@ export default function HomeContextHeader() {
   const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   return <header className="home-context-row">
     <time dateTime={date}>{new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(now)}</time>
-    <p key={quote} className="home-quote" aria-label="励志短语" title={quote}>{quote}</p>
+    <RotatingQuote quote={quote} className="home-quote" align="right" aria-label="励志短语" />
   </header>;
 }

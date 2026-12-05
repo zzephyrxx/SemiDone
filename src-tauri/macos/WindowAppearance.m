@@ -82,7 +82,10 @@ void semidone_window_expansion(void *pointer, unsigned int phase, double duratio
     if (!content || !shape) return;
     if (phase == 0) {
         shape.expansionSourceSize = content.bounds.size;
-        if (!shape.expansionHidden) shape.expansionSourceAlpha = window.alphaValue;
+        if (!shape.expansionHidden) {
+            CGFloat currentAlpha = window.alphaValue;
+            shape.expansionSourceAlpha = currentAlpha > 0 ? currentAlpha : 1.0;
+        }
         shape.expansionHidden = YES;
         // Hide the complete window, including the WebView's opaque backing and
         // native shadow, while the destination renderer is being prepared.
@@ -129,26 +132,29 @@ void semidone_window_expansion(void *pointer, unsigned int phase, double duratio
         animation.fromValue = (__bridge id)path;
         animation.toValue = (__bridge id)mask.path;
         animation.duration = MIN(durationMs, 400) / 1000;
-        animation.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        animation.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.22f :1.0f :0.36f :1.0f];
         [mask addAnimation:animation forKey:@"SemiDoneExpand"];
         CGPathRelease(path);
     } else if (phase == 1 && durationMs > 0) {
         CGRect bounds = content.layer.bounds;
-        CGFloat inset = SD_CLIP_INSET;
         NSSize source = shape.expansionSourceSize;
-        CGRect from = CGRectMake(inset, inset,
-            MAX(0, MIN(source.width, bounds.size.width) - inset * 2),
-            MAX(0, MIN(source.height, bounds.size.height) - inset * 2));
-        if (!content.layer.isGeometryFlipped) from.origin.y = CGRectGetMaxY(bounds) - from.size.height - inset;
-        CGFloat radius = source.width <= 80 ? SD_FLOATING_RADIUS : SD_BAR_RADIUS;
-        CGPathRef path = CGPathCreateWithRoundedRect(from, radius, radius, NULL);
-        CABasicAnimation *animation = [CABasicAnimation animationWithKeyPath:@"path"];
-        animation.fromValue = (__bridge id)path;
-        animation.toValue = (__bridge id)mask.path;
-        animation.duration = MIN(durationMs, 400) / 1000;
-        animation.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
-        [mask addAnimation:animation forKey:@"SemiDoneExpand"];
-        CGPathRelease(path);
+        BOOL grew = bounds.size.width > source.width + 1.0 || bounds.size.height > source.height + 1.0;
+        if (grew) {
+            CGFloat inset = SD_CLIP_INSET;
+            CGRect from = CGRectMake(inset, inset,
+                MAX(0, MIN(source.width, bounds.size.width) - inset * 2),
+                MAX(0, MIN(source.height, bounds.size.height) - inset * 2));
+            if (!content.layer.isGeometryFlipped) from.origin.y = CGRectGetMaxY(bounds) - from.size.height - inset;
+            CGFloat radius = source.width <= 80 ? SD_FLOATING_RADIUS : SD_BAR_RADIUS;
+            CGPathRef path = CGPathCreateWithRoundedRect(from, radius, radius, NULL);
+            CABasicAnimation *animation = [CABasicAnimation animationWithKeyPath:@"path"];
+            animation.fromValue = (__bridge id)path;
+            animation.toValue = (__bridge id)mask.path;
+            animation.duration = MIN(durationMs, 400) / 1000;
+            animation.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.22f :1.0f :0.36f :1.0f];
+            [mask addAnimation:animation forKey:@"SemiDoneExpand"];
+            CGPathRelease(path);
+        }
     }
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
