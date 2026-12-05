@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <CoreText/CoreText.h>
 #import <WebKit/WebKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
@@ -17,6 +18,81 @@ static NSColor *SDColor(NSString *hex, CGFloat alpha) {
     if (![hex isKindOfClass:NSString.class] || hex.length != 7 || ![hex hasPrefix:@"#"] ||
         ![[NSScanner scannerWithString:[hex substringFromIndex:1]] scanHexInt:&value]) value = 0x0f172a;
     return [NSColor colorWithSRGBRed:((value >> 16) & 255) / 255.0 green:((value >> 8) & 255) / 255.0 blue:(value & 255) / 255.0 alpha:MAX(0, MIN(1, alpha))];
+}
+
+static NSDictionary<NSString *, NSFontDescriptor *> *SDBundledFontDescriptors(void) {
+    static NSDictionary<NSString *, NSFontDescriptor *> *fonts;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableDictionary<NSString *, NSFontDescriptor *> *descriptors = [NSMutableDictionary dictionary];
+        for (NSURL *url in [NSBundle.mainBundle URLsForResourcesWithExtension:@"woff2" subdirectory:@"ZenFonts"]) {
+            NSData *data = [NSData dataWithContentsOfURL:url];
+            if (!data) continue;
+            NSArray *faces = CFBridgingRelease(CTFontManagerCreateFontDescriptorsFromData((__bridge CFDataRef)data));
+            if (faces.firstObject) descriptors[url.lastPathComponent.stringByDeletingPathExtension] = faces.firstObject;
+        }
+        fonts = descriptors.copy;
+    });
+    return fonts;
+}
+
+static NSFont *SDFontFromDescriptor(NSFontDescriptor *descriptor, CGFloat size) {
+    return CFBridgingRelease(CTFontCreateWithFontDescriptor((__bridge CTFontDescriptorRef)descriptor, size, NULL));
+}
+
+static NSFont *SDSystemFont(NSArray<NSString *> *names, CGFloat size) {
+    for (NSString *name in names) {
+        NSFont *font = [NSFont fontWithName:name size:size];
+        if (font) return font;
+    }
+    return [NSFont systemFontOfSize:size];
+}
+
+static NSFont *SDLatinFont(NSString *choice, CGFloat size) {
+    if (!choice || [choice isEqualToString:@"system"]) return [NSFont systemFontOfSize:size];
+    if ([choice isEqualToString:@"system-classic"]) return SDSystemFont(@[@"Helvetica Neue", @"Helvetica", @"Arial"], size);
+    if ([choice isEqualToString:@"system-serif"]) return SDSystemFont(@[@"Georgia", @"Times New Roman"], size);
+    if ([choice isEqualToString:@"system-mono"]) return SDSystemFont(@[@"SF Mono", @"Menlo"], size);
+    NSFontDescriptor *descriptor = SDBundledFontDescriptors()[choice];
+    return descriptor ? SDFontFromDescriptor(descriptor, size) : [NSFont systemFontOfSize:size];
+}
+
+static NSArray<NSFont *> *SDChineseFonts(NSString *choice, CGFloat size) {
+    if (!choice || [choice isEqualToString:@"system"]) return @[];
+    if ([choice isEqualToString:@"heiti"]) return @[SDSystemFont(@[@"PingFang SC", @"Heiti SC"], size)];
+    if ([choice isEqualToString:@"kaiti"]) return @[SDSystemFont(@[@"Kaiti SC", @"STKaiti"], size)];
+    if ([choice isEqualToString:@"rounded"]) return @[SDSystemFont(@[@"Yuanti SC", @"PingFang SC"], size)];
+    if (![choice isEqualToString:@"lxgw-wenkai"]) return @[];
+    NSMutableArray<NSFont *> *fonts = [NSMutableArray array];
+    NSDictionary *descriptors = SDBundledFontDescriptors();
+    for (NSString *name in [[descriptors allKeys] sortedArrayUsingSelector:@selector(localizedStandardCompare:)].reverseObjectEnumerator) {
+        if ([name hasPrefix:@"lxgwwenkailite-regular-subset-"]) {
+            [fonts addObject:SDFontFromDescriptor(descriptors[name], size)];
+        }
+    }
+    [fonts addObject:SDSystemFont(@[@"Kaiti SC", @"STKaiti"], size)];
+    return fonts;
+}
+
+static NSAttributedString *SDTaskTitle(NSString *title, NSFont *latin, NSArray<NSFont *> *chinese, NSColor *color, BOOL done) {
+    NSMutableAttributedString *label = [[NSMutableAttributedString alloc] initWithString:title attributes:@{
+        NSFontAttributeName: latin, NSForegroundColorAttributeName: color,
+        NSStrikethroughStyleAttributeName: @(done ? NSUnderlineStyleSingle : NSUnderlineStyleNone)
+    }];
+    if (chinese.count == 0) return label;
+    NSCharacterSet *outsideLatin = latin.coveredCharacterSet.invertedSet;
+    [title enumerateSubstringsInRange:NSMakeRange(0, title.length)
+        options:NSStringEnumerationByComposedCharacterSequences
+        usingBlock:^(NSString *part, NSRange range, __unused NSRange enclosingRange, __unused BOOL *stop) {
+            if ([part rangeOfCharacterFromSet:outsideLatin].location == NSNotFound) return;
+            for (NSFont *font in chinese) {
+                if ([part rangeOfCharacterFromSet:font.coveredCharacterSet].location != NSNotFound) {
+                    [label addAttribute:NSFontAttributeName value:font range:range];
+                    break;
+                }
+            }
+        }];
+    return label;
 }
 
 @interface SDZenPanel : NSView
@@ -90,8 +166,9 @@ static NSColor *SDColor(NSString *hex, CGFloat alpha) {
             if ([control isKindOfClass:NSButton.class]) ((NSButton *)control).enabled = NO;
         }
         [self emit:action task:objc_getAssociatedObject(button, &SDTaskKey)];
-    }
-    else [self emit:action task:nil];
+    } else if ([action isEqualToString:@"subtasks"]) {
+        [self emit:action task:objc_getAssociatedObject(button, &SDTaskKey)];
+    } else [self emit:action task:nil];
 }
 - (void)mouseDown:(NSEvent *)event {
     NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
@@ -113,6 +190,7 @@ static NSColor *SDColor(NSString *hex, CGFloat alpha) {
     NSDictionary *appearance = state[@"appearance"] ?: @{};
     NSColor *text = SDColor(appearance[@"textColor"], 1);
     self.heading.textColor = text;
+    self.heading.font = SDLatinFont(state[@"brandFont"], 12);
     [self.toolbar makeObjectsPerformSelector:@selector(removeFromSuperview)];
     [self.toolbar removeAllObjects];
     NSArray *ids = @[@"settings", @"pin", @"exit", @"close"];
@@ -132,7 +210,12 @@ static NSColor *SDColor(NSString *hex, CGFloat alpha) {
         if ([source isKindOfClass:NSString.class]) {
             NSString *svg = [source stringByReplacingOccurrencesOfString:@"currentColor" withString:@"#000000"];
             NSImage *icon = [[NSImage alloc] initWithData:[svg dataUsingEncoding:NSUTF8StringEncoding]];
-            if (icon) { icon.template = YES; icon.size = NSMakeSize(i == 2 ? 20 : 16, i == 2 ? 20 : 16); button.image = icon; }
+            if (icon) {
+                CGFloat size = i == 2 ? 18 : 16;
+                icon.template = YES;
+                icon.size = NSMakeSize(size, size);
+                button.image = icon;
+            }
         }
         [self.toolbar addObject:button]; [self addSubview:button];
     }
@@ -142,24 +225,27 @@ static NSColor *SDColor(NSString *hex, CGFloat alpha) {
     NSArray *tasks = [state[@"tasks"] isKindOfClass:NSArray.class] ? state[@"tasks"] : @[];
     // The frontend already applies the 90–130% interface scale to 12–28px text.
     CGFloat fontSize = MAX(12 * .9, MIN(28 * 1.3, [appearance[@"fontSize"] doubleValue]));
+    NSDictionary *taskFont = state[@"taskFont"] ?: @{};
+    NSFont *latin = SDLatinFont(taskFont[@"en"], fontSize);
+    NSArray<NSFont *> *chinese = SDChineseFonts(taskFont[@"zh"], fontSize);
     CGFloat width = MAX(1, self.bounds.size.width - 18);
     self.contentWidth = width;
     CGFloat y = 0;
     for (NSDictionary *task in tasks) {
         NSString *title = [task[@"title"] isKindOfClass:NSString.class] ? task[@"title"] : @"";
-        NSTextField *label = [NSTextField wrappingLabelWithString:title];
-        label.font = [NSFont systemFontOfSize:fontSize]; label.textColor = text;
-        if ([task[@"done"] boolValue]) {
-            label.attributedStringValue = [[NSAttributedString alloc] initWithString:title attributes:@{
-                NSFontAttributeName: label.font, NSForegroundColorAttributeName: text,
-                NSStrikethroughStyleAttributeName: @(NSUnderlineStyleSingle)
-            }];
-        }
+        NSAttributedString *taskTitle = SDTaskTitle(title, latin, chinese, text, [task[@"done"] boolValue]);
+        NSTextField *label = [NSTextField wrappingLabelWithString:@""];
+        label.font = latin;
+        label.attributedStringValue = taskTitle;
         BOOL recurring = [task[@"recurring"] boolValue];
+        NSDictionary *subtasks = task[@"subtasks"];
+        NSString *caption = subtasks[@"caption"];
+        NSFont *capsuleFont = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightSemibold];
+        CGFloat capsuleWidth = caption ? ceil([caption sizeWithAttributes:@{NSFontAttributeName: capsuleFont}].width) + 16 : 0;
         CGFloat titleX = recurring ? 58 : 39;
-        CGFloat textWidth = MAX(30, width - titleX - 16);
-        CGFloat textHeight = ceil([title boundingRectWithSize:NSMakeSize(textWidth, CGFLOAT_MAX)
-            options:NSStringDrawingUsesLineFragmentOrigin attributes:@{NSFontAttributeName: label.font}].size.height);
+        CGFloat textWidth = MAX(30, width - titleX - 16 - capsuleWidth);
+        CGFloat textHeight = ceil([taskTitle boundingRectWithSize:NSMakeSize(textWidth, CGFLOAT_MAX)
+            options:NSStringDrawingUsesLineFragmentOrigin].size.height);
         CGFloat height = MAX(36, textHeight + 16);
         NSView *row = [[NSView alloc] initWithFrame:NSMakeRect(0, y, width, height)];
         row.wantsLayer = YES; row.layer.cornerRadius = 10;
@@ -178,6 +264,23 @@ static NSColor *SDColor(NSString *hex, CGFloat alpha) {
             repeat.toolTip = recurringLabel;
             [repeat setAccessibilityLabel:recurringLabel];
             [row addSubview:repeat];
+        }
+        if (caption) {
+            NSButton *capsule = [NSButton buttonWithTitle:caption target:self action:@selector(clicked:)];
+            capsule.identifier = @"subtasks";
+            capsule.bordered = NO;
+            capsule.attributedTitle = [[NSAttributedString alloc] initWithString:caption attributes:@{
+                NSFontAttributeName: capsuleFont, NSForegroundColorAttributeName: text
+            }];
+            capsule.toolTip = subtasks[@"label"];
+            capsule.accessibilityLabel = subtasks[@"label"];
+            capsule.enabled = ![task[@"busy"] boolValue];
+            capsule.wantsLayer = YES;
+            capsule.layer.backgroundColor = [text colorWithAlphaComponent:0.12].CGColor;
+            capsule.layer.cornerRadius = 10;
+            capsule.frame = NSMakeRect(width - capsuleWidth - 6, (height - 20) / 2, capsuleWidth, 20);
+            objc_setAssociatedObject(capsule, &SDTaskKey, task[@"id"], OBJC_ASSOCIATION_COPY_NONATOMIC);
+            [row addSubview:capsule];
         }
         [row addSubview:check]; [row addSubview:label]; [self.document addSubview:row];
         if ([task[@"done"] boolValue] && [state[@"motion"] boolValue]) {
@@ -222,6 +325,7 @@ bool semidone_set_zen_panel(void *pointer, const char *json) {
     if (!json) {
         [panel removeFromSuperview];
         webview.hidden = NO;
+        if (panel) [window makeFirstResponder:webview];
         objc_setAssociatedObject(window, &SDZenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return true;
     }

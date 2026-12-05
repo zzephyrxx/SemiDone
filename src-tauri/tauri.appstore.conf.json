@@ -9,7 +9,11 @@
       "minimumSystemVersion": "26.0",
       "signingIdentity": null,
       "entitlements": "appstore/Entitlements.plist",
-      "infoPlist": "appstore/Info.plist"
+      "infoPlist": "appstore/Info.plist",
+      "files": {
+        "Resources/en.lproj/InfoPlist.strings": "macos/en.lproj/InfoPlist.strings",
+        "Resources/zh.lproj/InfoPlist.strings": "macos/zh.lproj/InfoPlist.strings"
+      }
     }
   },
   "app": {

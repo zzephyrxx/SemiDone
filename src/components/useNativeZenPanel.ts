@@ -2,20 +2,30 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { isDesktopRuntime } from '../api/tauri';
 import { isAppStore } from '../platform/distribution';
-import type { ZenModeSettings } from '../types';
+import type { EnFontId, SceneFontSelection, ZenModeSettings } from '../types';
 
-export type NativeZenAction = { action: 'settings' | 'pin' | 'exit' | 'close' | 'task'; taskId?: string };
+export type NativeZenAction = { action: 'settings' | 'pin' | 'exit' | 'close' | 'task' | 'subtasks'; taskId?: string };
 export interface NativeZenState {
   appearance: ZenModeSettings;
   pinned: boolean;
   exitIcon?: string;
   toolbarIcons?: { settings: string; pin: string; pinOff: string };
   motion?: boolean;
+  brandFont?: EnFontId;
+  taskFont?: SceneFontSelection;
   labels: {
     settings: string; pin: string; exit: string; exitShortcut: string; close: string;
     recurring: string; empty: string;
   };
-  tasks: { id: string; title: string; actionLabel: string; busy: boolean; done?: boolean; recurring?: boolean }[];
+  tasks: {
+    id: string;
+    title: string;
+    actionLabel: string;
+    busy: boolean;
+    done?: boolean;
+    recurring?: boolean;
+    subtasks?: { caption: string; label: string };
+  }[];
 }
 
 // Serial execution prevents a slow update from resurrecting the panel after exit.
