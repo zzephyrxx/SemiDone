@@ -37,7 +37,7 @@ export default function ZenModeAppearance({ settings, onChange }: Props) {
       <div className="zen-color-grid">
         {COLORS.map(({ key, label }) => (
           <div key={key} className="zen-color-field">
-            <span>{label}</span>
+            <span className="zen-color-label">{label}</span>
             <button type="button" className="zen-color-trigger" aria-label={label}
               ref={(element) => { colorButtons.current[key] = element; }}
               aria-expanded={editingColor?.key === key} aria-controls={editingColor?.key === key ? editorId : undefined}
