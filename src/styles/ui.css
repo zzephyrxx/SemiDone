@@ -61,6 +61,7 @@ html[data-theme='dark'][data-liquid-glass-dialogs='true'] .ui-overlay.ui-overlay
 .ui-overlay--anchored .ui-overlay-dialog.ui-overlay-dialog--priority { width: max-content; min-width: 112px; max-width: 164px; }
 .ui-overlay-dialog.ui-overlay-dialog--priority > .ui-surface { border-radius: 12px; box-shadow: 0 8px 24px hsl(var(--foreground) / .12); }
 .ui-overlay-dialog.ui-overlay-dialog--recurrence { max-width: 340px; overflow-y: auto; }
+.ui-overlay-dialog.ui-overlay-dialog--confirm { max-width: 400px; }
 .ui-overlay-dialog.ui-overlay-dialog--pomodoro { max-width: 248px; overflow-y: auto; }
 .ui-overlay-dialog--pomodoro .ui-surface[data-material='solid'] { background: hsl(var(--card)); }
 .ui-overlay-dialog .quick-add-card { border-radius: 20px; max-height: calc(100dvh - 32px); }
