@@ -291,6 +291,71 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
           </div>
         </div>
 
+        {/* 优先级与截止日期（默认可见） */}
+        <div className="quick-add-options-row mb-3">
+          {/* 优先级 */}
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1.5">
+              <Flag className="inline w-4 h-4 mr-1" />
+              优先级
+            </label>
+            <div className="quick-priority-options flex gap-1" role="group" aria-label="优先级">
+              {(['high', 'medium', 'low'] as Priority[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={priority === p}
+                  onClick={() => setPriority(p)}
+                  className={`
+                    flex-1 min-w-0 px-2 py-2 rounded-lg border text-sm font-medium transition-colors
+                    ${priority === p
+                      ? getPriorityColor(p)
+                      : 'border-border bg-background text-muted-foreground hover:bg-muted'
+                    }
+                  `}
+                >
+                  {getPriorityLabel(p)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 截止日期 */}
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1.5">
+              <Calendar className="inline w-4 h-4 mr-1" />
+              截止日期
+            </label>
+            <div className="relative">
+              <button
+                type="button"
+                ref={dateButtonRef}
+                aria-label="设置截止日期"
+                aria-expanded={showDatePicker}
+                aria-haspopup="dialog"
+                aria-controls={showDatePicker ? datePickerId : undefined}
+                onClick={() => {
+                  setShowDatePicker(!showDatePicker);
+                }}
+                className="quick-due-date w-full px-2 py-2 text-right bg-background border border-border rounded-lg hover:bg-muted transition-colors text-foreground text-sm"
+              >
+                {dueDate ? new Date(dueDate).toLocaleString('zh-CN', {
+                  year: 'numeric',
+                  month: '2-digit',
+                  day: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit'
+                }) : '设置截止日期'}
+              </button>
+
+              <DueDateDialog open={showDatePicker} id={datePickerId} value={dueDate} returnFocus={dateButtonRef}
+                onCancel={() => setShowDatePicker(false)}
+                onClear={() => { setDueDate(''); setShowDatePicker(false); }}
+                onConfirm={value => { setDueDate(value); setShowDatePicker(false); }} />
+            </div>
+          </div>
+        </div>
+
         {/* 高级选项切换 */}
         <div className="mb-3">
           <button
@@ -330,70 +395,6 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
               </div>
             </div>
 
-            <div className="quick-add-options-row">
-            {/* 优先级 */}
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-2">
-                <Flag className="inline w-4 h-4 mr-1" />
-                优先级
-              </label>
-              <div className="quick-priority-options flex gap-1" role="group" aria-label="优先级">
-                {(['high', 'medium', 'low'] as Priority[]).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    aria-pressed={priority === p}
-                    onClick={() => setPriority(p)}
-                    className={`
-                      flex-1 min-w-0 px-2 py-2 rounded-lg border text-sm font-medium transition-colors
-                      ${priority === p
-                        ? getPriorityColor(p)
-                        : 'border-border bg-background text-muted-foreground hover:bg-muted'
-                      }
-                    `}
-                  >
-                    {getPriorityLabel(p)}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* 截止日期 */}
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-2">
-                <Calendar className="inline w-4 h-4 mr-1" />
-                截止日期
-              </label>
-              <div className="relative">
-                <button
-                  type="button"
-                  ref={dateButtonRef}
-                  aria-label="设置截止日期"
-                  aria-expanded={showDatePicker}
-                  aria-haspopup="dialog"
-                  aria-controls={showDatePicker ? datePickerId : undefined}
-                  onClick={() => {
-                    setShowDatePicker(!showDatePicker);
-                  }}
-                  className="quick-due-date w-full px-2 py-2 text-right bg-background border border-border rounded-lg hover:bg-muted transition-colors text-foreground text-sm"
-                >
-                  {dueDate ? new Date(dueDate).toLocaleString('zh-CN', {
-                    year: 'numeric',
-                    month: '2-digit',
-                    day: '2-digit',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  }) : '设置截止日期'}
-                </button>
-
-                <DueDateDialog open={showDatePicker} id={datePickerId} value={dueDate} returnFocus={dateButtonRef}
-                  onCancel={() => setShowDatePicker(false)}
-                  onClear={() => { setDueDate(''); setShowDatePicker(false); }}
-                  onConfirm={value => { setDueDate(value); setShowDatePicker(false); }} />
-              </div>
-            </div>
-
-            </div>
             {/* 附件上传 - 使用原生input收集File对象，保存时再存储 */}
             <div>
               <label className="block text-sm font-medium text-foreground mb-2">
