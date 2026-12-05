@@ -185,7 +185,16 @@ describe('TaskDetail subtasks read mode', () => {
 
     const firstHandle = screen.getByRole('button', { name: '拖动排序子任务：历史完成项' });
     expect(firstHandle.querySelectorAll('circle')).toHaveLength(6);
+    const thirdHandle = screen.getByRole('button', { name: '拖动排序子任务：实现数据模型' });
+    fireEvent.pointerDown(thirdHandle, { button: 0, pointerId: 2, clientY: 100 });
+    fireEvent(window, new PointerEvent('pointerup', { pointerId: 2, clientY: 0 }));
+    expect(updateTask).toHaveBeenCalledTimes(2);
+
     fireEvent.pointerDown(firstHandle, { button: 0, pointerId: 1, clientY: 20 });
+    fireEvent.pointerDown(thirdHandle, { button: 0, pointerId: 2, clientY: 100 });
+    fireEvent(window, new PointerEvent('pointermove', { pointerId: 2, clientY: 10 }));
+    fireEvent(window, new PointerEvent('pointerup', { pointerId: 2, clientY: 10 }));
+    expect(updateTask).toHaveBeenCalledTimes(2);
     fireEvent(window, new PointerEvent('pointermove', { pointerId: 1, clientY: 110 }));
     fireEvent(window, new PointerEvent('pointerup', { pointerId: 1, clientY: 110 }));
 

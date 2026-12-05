@@ -148,6 +148,7 @@ describe('cross-app dueDate consistency across taskStore, localStorage, TaskItem
     // Recurrence preserves local date/time without shifting back via UTC toISOString()
     expect(calculateNextDueDate('2026-12-06T01:30', { type: 'day', interval: 1 })).toBe('2026-12-07T01:30');
     expect(calculateNextDueDate('2026-12-06', { type: 'day', interval: 1 })).toBe('2026-12-07');
+    expect(calculateNextDueDate('invalid legacy date', { type: 'day', interval: 1 }, earlyMorning)).toBe('2026-12-07');
   });
 
   it('aligns localStorage taskApi.getTaskStats with exact local overdue and unfinished today counts', async () => {

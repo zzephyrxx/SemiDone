@@ -33,9 +33,8 @@ export default function UsageTimer({
   const settingsButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (!usageTrackingEnabled) return;
-    loadUsageData();
-  }, [loadUsageData, usageTrackingEnabled]);
+    void loadUsageData();
+  }, [loadUsageData]);
 
   const getModeColor = () => {
     switch (pomodoro.currentMode) {

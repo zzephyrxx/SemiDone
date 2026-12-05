@@ -2,7 +2,7 @@
 import { forwardRef, useImperativeHandle } from 'react';
 import { motion, useAnimation } from 'motion/react';
 type Handle = { startAnimation: () => void; stopAnimation: () => void };
-export function glyph(paths: string[]) {
+function glyph(paths: string[]) {
   return forwardRef<Handle, { size?: number }>(function Glyph({ size = 24 }, ref) {
     const controls = useAnimation();
     useImperativeHandle(ref, () => ({ startAnimation: () => { void controls.start('animate'); }, stopAnimation: () => { void controls.start('normal'); } }));

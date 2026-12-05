@@ -257,6 +257,21 @@ impl Storage {
         Ok(())
     }
 
+    pub fn save_pomodoro_state(
+        &self,
+        fallback: &serde_json::Value,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let pomodoro = fallback.get("pomodoro").ok_or("Missing Pomodoro state")?;
+        let Some(mut existing) = self.load_usage_data()? else {
+            return self.save_usage_data(fallback);
+        };
+        existing
+            .as_object_mut()
+            .ok_or("Invalid saved usage data")?
+            .insert("pomodoro".into(), pomodoro.clone());
+        self.save_usage_data(&existing)
+    }
+
     pub fn clear_usage_data(&self) -> Result<(), Box<dyn std::error::Error>> {
         let file_path = self.get_usage_file();
         if file_path.exists() {
@@ -495,7 +510,15 @@ mod tests {
             .expect("save usage data");
         let loaded = storage.load_usage_data().expect("load usage data");
 
-        assert_eq!(loaded, Some(usage_data));
+        assert_eq!(loaded, Some(usage_data.clone()));
+
+        let pomodoro = json!({ "isActive": true, "timeLeft": 1200 });
+        storage
+            .save_pomodoro_state(&json!({ "weeklyUsage": {}, "pomodoro": pomodoro }))
+            .expect("save only the Pomodoro state");
+        let mut expected = usage_data;
+        expected["pomodoro"] = pomodoro;
+        assert_eq!(storage.load_usage_data().unwrap(), Some(expected));
         std::fs::remove_dir_all(data_dir).expect("remove test data directory");
     }
 

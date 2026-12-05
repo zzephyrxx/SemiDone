@@ -159,7 +159,7 @@ const englishGeneralQuotes = [
   'If there is no struggle, there is no progress.', // Frederick Douglass, West India Emancipation speech
   'Well done is better than well said.', // Benjamin Franklin, Poor Richard's Almanack
   'Nothing great was ever achieved without enthusiasm.', // Ralph Waldo Emerson, Circles
-  'Forever is composed of nows.', // Emily Dickinson, poem 690 (Franklin numbering)
+  'Forever is composed of Nows', // Emily Dickinson, Further Poems, XXV (Franklin 690)
   'Nothing will come of nothing.', // William Shakespeare, King Lear
   'To thine own self be true.', // William Shakespeare, Hamlet
   'No man is an island, entire of itself.', // John Donne, Devotions upon Emergent Occasions
@@ -178,10 +178,10 @@ const englishPinkQuotes = [
   'There is no frigate like a book.', // Emily Dickinson, poem 1286 (Franklin numbering)
   'For a dreamer is one who can only find his way by moonlight.', // Oscar Wilde, The Critic as Artist
   'Hope is the thing with feathers.', // Emily Dickinson, poem 314 (Franklin numbering)
-  'The world is full of a number of things.', // Robert Louis Stevenson, Happy Thought
+  'The world is so full of a number of things.', // Robert Louis Stevenson, Happy Thought
   'A thing of beauty is a joy for ever.', // John Keats, Endymion
-  'With freedom, books, flowers, and the moon, who could not be happy?', // Oscar Wilde, De Profundis
-  'Is not this a true autumn day? Just the still melancholy that I love.', // George Eliot, letter to Maria Lewis
+  'To love oneself is the beginning of a lifelong romance.', // Oscar Wilde, An Ideal Husband, Act III
+  'Is not this a true autumn day?', // George Eliot, letter to Maria Lewis, 1 October 1841
 ];
 
 export function getQuotesByTheme(theme: string, language: ResolvedLanguage = getResolvedLanguage()): string[] {

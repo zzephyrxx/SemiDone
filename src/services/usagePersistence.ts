@@ -2,6 +2,13 @@ import type { PomodoroState, UsagePersistedData, UsageRecord } from '../types';
 import { api } from '../api/tauri';
 
 type StorageAdapter = Pick<Storage, 'getItem' | 'removeItem'>;
+let usageWrites = Promise.resolve();
+
+function queueUsageWrite<T>(write: () => Promise<T>): Promise<T> {
+  const pending = usageWrites.then(write);
+  usageWrites = pending.then(() => undefined, () => undefined);
+  return pending;
+}
 
 export const LEGACY_USAGE_KEYS = [
   'usage_records',
@@ -103,31 +110,48 @@ export function clearLegacyUsageData(storage: StorageAdapter): void {
   }
 }
 
-export async function loadPersistedUsageData(
+export function loadPersistedUsageData(
   defaultPomodoro: PomodoroState,
   storage: StorageAdapter = localStorage,
+  canMigrate: () => boolean = () => true,
 ): Promise<UsagePersistedData> {
-  const response = await api.usage.getUsageData();
-  if (response.success && response.data) {
-    return normalizeUsageData(response.data, defaultPomodoro);
-  }
+  return queueUsageWrite(async () => {
+    const response = await api.usage.getUsageData();
+    if (!response.success) throw new Error(response.error ?? 'Failed to read persisted usage data');
+    if (response.data) return normalizeUsageData(response.data, defaultPomodoro);
 
-  const legacyData = readLegacyUsageData(storage, defaultPomodoro);
-  if (!legacyData) return createDefaultUsageData(defaultPomodoro);
-
-  const migrationResponse = await api.usage.saveUsageData(legacyData);
-  if (migrationResponse.success) clearLegacyUsageData(storage);
-  return legacyData;
+    const legacyData = readLegacyUsageData(storage, defaultPomodoro);
+    if (!legacyData) return createDefaultUsageData(defaultPomodoro);
+    if (canMigrate()) {
+      const saved = await api.usage.saveUsageData(legacyData);
+      if (saved.success) clearLegacyUsageData(storage);
+    }
+    return legacyData;
+  });
 }
 
-export async function savePersistedUsageData(data: UsagePersistedData): Promise<boolean> {
-  const response = await api.usage.saveUsageData(data);
-  if (!response.success) console.error('Failed to save usage data:', response.error);
-  return response.success;
+export function savePersistedUsageData(data: UsagePersistedData, canSave: () => boolean = () => true): Promise<boolean> {
+  return queueUsageWrite(async () => {
+    if (!canSave()) return false;
+    const response = await api.usage.saveUsageData(data);
+    if (!response.success) console.error('Failed to save usage data:', response.error);
+    return response.success;
+  });
 }
 
-export async function clearPersistedUsageData(storage: StorageAdapter = localStorage): Promise<boolean> {
-  const response = await api.usage.clearUsageData();
-  if (response.success) clearLegacyUsageData(storage);
-  return response.success;
+export function savePersistedPomodoro(pomodoro: PomodoroState, storage: StorageAdapter = localStorage): Promise<boolean> {
+  return queueUsageWrite(async () => {
+    const fallback = readLegacyUsageData(storage, pomodoro) ?? createDefaultUsageData(pomodoro);
+    const response = await api.usage.saveUsageData({ ...fallback, pomodoro }, true);
+    if (!response.success) console.error('Failed to save Pomodoro state:', response.error);
+    return response.success;
+  });
+}
+
+export function clearPersistedUsageData(storage: StorageAdapter = localStorage): Promise<boolean> {
+  return queueUsageWrite(async () => {
+    const response = await api.usage.clearUsageData();
+    if (response.success) clearLegacyUsageData(storage);
+    return response.success;
+  });
 }

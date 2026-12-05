@@ -659,7 +659,7 @@ function syncLanguageSetting(setting: Settings['language']) {
   setActiveLanguageSetting(setting);
   const language = getResolvedLanguage();
   syncDocumentLanguage(language);
-  if (!isTauri()) return;
+  if (!isTauri() || !useSettingsStore.getState().settingsLoaded) return;
 
   nativeLanguageSync = nativeLanguageSync.then(async () => {
     if (language !== getResolvedLanguage() || language === appliedNativeLanguage) return;
@@ -673,7 +673,9 @@ useSettingsStore.subscribe((state, previous) => {
   if (state.settings.language !== previous.settings.language || (state.settingsLoaded && !previous.settingsLoaded)) {
     syncLanguageSetting(state.settings.language);
   }
-  if (typeof document !== 'undefined') document.documentElement.dataset.theme = state.settings.theme;
+  if (typeof document !== 'undefined' && state.settings.theme !== previous.settings.theme) {
+    document.documentElement.dataset.theme = state.settings.theme;
+  }
 });
 
 if (typeof window !== 'undefined') {

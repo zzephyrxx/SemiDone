@@ -8,6 +8,7 @@ vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: notificati
 const persistenceMocks = vi.hoisted(() => ({
   clearPersistedUsageData: vi.fn(),
   loadPersistedUsageData: vi.fn(),
+  savePersistedPomodoro: vi.fn(),
   savePersistedUsageData: vi.fn(),
 }));
 
@@ -52,6 +53,7 @@ describe('usage tracking statistics', () => {
     vi.setSystemTime(new Date(2026, 6, 21, 10, 0, 0));
     persistenceMocks.clearPersistedUsageData.mockResolvedValue(true);
     persistenceMocks.savePersistedUsageData.mockResolvedValue(true);
+    persistenceMocks.savePersistedPomodoro.mockResolvedValue(true);
     persistenceMocks.loadPersistedUsageData.mockReset();
     useSettingsStore.setState(state => ({
       settings: { ...state.settings, usageTrackingEnabled: true, language: 'zh-CN', notifications: true },
@@ -225,5 +227,44 @@ describe('usage tracking statistics', () => {
     await Promise.resolve();
     expect(useUsageStore.getState().isTrackingEnabled).toBe(true);
     expect(useUsageStore.getState().weeklyUsage[today]).toBe(42);
+  });
+
+  it('waits for settings and historical usage before starting on visibility changes', async () => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    const historicalDay = localDate(2026, 7, 20);
+    let completeLoad!: (data: unknown) => void;
+    persistenceMocks.loadPersistedUsageData.mockReturnValue(new Promise(resolve => {
+      completeLoad = resolve;
+    }));
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(persistenceMocks.loadPersistedUsageData).not.toHaveBeenCalled();
+    expect(useUsageStore.getState().isTrackingEnabled).toBe(false);
+
+    useSettingsStore.setState({ settingsLoaded: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(persistenceMocks.loadPersistedUsageData).toHaveBeenCalledTimes(1);
+    expect(useUsageStore.getState().isTrackingEnabled).toBe(false);
+    expect(persistenceMocks.savePersistedUsageData).not.toHaveBeenCalled();
+
+    completeLoad({ usageRecords: [], weeklyUsage: { [historicalDay]: 42 }, monthlyUsage: {}, pomodoro: defaultPomodoro });
+    await useUsageStore.getState().loadUsageData();
+    expect(useUsageStore.getState().isTrackingEnabled).toBe(true);
+    expect(persistenceMocks.savePersistedUsageData).toHaveBeenLastCalledWith(
+      expect.objectContaining({ weeklyUsage: { [historicalDay]: 42 } }),
+      expect.any(Function),
+    );
+  });
+
+  it('saves Pomodoro changes without advancing or saving usage history when tracking is disabled', () => {
+    useSettingsStore.setState(state => ({
+      settings: { ...state.settings, usageTrackingEnabled: false },
+      settingsLoaded: true,
+    }));
+    useUsageStore.getState().updatePomodoroSettings({ workDuration: 40 });
+    expect(persistenceMocks.savePersistedPomodoro).toHaveBeenLastCalledWith(
+      expect.objectContaining({ workDuration: 40, timeLeft: 2400 }),
+    );
+    expect(persistenceMocks.savePersistedUsageData).not.toHaveBeenCalled();
   });
 });

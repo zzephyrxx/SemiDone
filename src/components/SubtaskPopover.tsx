@@ -38,28 +38,25 @@ export default function SubtaskPopover({
   const [items, setItems] = useState<Subtask[]>(() => sortSubtasks(subtasks));
   const [isMutating, setIsMutating] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  const mutatingRef = useRef(false);
-  const mountedRef = useRef(true);
+  const requestRef = useRef<object | null>(null);
   const activeTaskIdRef = useRef(taskId);
   activeTaskIdRef.current = taskId;
   const latestSubtasksRef = useRef(subtasks);
   latestSubtasksRef.current = subtasks;
 
   useEffect(() => {
-    mountedRef.current = true;
     return () => {
-      mountedRef.current = false;
+      requestRef.current = null;
     };
-  }, []);
+  }, [taskId]);
 
   useEffect(() => {
-    mutatingRef.current = false;
     setIsMutating(false);
     setItems(sortSubtasks(latestSubtasksRef.current));
   }, [taskId]);
 
   useEffect(() => {
-    if (mutatingRef.current) return;
+    if (requestRef.current) return;
     setItems(sortSubtasks(subtasks));
   }, [subtasks]);
 
@@ -88,30 +85,29 @@ export default function SubtaskPopover({
   const progress = getSubtaskProgress(items);
 
   const handleToggle = async (subtaskId: string) => {
-    if (readOnly || !onUpdateSubtasks || mutatingRef.current) return;
+    if (readOnly || !onUpdateSubtasks || requestRef.current) return;
+    const request = {};
     const requestTaskId = activeTaskIdRef.current;
     const initialSubtasks = latestSubtasksRef.current;
     const previous = items;
     const next = toggleSubtaskAndReorder(previous, subtaskId);
 
-    mutatingRef.current = true;
+    const isCurrentRequest = () => requestRef.current === request && activeTaskIdRef.current === requestTaskId;
+    requestRef.current = request;
     setIsMutating(true);
     setItems(next);
 
+    let ok = false;
     try {
-      const ok = await onUpdateSubtasks(next);
-      if (!mountedRef.current || activeTaskIdRef.current !== requestTaskId) return;
-      if (!ok) {
-        setItems(previous);
-      } else if (latestSubtasksRef.current !== initialSubtasks) {
-        setItems(sortSubtasks(latestSubtasksRef.current));
-      }
+      ok = await onUpdateSubtasks(next);
     } catch {
-      if (!mountedRef.current || activeTaskIdRef.current !== requestTaskId) return;
-      setItems(previous);
+      // Restore the latest confirmed list on a failed save.
     } finally {
-      if (mountedRef.current && activeTaskIdRef.current === requestTaskId) {
-        mutatingRef.current = false;
+      if (isCurrentRequest()) {
+        requestRef.current = null;
+        setItems(latestSubtasksRef.current !== initialSubtasks
+          ? sortSubtasks(latestSubtasksRef.current)
+          : ok ? next : previous);
         setIsMutating(false);
       }
     }

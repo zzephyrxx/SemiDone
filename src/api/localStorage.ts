@@ -48,6 +48,13 @@ function safeJsonParse<T>(json: string | null, defaultValue: T): T {
   }
 }
 
+function removeRetiredWindowSettings(settings: Settings): Settings {
+  const current: Settings & { transparentEnabled?: unknown; transparentLevel?: unknown } = { ...settings };
+  delete current.transparentEnabled;
+  delete current.transparentLevel;
+  return current;
+}
+
 // 辅助函数：创建API响应
 function createResponse<T>(data: T, success: boolean = true, error?: string): ApiResponse<T> {
   return {
@@ -204,7 +211,7 @@ export const settingsApi = {
   async getSettings(): Promise<ApiResponse<Settings>> {
     try {
       const settingsJson = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      const storedSettings = safeJsonParse(settingsJson, DEFAULT_SETTINGS);
+      const storedSettings = removeRetiredWindowSettings(safeJsonParse(settingsJson, DEFAULT_SETTINGS));
       const { minimalMode: legacyZenMode, ...currentSettings } = storedSettings;
       const settings = {
         ...DEFAULT_SETTINGS,
@@ -229,7 +236,7 @@ export const settingsApi = {
   // 更新设置
   async updateSettings(settings: Settings): Promise<ApiResponse<boolean>> {
     try {
-      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(removeRetiredWindowSettings(settings)));
       return createResponse(true);
     } catch {
       return createResponse(false, false, t('settingsStore.saveFailed'));
@@ -240,16 +247,19 @@ export const settingsApi = {
 export const usageApi = {
   async getUsageData(): Promise<ApiResponse<UsagePersistedData | null>> {
     try {
-      const usageData = safeJsonParse<UsagePersistedData | null>(localStorage.getItem(STORAGE_KEYS.USAGE), null);
+      const raw = localStorage.getItem(STORAGE_KEYS.USAGE);
+      const usageData: UsagePersistedData | null = raw === null ? null : JSON.parse(raw);
       return createResponse(usageData);
     } catch {
       return createResponse(null, false, t('api.usageLoadFailed'));
     }
   },
 
-  async saveUsageData(data: UsagePersistedData): Promise<ApiResponse<boolean>> {
+  async saveUsageData(data: UsagePersistedData, pomodoroOnly = false): Promise<ApiResponse<boolean>> {
     try {
-      localStorage.setItem(STORAGE_KEYS.USAGE, JSON.stringify(data));
+      const raw = pomodoroOnly ? localStorage.getItem(STORAGE_KEYS.USAGE) : null;
+      const existing: UsagePersistedData | null = raw === null ? null : JSON.parse(raw);
+      localStorage.setItem(STORAGE_KEYS.USAGE, JSON.stringify(existing ? { ...existing, pomodoro: data.pomodoro } : data));
       return createResponse(true);
     } catch {
       return createResponse(false, false, t('api.usageSaveFailed'));
@@ -276,7 +286,7 @@ export const dataApi = {
       
       const exportData = {
         tasks: JSON.parse(tasksJson),
-        settings: JSON.parse(settingsJson),
+        settings: removeRetiredWindowSettings(JSON.parse(settingsJson)),
         exportDate: new Date().toISOString(),
       };
       
@@ -310,7 +320,8 @@ export const dataApi = {
       }
 
       if (data && !Array.isArray(data) && data.settings) {
-        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(data.settings));
+        const settings = removeRetiredWindowSettings(data.settings);
+        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
       }
 
       return createResponse(true);

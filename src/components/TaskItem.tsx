@@ -479,7 +479,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                         <span>{t('task.dueLabel', { date: formatDueDate(task.dueDate) })}</span>
                       </button>
                     ) : (
-                      <div className="task-card-meta-item flex items-center space-x-1 text-muted-foreground">
+                      <div className="task-card-meta-item task-card-due-static flex items-center space-x-1 text-muted-foreground" title={t('task.dueLabel', { date: formatDueDate(task.dueDate) })}>
                         <Calendar className="w-3 h-3" />
                         <span>{t('task.dueLabel', { date: formatDueDate(task.dueDate) })}</span>
                       </div>
@@ -488,7 +488,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
 
                   {/* 循环任务标识 */}
                   {task.recurrence && (
-                    <div className="task-card-meta-item flex items-center space-x-1 text-purple-500" title={t('task.recurrenceTooltip')}>
+                    <div className="task-card-meta-item task-card-recurrence flex items-center space-x-1 text-purple-500" title={t('task.recurrenceTooltip')}>
                       <Repeat className="w-3 h-3" />
                       <span>{task.recurrence.type === 'day' ? t('task.repeatDaily') : task.recurrence.type === 'week' ? t('task.repeatWeekly') : t('task.repeatMonthly')}</span>
                     </div>

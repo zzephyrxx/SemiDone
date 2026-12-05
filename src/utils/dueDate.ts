@@ -70,7 +70,9 @@ export function parseDueDate(dueDate?: string | null): ParsedDueDate | null {
     if (
       date.getFullYear() !== year ||
       date.getMonth() !== month - 1 ||
-      date.getDate() !== day
+      date.getDate() !== day ||
+      date.getHours() !== hour ||
+      date.getMinutes() !== minute
     ) {
       return null;
     }

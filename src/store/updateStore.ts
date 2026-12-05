@@ -32,8 +32,7 @@ interface UpdateStoreState {
   reset: () => void;
 }
 
-let inflightStartupPromise: Promise<UpdateCheckResult | null> | null = null;
-let inflightStartupVersion: string | null = null;
+let pendingCheck: { version: string; promise: Promise<UpdateCheckResult> } | null = null;
 
 async function resolveCurrentAppVersion(explicitVersion?: string): Promise<string> {
   if (explicitVersion && explicitVersion.trim()) {
@@ -49,108 +48,77 @@ async function resolveCurrentAppVersion(explicitVersion?: string): Promise<strin
   return APP_VERSION;
 }
 
-export const useUpdateStore = create<UpdateStoreState>((set) => ({
-  result: null,
-  hasUpdate: false,
-  isChecking: false,
-  error: null,
-  lastCheckedDate: null,
-
-  checkOnStartup: async (version?: string, checker?: UpdateChecker, now: Date = new Date()) => {
-    if (isAppStore) return null;
-    const targetVersion = await resolveCurrentAppVersion(version);
-    if (!targetVersion || targetVersion === 'N/A') return null;
-
-    const cached = readCachedUpdateCheck(targetVersion, now);
-    if (cached) {
-      set({
-        result: cached.result,
-        hasUpdate: cached.result.status === 'available',
-        lastCheckedDate: cached.dateKey,
-        isChecking: false,
-        error: null,
-      });
-      return cached.result;
-    }
-
-    if (!checker && inflightStartupPromise && inflightStartupVersion === targetVersion) {
-      return inflightStartupPromise;
-    }
-
-    const run = (async (): Promise<UpdateCheckResult | null> => {
-      set({ isChecking: true, error: null });
-      try {
-        const nextResult = await (checker ?? checkForGithubUpdate)(targetVersion);
-        writeCachedUpdateCheck(targetVersion, nextResult, now);
-        set({
-          result: nextResult,
-          hasUpdate: nextResult.status === 'available',
-          lastCheckedDate: toLocalDateKey(now),
-          isChecking: false,
-          error: null,
-        });
-        return nextResult;
-      } catch (checkError) {
-        set({
-          result: null,
-          hasUpdate: false,
-          isChecking: false,
-          error: { cause: checkError },
-        });
-        return null;
-      } finally {
-        if (inflightStartupPromise === run) {
-          inflightStartupPromise = null;
-          inflightStartupVersion = null;
-        }
-      }
-    })();
-
-    if (!checker) {
-      inflightStartupPromise = run;
-      inflightStartupVersion = targetVersion;
-    }
-
-    return run;
-  },
-
-  checkNow: async (version?: string, checker?: UpdateChecker, now: Date = new Date()) => {
-    if (isAppStore) return null;
-    const targetVersion = await resolveCurrentAppVersion(version);
-    if (!targetVersion || targetVersion === 'N/A') return null;
-
+export const useUpdateStore = create<UpdateStoreState>((set) => {
+  function runCheck(version: string, checker: UpdateChecker, now: Date) {
+    const promise = Promise.resolve().then(() => checker(version));
+    const request = { version, promise };
+    pendingCheck = request;
     set({ isChecking: true, error: null });
-    try {
-      const nextResult = await (checker ?? checkForGithubUpdate)(targetVersion);
-      writeCachedUpdateCheck(targetVersion, nextResult, now);
+
+    void promise.then(result => {
+      if (pendingCheck !== request) return;
+      pendingCheck = null;
+      writeCachedUpdateCheck(version, result, now);
       set({
-        result: nextResult,
-        hasUpdate: nextResult.status === 'available',
+        result,
+        hasUpdate: result.status === 'available',
         lastCheckedDate: toLocalDateKey(now),
         isChecking: false,
         error: null,
       });
-      return nextResult;
-    } catch (checkError) {
+    }, cause => {
+      if (pendingCheck !== request) return;
+      pendingCheck = null;
+      set({ isChecking: false, error: { cause } });
+    });
+    return promise;
+  }
+
+  return {
+    result: null,
+    hasUpdate: false,
+    isChecking: false,
+    error: null,
+    lastCheckedDate: null,
+
+    checkOnStartup: async (version?: string, checker?: UpdateChecker, now: Date = new Date()) => {
+      if (isAppStore) return null;
+      const targetVersion = await resolveCurrentAppVersion(version);
+      if (!targetVersion || targetVersion === 'N/A') return null;
+
+      if (pendingCheck?.version === targetVersion) return pendingCheck.promise.catch(() => null);
+      const cached = readCachedUpdateCheck(targetVersion, now);
+      if (cached && !pendingCheck) {
+        set({
+          result: cached.result,
+          hasUpdate: cached.result.status === 'available',
+          lastCheckedDate: cached.dateKey,
+          isChecking: false,
+          error: null,
+        });
+        return cached.result;
+      }
+
+      return runCheck(targetVersion, checker ?? checkForGithubUpdate, now).catch(() => null);
+    },
+
+    checkNow: async (version?: string, checker?: UpdateChecker, now: Date = new Date()) => {
+      if (isAppStore) return null;
+      const targetVersion = await resolveCurrentAppVersion(version);
+      if (!targetVersion || targetVersion === 'N/A') return null;
+
+      return runCheck(targetVersion, checker ?? checkForGithubUpdate, now);
+    },
+
+    reset: () => {
+      pendingCheck = null;
       set({
         result: null,
         hasUpdate: false,
         isChecking: false,
-        error: { cause: checkError },
+        error: null,
+        lastCheckedDate: null,
       });
-      throw checkError;
-    }
-  },
-
-  reset: () => {
-    inflightStartupPromise = null;
-    inflightStartupVersion = null;
-    set({
-      result: null,
-      hasUpdate: false,
-      isChecking: false,
-      error: null,
-      lastCheckedDate: null,
-    });
-  },
-}));
+    },
+  };
+});

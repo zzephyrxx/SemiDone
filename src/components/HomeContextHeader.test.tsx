@@ -17,9 +17,11 @@ it('replaces the quote immediately on a language switch and still rolls within t
   expect(screen.getByLabelText('励志短语')).toBeVisible();
   act(() => useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'en-US' } })));
   const quote = screen.getByLabelText('Daily quote');
-  expect(quote).toHaveTextContent('First English quote');
+  expect(quote.querySelector('[data-quote-track="entering"]')).toHaveTextContent('First English quote');
+  expect(quote.querySelector('[data-quote-track="leaving"]')).toHaveAttribute('aria-hidden', 'true');
+  act(() => vi.advanceTimersByTime(360));
   expect(view.container.innerHTML).not.toMatch(/\p{Script=Han}/u);
-  act(() => vi.advanceTimersByTime(5000));
+  act(() => vi.advanceTimersByTime(4640));
   expect(quote).toHaveAttribute('data-rolling', 'true');
   expect(quote.querySelector('[data-quote-track="entering"]')).toHaveTextContent('Second English quote');
 });

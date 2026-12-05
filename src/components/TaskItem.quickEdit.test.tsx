@@ -161,7 +161,8 @@ describe('TaskItem quick due date editing', () => {
     expect(dueBtn).toHaveAttribute('title', '点击修改截止日期');
     expect(dueBtn).toHaveAttribute('aria-haspopup', 'dialog');
     expect(getComputedStyle(dueBtn).fontSize).toBe('var(--type-caption)');
-    expect(getComputedStyle(dueBtn).flexShrink).toBe('0');
+    expect(getComputedStyle(dueBtn).flexShrink).toBe('1');
+    expect(getComputedStyle(dueBtn.lastElementChild!).textOverflow).toBe('ellipsis');
     // When dueDate is set, "创建于" is omitted to keep the footer uncluttered
     expect(screen.queryByText(/创建于/)).not.toBeInTheDocument();
 
