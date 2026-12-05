@@ -12,10 +12,13 @@ const focusable = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLEl
 const stack: HTMLElement[] = [];
 const inertLocks = new Map<HTMLElement, { original: boolean; owners: Set<HTMLElement> }>();
 
-export function Overlay({ label, onClose, children, returnFocus, open = true, dialogClassName = '', material = 'auto', anchor, dialogRef }: {
-  label: string; onClose: () => void; children: ReactNode; returnFocus?: RefObject<HTMLElement>; open?: boolean; dialogClassName?: string; material?: 'auto' | 'frosted';
+export function Overlay({ label, onClose, children, returnFocus, open = true, dialogClassName = '', overlayClassName = '', material = 'auto', anchor, dialogRef, role = 'dialog', ariaLabelledBy, ariaDescribedBy }: {
+  label?: string; onClose: () => void; children: ReactNode; returnFocus?: RefObject<HTMLElement>; open?: boolean; dialogClassName?: string; overlayClassName?: string; material?: 'auto' | 'frosted';
   anchor?: RefObject<HTMLElement>;
   dialogRef?: RefObject<HTMLDivElement | null>;
+  role?: 'dialog' | 'alertdialog';
+  ariaLabelledBy?: string;
+  ariaDescribedBy?: string;
 }) {
   const internalNode = useRef<HTMLDivElement>(null);
   const node = dialogRef ?? internalNode;
@@ -59,9 +62,9 @@ export function Overlay({ label, onClose, children, returnFocus, open = true, di
     };
   }, [present, returnFocus]);
   if (!present) return null;
-  return createPortal(<div ref={root} data-motion-state={open ? 'open' : 'closing'} className={`ui-overlay liquid-glass-modal-overlay ${anchor ? 'ui-overlay--anchored' : ''}`}
-    onClick={event => { if (event.target === event.currentTarget && stack[stack.length - 1] === node.current) close.current(); }}>
-    <div ref={node} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
+  return createPortal(<div ref={root} data-motion-state={open ? 'open' : 'closing'} className={`ui-overlay liquid-glass-modal-overlay ${anchor ? 'ui-overlay--anchored' : ''} ${overlayClassName}`.trim()}
+    onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget && stack[stack.length - 1] === node.current) close.current(); }}>
+    <div ref={node} role={role} aria-modal="true" aria-label={ariaLabelledBy ? undefined : label} aria-labelledby={ariaLabelledBy} aria-describedby={ariaDescribedBy} tabIndex={-1}
       className={`ui-overlay-dialog liquid-glass-modal-shell ${dialogClassName}`}><Surface role="dialog" material={material}>{children}</Surface></div>
   </div>, document.body);
 }
