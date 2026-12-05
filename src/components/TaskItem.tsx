@@ -28,6 +28,7 @@ import DueDateDialog from './DueDateDialog';
 import AutosizeTextarea from './AutosizeTextarea';
 import { IsoPushPin } from './icons/IsoPushPin';
 import { useShallow } from 'zustand/react/shallow';
+import { stripMarkdown } from '../utils/markdown';
 
 interface TaskItemProps {
   task: Task;
@@ -161,6 +162,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
   const isOverdue = !task.completed && task.dueDate && isBefore(new Date(task.dueDate), startOfDay(new Date()));
   const isDueToday = task.dueDate && !task.completed &&
     startOfDay(new Date(task.dueDate)).getTime() === startOfDay(new Date()).getTime();
+  const descriptionSummary = task.description ? stripMarkdown(task.description) : '';
 
   const getPriorityColor = (priority: Priority) => {
     switch (priority) {
@@ -312,7 +314,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                     className="task-description-input task-detail-text w-full pl-9 pr-3 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent min-h-16 max-h-[40vh]"
                     placeholder="待办描述"
                     rows={2}
-                    maxLength={500}
+                    maxLength={5000}
                     onClick={(e) => e.stopPropagation()}
                   />
                 </div>
@@ -431,9 +433,9 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                 </div>
               </div>
 
-              {task.description?.trim() && (
-                <p className="task-card-description text-muted-foreground" title={task.description}>
-                  {task.description}
+              {descriptionSummary && (
+                <p className="task-card-description text-muted-foreground" title={descriptionSummary}>
+                  {descriptionSummary}
                 </p>
               )}
 

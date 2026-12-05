@@ -117,3 +117,35 @@ it('uses an autosizing multiline title editor that submits on Enter and provides
     ),
   );
 });
+
+it('strips Markdown syntax in card summary and delete dialog, and allows 5000 chars in inline edit', () => {
+  const task: Task = {
+    id: 'markdown-card',
+    title: '含 Markdown 描述',
+    description: '## 需求\n- [x] **实现** [开发文档](https://example.com) 与 `npm test`',
+    completed: false,
+    priority: 'medium',
+    createdAt: '',
+    updatedAt: '',
+  };
+  useTaskStore.setState({ editingTaskId: null });
+  const view = render(<MemoryRouter><TaskItem task={task} /></MemoryRouter>);
+
+  const summary = view.container.querySelector('.task-card-description')!;
+  expect(summary).toHaveTextContent('需求 实现 开发文档 与 npm test');
+  expect(summary).toHaveAttribute('title', '需求 实现 开发文档 与 npm test');
+  expect(summary.textContent).not.toContain('##');
+  expect(summary.textContent).not.toContain('**');
+  expect(summary.textContent).not.toContain('https://example.com');
+
+  // Delete confirmation dialog also displays plain stripped summary
+  fireEvent.click(screen.getByRole('button', { name: '删除待办' }));
+  const dialog = screen.getByRole('alertdialog', { name: '确认删除' });
+  expect(dialog).toHaveTextContent('需求 实现 开发文档 与 npm test');
+  expect(dialog.textContent).not.toContain('**实现**');
+  fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+
+  // Inline editor allows up to 5000 characters
+  fireEvent.click(screen.getByRole('button', { name: '编辑待办' }));
+  expect(screen.getByRole('textbox', { name: '待办描述' })).toHaveAttribute('maxLength', '5000');
+});

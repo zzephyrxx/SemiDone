@@ -90,4 +90,17 @@ describe('QuickAddTask default priority and due date controls', () => {
     fireEvent.keyDown(screen.getByRole('textbox', { name: '待办标题' }), { key: 'Escape' });
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it('supports up to 5000 characters in the advanced description editor with updated counter', () => {
+    render(<QuickAddTask onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '显示高级选项' }));
+    const desc = screen.getByRole('textbox', { name: '待办描述' });
+    expect(desc).toHaveAttribute('maxLength', '5000');
+    expect(screen.getByText('0/5000')).toBeVisible();
+
+    const sample = '# 标题\n\n支持长篇 Markdown 描述';
+    fireEvent.change(desc, { target: { value: sample } });
+    expect(screen.getByText(`${sample.length}/5000`)).toBeVisible();
+  });
 });

@@ -388,10 +388,10 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
                 resizeHandleLabel="拖动调整待办描述高度"
                 className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground min-h-16 max-h-[40vh]"
                 rows={2}
-                maxLength={500}
+                maxLength={5000}
               />
               <div className="mt-1 text-xs text-muted-foreground text-right">
-                {description.length}/500
+                {description.length}/5000
               </div>
             </div>
 

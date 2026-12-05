@@ -16,6 +16,7 @@ import RecurrenceEditor from '../components/RecurrenceEditor';
 import DueDateDialog from '../components/DueDateDialog';
 import TaskAttachmentsSection from '../components/TaskAttachmentsSection';
 import AutosizeTextarea from '../components/AutosizeTextarea';
+import MarkdownContent from '../components/MarkdownContent';
 import type { Task, Priority, UpdateTaskRequest, Attachment, RecurrenceRule } from '../types';
 import { api } from '../api/tauri';
 import { formatRecurrenceText } from '../utils/recurrence';
@@ -129,6 +130,7 @@ export default function TaskDetail() {
   const [priority, setPriority] = useState<Priority>('medium');
   const [dueDate, setDueDate] = useState('');
   const [isEditing, setIsEditing] = useState(false);
+  const [descriptionMode, setDescriptionMode] = useState<'edit' | 'preview'>('edit');
   const [isSaving, setIsSaving] = useState(false);
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -215,6 +217,7 @@ export default function TaskDetail() {
         setRecurrence(foundTask.recurrence);
         if (switchedTask) {
           setIsEditing(false);
+          setDescriptionMode('edit');
           setShowDatePicker(false);
           setOriginalAttachments([]);
           setNewlyAddedAttachments([]);
@@ -245,6 +248,7 @@ export default function TaskDetail() {
   const resetDraftFromTask = useCallback((sourceTask: Task) => {
     setTitle(sourceTask.title);
     setDescription(sourceTask.description || '');
+    setDescriptionMode('edit');
     setPriority(sourceTask.priority);
     setDueDate(sourceTask.dueDate || '');
     setShowDatePicker(false);
@@ -329,6 +333,7 @@ export default function TaskDetail() {
     try {
       await updateTask(task.id, request);
       setIsEditing(false);
+      setDescriptionMode('edit');
       setShowDatePicker(false);
       // 清空原始附件列表和新上传列表
       setOriginalAttachments([]);
@@ -562,6 +567,7 @@ export default function TaskDetail() {
                   bypassBlockerRef.current = false;
                   setOriginalAttachments(task.attachments || []);
                   setNewlyAddedAttachments([]);
+                  setDescriptionMode('edit');
                   setIsEditing(true);
                 }}
                 aria-label="编辑待办"
@@ -622,28 +628,82 @@ export default function TaskDetail() {
 
           {/* 待办描述 */}
           <div>
-            <label htmlFor="task-detail-description" className="block text-sm font-medium text-muted-foreground mb-2 flex items-center">
-              <AlignLeft className="w-4 h-4 mr-2" />
-              待办描述
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <label htmlFor="task-detail-description" className="text-sm font-medium text-muted-foreground flex items-center">
+                <AlignLeft className="w-4 h-4 mr-2" />
+                待办描述
+              </label>
+              {isEditing && (
+                <div
+                  role="group"
+                  aria-label="待办描述模式"
+                  className="inline-flex items-center rounded-lg border border-border bg-muted/50 p-0.5 text-xs"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={descriptionMode === 'edit'}
+                    onClick={() => setDescriptionMode('edit')}
+                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      descriptionMode === 'edit'
+                        ? 'bg-background text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    编辑
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={descriptionMode === 'preview'}
+                    onClick={() => setDescriptionMode('preview')}
+                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      descriptionMode === 'preview'
+                        ? 'bg-background text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    预览
+                  </button>
+                </div>
+              )}
+            </div>
             {isEditing ? (
-              <AutosizeTextarea
-                id="task-detail-description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                wrap="soft"
-                resizable
-                minHeight={64}
-                resetKey={`${task.id}:${isEditing}`}
-                resizeHandleLabel="拖动调整待办描述高度"
-                className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground min-h-16 max-h-[40vh]"
-                placeholder="添加待办描述..."
-                rows={task.description?.trim() ? 3 : 2}
-                maxLength={500}
-              />
+              <div>
+                {descriptionMode === 'edit' ? (
+                  <AutosizeTextarea
+                    id="task-detail-description"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    wrap="soft"
+                    resizable
+                    minHeight={64}
+                    resetKey={`${task.id}:${isEditing}`}
+                    resizeHandleLabel="拖动调整待办描述高度"
+                    className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground min-h-16 max-h-[40vh]"
+                    placeholder="添加待办描述（支持 Markdown）..."
+                    rows={task.description?.trim() ? 3 : 2}
+                    maxLength={5000}
+                  />
+                ) : (
+                  <div
+                    data-testid="task-detail-description-preview"
+                    className="task-detail-text task-detail-description-preview w-full px-3 py-2 bg-background border border-border rounded-lg text-foreground min-h-16"
+                  >
+                    {description.trim() ? (
+                      <MarkdownContent content={description} />
+                    ) : (
+                      <span className="text-muted-foreground italic">暂无可预览的描述内容</span>
+                    )}
+                  </div>
+                )}
+                <div className="mt-1 text-xs text-muted-foreground text-right">
+                  {description.length}/5000
+                </div>
+              </div>
             ) : (
-              <div className="task-detail-text task-detail-description text-foreground whitespace-pre-wrap" data-empty={!task.description?.trim()}>
-                {task.description?.trim() ? task.description : (
+              <div className="task-detail-text task-detail-description text-foreground" data-empty={!task.description?.trim()}>
+                {task.description?.trim() ? (
+                  <MarkdownContent content={task.description} />
+                ) : (
                   <span className="text-muted-foreground italic">暂无描述</span>
                 )}
               </div>
