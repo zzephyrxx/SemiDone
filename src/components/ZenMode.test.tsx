@@ -244,4 +244,38 @@ describe('Zen mode', () => {
     await waitFor(() => expect(useSettingsStore.getState().settings.zenMode)
       .toMatchObject({ active: true, enabled: true, fontSize: 15 }));
   });
+
+  it('shows a compact subtask progress badge in Zen rows only when a task has subtasks', async () => {
+    localStorage.setItem('windows-todo-tasks', JSON.stringify([
+      {
+        ...pending,
+        id: 'with-sub',
+        title: '带子任务条目',
+        createdAt: '2026-10-21T08:00:00Z',
+        subtasks: [
+          { id: 's1', title: '子步骤 1', completed: true, order: 0 },
+          { id: 's2', title: '子步骤 2', completed: false, order: 1 },
+        ],
+      },
+      {
+        ...pending,
+        id: 'all-sub-done',
+        title: '子任务全完成条目',
+        createdAt: '2026-10-20T09:00:00Z',
+        subtasks: [{ id: 's3', title: '子步骤 3', completed: true, order: 0 }],
+      },
+      { ...pending, id: 'plain', title: '无子任务条目', createdAt: '2026-10-19T08:00:00Z' },
+    ]));
+
+    const view = render(<ZenMode onClose={vi.fn()} />);
+    await screen.findByText('带子任务条目');
+
+    const badges = view.container.querySelectorAll('.zen-task-subtasks');
+    expect(badges).toHaveLength(2);
+    expect(badges[0]).toHaveTextContent('1/2');
+    expect(badges[0]).not.toHaveClass('is-complete');
+    expect(badges[1]).toHaveTextContent('1/1');
+    expect(badges[1]).toHaveClass('is-complete');
+    expect(screen.queryByText('子步骤 1')).not.toBeInTheDocument();
+  });
 });

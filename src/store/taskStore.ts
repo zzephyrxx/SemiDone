@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import type { Task, TaskStats, CreateTaskRequest, UpdateTaskRequest, TaskFilter, RecurrenceRule, SortConfig } from '../types';
 import { api } from '../api/tauri';
+import { cloneSubtasksForRecurrence } from '../utils/subtasks';
 import { toast } from 'sonner';
 
 const completingTaskIds = new Set<string>();
@@ -163,7 +164,7 @@ interface TaskState {
   // 操作
   loadTasks: () => Promise<void>;
   createTask: (request: CreateTaskRequest) => Promise<void>;
-  updateTask: (id: string, updates: UpdateTaskRequest) => Promise<void>;
+  updateTask: (id: string, updates: UpdateTaskRequest) => Promise<boolean | void>;
   deleteTask: (id: string) => Promise<void>;
   toggleTaskComplete: (id: string) => Promise<void>;
   setFilter: (filter: TaskFilter) => void;
@@ -220,7 +221,8 @@ export const getFilteredTasks = (tasks: Task[], filter: TaskFilter, searchQuery:
     if (hasSearchQuery) {
       const matchesSearch =
         task.title.toLowerCase().includes(trimmedQuery) ||
-        (task.description?.toLowerCase().includes(trimmedQuery) ?? false);
+        (task.description?.toLowerCase().includes(trimmedQuery) ?? false) ||
+        (task.subtasks?.some(subtask => subtask.title.toLowerCase().includes(trimmedQuery)) ?? false);
 
       if (!matchesSearch) {
         continue;
@@ -344,12 +346,15 @@ export const useTaskStore = create<TaskState>()(devtools(
             return { tasks: newTasks, filteredTasks };
           });
           get().refreshStats();
+          return true;
         } else {
           toast.error(response.error || '更新待办失败');
+          return false;
         }
       } catch (error) {
         console.error('Update task error:', error);
         toast.error('更新待办失败');
+        return false;
       }
     },
     
@@ -397,12 +402,14 @@ export const useTaskStore = create<TaskState>()(devtools(
 
         // 创建新的周期任务
         const createNextRecurrenceTask = async () => {
+          const nextSubtasks = cloneSubtasksForRecurrence(task.subtasks);
           const newTaskRequest: CreateTaskRequest = {
             title: task.title,
             description: task.description,
             priority: task.priority,
             dueDate: nextDueDate,
             attachments: task.attachments,
+            ...(nextSubtasks ? { subtasks: nextSubtasks } : {}),
             recurrence: task.recurrence, // 子任务继承 recurrence，用于下次完成时创建再下一个
           };
 

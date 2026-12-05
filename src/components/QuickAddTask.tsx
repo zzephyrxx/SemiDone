@@ -1,9 +1,10 @@
 import { isMacOS } from '../platform/runtime';
 import React, { useCallback, useId, useState, useRef, useEffect } from 'react';
-import { Plus, X, Calendar, Flag, Type, AlignLeft, Paperclip, Repeat } from '../ui/icons';
+import { Plus, X, Calendar, Flag, Type, AlignLeft, Paperclip, Repeat, ListTodo, Circle } from '../ui/icons';
 import { useTaskStore } from '../store/taskStore';
 import { useSettingsStore } from '../store/settingsStore';
-import type { Priority, CreateTaskRequest, Attachment, RecurrenceRule } from '../types';
+import type { Priority, CreateTaskRequest, Attachment, RecurrenceRule, Subtask } from '../types';
+import { createSubtaskItem, normalizeSubtasks } from '../utils/subtasks';
 import { toast } from 'sonner';
 import RecurrenceEditor from './RecurrenceEditor';
 import DueDateDialog from './DueDateDialog';
@@ -31,6 +32,8 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
   const [isDraggingAttachment, setIsDraggingAttachment] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [recurrence, setRecurrence] = useState<RecurrenceRule | undefined>(undefined);
+  const [subtasks, setSubtasks] = useState<Subtask[]>([]);
+  const [subtaskDraft, setSubtaskDraft] = useState('');
 
   const titleInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -119,12 +122,14 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
 
     try {
       // 第一步：先创建任务（不带附件）
+      const normalizedSubtasks = normalizeSubtasks(subtasks);
       const request: CreateTaskRequest = {
         title: title.trim(),
         description: description.trim() || undefined,
         priority,
         dueDate: dueDate || undefined,
         attachments: undefined, // 先不传附件
+        subtasks: normalizedSubtasks.length > 0 ? normalizedSubtasks : undefined,
         recurrence,
       };
 
@@ -183,6 +188,8 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
       setShowAdvanced(false);
       setAttachmentFiles([]);
       setRecurrence(undefined);
+      setSubtasks([]);
+      setSubtaskDraft('');
       setShowDatePicker(false);
 
       onClose();
@@ -192,6 +199,21 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleAddSubtask = () => {
+    const trimmed = subtaskDraft.trim();
+    if (!trimmed) return;
+    setSubtasks((prev) => [...prev, createSubtaskItem(trimmed, prev.length)]);
+    setSubtaskDraft('');
+  };
+
+  const handleRemoveSubtask = (subtaskId: string) => {
+    setSubtasks((prev) =>
+      prev
+        .filter((item) => item.id !== subtaskId)
+        .map((item, index) => ({ ...item, order: index })),
+    );
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -392,6 +414,73 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
               />
               <div className="mt-1 text-xs text-muted-foreground text-right">
                 {description.length}/5000
+              </div>
+            </div>
+
+            {/* 初始子任务 */}
+            <div>
+              <label
+                htmlFor="quick-add-subtask-input"
+                className="block text-sm font-medium text-foreground mb-2"
+              >
+                <ListTodo className="inline w-4 h-4 mr-1" />
+                子任务{subtasks.length > 0 ? ` (${subtasks.length})` : ''}
+              </label>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    id="quick-add-subtask-input"
+                    type="text"
+                    aria-label="添加子任务"
+                    placeholder="输入子任务，按回车添加..."
+                    value={subtaskDraft}
+                    onChange={(e) => setSubtaskDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                        if (e.ctrlKey || e.metaKey) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleAddSubtask();
+                      }
+                    }}
+                    maxLength={200}
+                    className="min-w-0 flex-1 px-3 py-1.5 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-sm text-foreground placeholder-muted-foreground"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddSubtask}
+                    disabled={!subtaskDraft.trim()}
+                    aria-label="确认添加子任务"
+                    className="inline-flex flex-shrink-0 items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground hover:bg-muted disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>添加</span>
+                  </button>
+                </div>
+
+                {subtasks.length > 0 && (
+                  <ul className="space-y-1" aria-label="初始子任务列表">
+                    {subtasks.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex items-center gap-2 px-2.5 py-1.5 bg-muted/60 rounded-lg text-sm"
+                      >
+                        <Circle className="w-3.5 h-3.5 flex-shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1 truncate text-foreground">
+                          {item.title}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSubtask(item.id)}
+                          aria-label={`删除子任务：${item.title}`}
+                          className="flex-shrink-0 p-0.5 rounded text-muted-foreground hover:text-red-600 hover:bg-red-50 transition-colors"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
 

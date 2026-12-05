@@ -103,4 +103,44 @@ describe('QuickAddTask default priority and due date controls', () => {
     fireEvent.change(desc, { target: { value: sample } });
     expect(screen.getByText(`${sample.length}/5000`)).toBeVisible();
   });
+
+  it('adds and removes initial subtasks inside advanced options via Enter without prematurely submitting', async () => {
+    const onClose = vi.fn();
+    render(<QuickAddTask onClose={onClose} />);
+
+    // Subtask input stays hidden while advanced options are collapsed
+    expect(screen.queryByRole('textbox', { name: '添加子任务' })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('textbox', { name: '待办标题' }), { target: { value: '带初始子任务的待办' } });
+    fireEvent.click(screen.getByRole('button', { name: '显示高级选项' }));
+
+    const subtaskInput = screen.getByRole('textbox', { name: '添加子任务' });
+    fireEvent.change(subtaskInput, { target: { value: '第一步：设计' } });
+    fireEvent.keyDown(subtaskInput, { key: 'Enter' });
+
+    // Enter adds subtask without closing/submitting modal
+    expect(onClose).not.toHaveBeenCalled();
+    expect(subtaskInput).toHaveValue('');
+    expect(screen.getByText('第一步：设计')).toBeVisible();
+
+    fireEvent.change(subtaskInput, { target: { value: '第二步：临时项' } });
+    fireEvent.keyDown(subtaskInput, { key: 'Enter' });
+    fireEvent.change(subtaskInput, { target: { value: '第三步：验证' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认添加子任务' }));
+
+    // Delete the middle item
+    fireEvent.click(screen.getByRole('button', { name: '删除子任务：第二步：临时项' }));
+    expect(screen.queryByText('第二步：临时项')).not.toBeInTheDocument();
+
+    fireEvent.submit(screen.getByRole('textbox', { name: '待办标题' }).closest('form')!);
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+    const saved: Task[] = JSON.parse(localStorage.getItem('windows-todo-tasks')!);
+    expect(saved).toHaveLength(1);
+    expect(saved[0].subtasks).toHaveLength(2);
+    expect(saved[0].subtasks!.map((item) => ({ title: item.title, completed: item.completed, order: item.order }))).toEqual([
+      { title: '第一步：设计', completed: false, order: 0 },
+      { title: '第三步：验证', completed: false, order: 1 },
+    ]);
+  });
 });

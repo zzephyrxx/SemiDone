@@ -18,6 +18,7 @@ import {
   AlertTriangle,
   Type,
   FileText,
+  ListTodo,
   Repeat,
   Pin
 } from '../ui/icons';
@@ -29,6 +30,7 @@ import AutosizeTextarea from './AutosizeTextarea';
 import { IsoPushPin } from './icons/IsoPushPin';
 import { useShallow } from 'zustand/react/shallow';
 import { stripMarkdown } from '../utils/markdown';
+import { getSubtaskProgress } from '../utils/subtasks';
 
 interface TaskItemProps {
   task: Task;
@@ -163,6 +165,7 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
   const isDueToday = task.dueDate && !task.completed &&
     startOfDay(new Date(task.dueDate)).getTime() === startOfDay(new Date()).getTime();
   const descriptionSummary = task.description ? stripMarkdown(task.description) : '';
+  const subtaskProgress = getSubtaskProgress(task.subtasks);
 
   const getPriorityColor = (priority: Priority) => {
     switch (priority) {
@@ -487,6 +490,20 @@ const TaskItem = React.memo(function TaskItem({ task }: TaskItemProps) {
                     <div className="task-card-meta-item flex items-center space-x-1 text-purple-500" title="周期任务">
                       <Repeat className="w-3 h-3" />
                       <span>{task.recurrence.type === 'day' ? '日重复' : task.recurrence.type === 'week' ? '周重复' : '月重复'}</span>
+                    </div>
+                  )}
+
+                  {/* 子任务进度徽章（紧凑显示，不展开列表以维持固定行高 ROW = 95px） */}
+                  {subtaskProgress.total > 0 && (
+                    <div
+                      className={`task-card-meta-item task-card-subtasks-badge flex items-center gap-1 ${
+                        subtaskProgress.allCompleted ? 'is-complete' : ''
+                      }`}
+                      aria-label={`子任务进度：${subtaskProgress.completed}/${subtaskProgress.total}${subtaskProgress.allCompleted ? '，已全部完成' : ''}`}
+                      title={`子任务已完成 ${subtaskProgress.completed}/${subtaskProgress.total}`}
+                    >
+                      <ListTodo className="w-3 h-3" />
+                      <span>{subtaskProgress.completed}/{subtaskProgress.total}</span>
                     </div>
                   )}
 
