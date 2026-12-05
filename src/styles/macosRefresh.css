@@ -262,7 +262,10 @@ html[data-liquid-glass-dialogs='false'] .ui-surface { -webkit-backdrop-filter: n
 .quick-add-options-row { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 12px; align-items: start; }
 .quick-add-options-row > div { min-width: 0; }
 .quick-add-options-row .quick-priority-options button, .quick-add-options-row .quick-due-date { min-height: 36px; font-size: calc(13px * var(--ui-font-scale, 1)); }
-.quick-add-options-row .quick-due-date { text-align: right; }
+.quick-add-options-row .quick-due-date { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 380px) {
+  .quick-add-options-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
 .task-detail-icon-button { width: 36px; height: 36px; border-radius: 50%; }
 .workspace-shell .workspace-page .task-detail-date-trigger { font-size: calc(14px * var(--ui-font-scale, 1)); text-align: right; }
 
