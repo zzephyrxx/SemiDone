@@ -1,9 +1,11 @@
 import { isAppStore } from '../platform/distribution';
 import { isTauri } from '@tauri-apps/api/core';
+import { toLocalDateKey } from '../utils/dueDate';
 
 const LATEST_RELEASE_API = 'https://api.github.com/repos/zzephyrxx/SemiDone/releases/latest';
 export const SEMIDONE_RELEASES_URL = 'https://github.com/zzephyrxx/SemiDone/releases/latest';
 const RELEASE_TAG_PATH = '/zzephyrxx/SemiDone/releases/tag/';
+export const UPDATE_CHECK_CACHE_KEY = 'semidone-update-check-cache';
 
 type UpdateFetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -23,6 +25,82 @@ export interface UpdateCheckResult {
   notes: string;
   releaseUrl: string;
   publishedAt: string | null;
+}
+
+export interface CachedUpdateCheck {
+  dateKey: string;
+  currentVersion: string;
+  result: UpdateCheckResult;
+}
+
+export function readCachedUpdateCheck(
+  currentVersion: string,
+  now: Date = new Date(),
+): CachedUpdateCheck | null {
+  if (typeof localStorage === 'undefined') return null;
+  const normalizedCurrent = normalizeVersion(currentVersion);
+  if (!normalizedCurrent) return null;
+  try {
+    const raw = localStorage.getItem(UPDATE_CHECK_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedUpdateCheck> | null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (parsed.dateKey !== toLocalDateKey(now)) return null;
+    if (typeof parsed.currentVersion !== 'string') return null;
+    if (normalizeVersion(parsed.currentVersion) !== normalizedCurrent) return null;
+    const result = parsed.result;
+    if (
+      !result ||
+      typeof result !== 'object' ||
+      (result.status !== 'available' && result.status !== 'current') ||
+      typeof result.latestVersion !== 'string' ||
+      typeof result.releaseUrl !== 'string'
+    ) {
+      return null;
+    }
+    return {
+      dateKey: parsed.dateKey,
+      currentVersion: normalizedCurrent,
+      result: {
+        status: compareVersions(result.latestVersion, normalizedCurrent) > 0 ? 'available' : 'current',
+        currentVersion: normalizedCurrent,
+        latestVersion: result.latestVersion,
+        releaseName: typeof result.releaseName === 'string' ? result.releaseName : `SemiDone ${result.latestVersion}`,
+        notes: typeof result.notes === 'string' ? result.notes : '',
+        releaseUrl: result.releaseUrl || SEMIDONE_RELEASES_URL,
+        publishedAt: typeof result.publishedAt === 'string' ? result.publishedAt : null,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedUpdateCheck(
+  currentVersion: string,
+  result: UpdateCheckResult,
+  now: Date = new Date(),
+): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const payload: CachedUpdateCheck = {
+      dateKey: toLocalDateKey(now),
+      currentVersion: normalizeVersion(currentVersion),
+      result,
+    };
+    localStorage.setItem(UPDATE_CHECK_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota / privacy mode failures.
+  }
+}
+
+export function clearCachedUpdateCheck(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(UPDATE_CHECK_CACHE_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
 }
 
 export function normalizeVersion(version: string): string {

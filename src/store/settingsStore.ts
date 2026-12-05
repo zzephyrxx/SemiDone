@@ -16,6 +16,7 @@ interface SettingsState {
   // 状态
   settings: Settings;
   loading: boolean;
+  settingsLoaded: boolean;
 
   // 操作
   loadSettings: () => Promise<void>;
@@ -27,8 +28,6 @@ interface SettingsState {
   toggleCapsuleMode: () => Promise<void>;  // 切换胶囊模式开关
   setEdgeSnap: (snapped: boolean, position?: 'left' | 'right') => Promise<void>;
   resetSettings: () => Promise<void>;
-  setTransparency: (enabled: boolean, level?: number) => Promise<void>;
-  applyTransparency: () => Promise<void>;
   toggleAutoStart: () => Promise<void>;
   setLiquidGlass: (updates: Partial<LiquidGlassSettings>) => Promise<void>;
   setZenMode: (updates: Partial<ZenModeSettings>) => Promise<void>;
@@ -49,12 +48,11 @@ const defaultSettings: Settings = {
   isCollapsed: false,
   collapseMode: 'expanded',
   useCapsuleMode: false,
-  transparentEnabled: false,
-  transparentLevel: 100,
   isEdgeSnapped: false,
   edgePosition: 'right',
   autoStart: false,
   closeToTray: true,
+  usageTrackingEnabled: true,
 };
 
 let appearancePersistenceQueue: Promise<void> = Promise.resolve();
@@ -131,6 +129,7 @@ export const useSettingsStore = create<SettingsState>()(devtools(
       // 初始状态
       settings: defaultSettings,
       loading: false,
+      settingsLoaded: false,
       
       // 操作
       loadSettings: async () => {
@@ -143,12 +142,13 @@ export const useSettingsStore = create<SettingsState>()(devtools(
             const loadedSettings: Settings = {
               ...defaultSettings,
               ...storedSettings,
-              ...(isAppStore ? { transparentEnabled: false, transparentLevel: 100, dataDir: undefined } : {}),
+              ...(isAppStore ? { dataDir: undefined } : {}),
               theme: storedSettings.theme === 'dark' ? 'dark' : 'light',
               accentColor: normalizeAccentColor(storedSettings.accentColor),
               liquidGlass: normalizeGlassPresetSettings(response.data?.liquidGlass),
               zenMode: normalizeZenModeSettings(storedSettings.zenMode ?? legacyZenMode),
               closeToTray: storedSettings.closeToTray !== false,
+              usageTrackingEnabled: storedSettings.usageTrackingEnabled !== false,
               fontScale: normalizeFontScale(storedSettings.fontScale),
               animationsEnabled: storedSettings.animationsEnabled !== false,
               floatingBallAnimationEnabled: storedSettings.floatingBallAnimationEnabled !== false,
@@ -180,26 +180,7 @@ export const useSettingsStore = create<SettingsState>()(devtools(
                 console.warn('Failed to restore pin state:', error);
               }
             }
-            
-            // 恢复透明度状态
-            if (loadedSettings.transparentEnabled) {
-              try {
-                const { getCurrentWindow } = await import('@tauri-apps/api/window');
-                const appWindow = getCurrentWindow();
-                const level = loadedSettings.transparentLevel ?? 100;
-                
-                // 清除系统特效，只用 CSS 透明度
-                await appWindow.clearEffects();
-                
-                // 设置透明度样式
-                document.documentElement.style.setProperty('--window-opacity', String(level / 100));
-                document.body.classList.add('transparent-mode');
-                console.log('Window transparency restored:', level);
-              } catch (error) {
-                console.warn('Failed to restore transparency:', error);
-              }
-            }
-            
+
             // 初始化窗口尺寸和折叠模式
             try {
               // 确保collapseMode字段存在，如果不存在则根据isCollapsed设置默认值
@@ -249,7 +230,7 @@ export const useSettingsStore = create<SettingsState>()(devtools(
           // Synchronize both states, including reloads after imports or fallback defaults.
           try { await setNativeWindowTopmost(get().settings.isPinned); }
           catch (error) { console.warn('Failed to restore native pin state:', error); }
-          set({ loading: false });
+          set({ loading: false, settingsLoaded: true });
         }
       },
       
@@ -593,72 +574,6 @@ export const useSettingsStore = create<SettingsState>()(devtools(
       
       resetSettings: async () => {
         await get().updateSettings(defaultSettings);
-      },
-      
-      setTransparency: async (enabled: boolean, level?: number) => {
-        if (isAppStore) return;
-        const currentSettings = get().settings;
-        // 关闭时强制设为 100%，开启时使用传入的 level 或 100%
-        const newLevel = enabled ? (level ?? 100) : 100;
-        
-        try {
-          // 更新状态
-          const newSettings = {
-            ...currentSettings,
-            transparentEnabled: enabled,
-            transparentLevel: newLevel,
-          };
-          set({ settings: newSettings });
-          
-          // 应用透明效果
-          await get().applyTransparency();
-          
-          // 保存到后端（静默保存，不显示 toast）
-          await api.settings.updateSettings(newSettings);
-        } catch (error) {
-          console.error('Failed to set transparency:', error);
-        }
-      },
-      
-      applyTransparency: async () => {
-        if (isAppStore) {
-          document.documentElement.style.setProperty('--window-opacity', '1');
-          document.body.classList.remove('transparent-mode');
-          return;
-        }
-        const settings = get().settings;
-        try {
-          if (settings.transparentEnabled && settings.theme === 'dark') {
-            // 开启透明效果
-            const { getCurrentWindow } = await import('@tauri-apps/api/window');
-            const appWindow = getCurrentWindow();
-            
-            try {
-              await appWindow.clearEffects();
-            } catch (e) {
-              console.warn('Failed to clear effects:', e);
-            }
-            
-            const level = settings.transparentLevel ?? 100;
-            document.documentElement.style.setProperty('--window-opacity', String(level / 100));
-            document.body.classList.add('transparent-mode');
-          } else {
-            // 关闭透明效果
-            const { getCurrentWindow } = await import('@tauri-apps/api/window');
-            const appWindow = getCurrentWindow();
-            
-            try {
-              await appWindow.clearEffects();
-            } catch (e) {
-              console.warn('Failed to clear effects:', e);
-            }
-            
-            document.documentElement.style.setProperty('--window-opacity', '1');
-            document.body.classList.remove('transparent-mode');
-          }
-        } catch (error) {
-          console.error('Failed to apply transparency:', error);
-        }
       },
 
       toggleAutoStart: async () => {

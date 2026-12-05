@@ -16,10 +16,3 @@ export function FontSizeControls({ value, onCommit }: { value: number; onCommit:
         onClick={() => { preview({ value: 100 }); commit(); }}><RotateCcw size={12} aria-hidden="true" />重置</button>} />
   </div>;
 }
-
-export function TransparencyControls({ value, onCommit }: { value: number; onCommit: (value: number) => void }) {
-  const stored = useMemo(() => ({ value }), [value]);
-  const { draft, preview, commit } = useCommittedDraft(stored, update => { if (update.value !== undefined) onCommit(update.value); });
-  return <div className="setting-control-body"><ParameterSlider label="窗口透明度" value={draft.value} min={1} max={100} suffix="%"
-    onChange={value => { preview({ value }); document.documentElement.style.setProperty('--window-opacity', String(value / 100)); }} onCommit={commit} /></div>;
-}

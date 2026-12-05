@@ -26,8 +26,7 @@ function EditableAppearance() {
     onLiquidGlassChange={(updates) => setSettings((current) => ({
       ...current, liquidGlass: { ...current.liquidGlass, ...updates },
     }))}
-    onThemeChange={vi.fn()} onToggleAutoStart={vi.fn()} onTransparencyToggle={vi.fn()}
-    onTransparencyLevelChange={vi.fn()} onToggleCapsuleMode={vi.fn()} />;
+    onThemeChange={vi.fn()} />;
 }
 
 describe('liquid-glass parameter preview', () => {

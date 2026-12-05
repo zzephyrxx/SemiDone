@@ -32,6 +32,14 @@ export const ChevronsUpGlyph = glyph(['m7 11 5-5 5 5', 'm7 18 5-5 5 5']);
 export const ChevronsDownGlyph = glyph(['m7 6 5 5 5-5', 'm7 13 5 5 5-5']);
 // User-supplied inward diagonal arrow for collapsing into the floating ball.
 export const CircleArrowCollapseGlyph = glyph(['M12 22a10 10 0 1 1 10-10', 'M18 12h-6v6', 'M22 22 12 12']);
+// Standard Lucide-style diagonal paintbrush glyph for accent color settings.
+export const PaintbrushGlyph = glyph([
+  'm14.622 17.897-10.68-2.913',
+  'M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z',
+  'M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15',
+]);
+// Standard Lucide-style cloud glyph for sync placeholder settings.
+export const CloudGlyph = glyph(['M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z']);
 
 // Standard Lucide-style 3 rows x 2 columns six-dot drag handle glyph.
 const GRIP_VERTICAL_DOTS: ReadonlyArray<readonly [number, number]> = [

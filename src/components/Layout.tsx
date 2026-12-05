@@ -1,17 +1,18 @@
 import React, { useContext, useState, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Link, NavLink, UNSAFE_DataRouterStateContext, useLocation, useNavigate } from 'react-router-dom';
-import { Settings, User, Pin, PinOff, ChevronsUp, ChevronsDown, CircleArrowCollapse, X, CalendarDays, ListTodo, ChartNoAxesCombined } from '../ui/icons';
+import { NavLink, UNSAFE_DataRouterStateContext, useLocation, useNavigate } from 'react-router-dom';
+import { Settings, User, Pin, PinOff, ChevronsUp, ChevronsDown, CircleArrowCollapse, X, CalendarDays, ListTodo, ChartNoAxesCombined, Timer } from '../ui/icons';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import { useSettingsStore } from '../store/settingsStore';
 import { useUsageStore } from '../store/usageStore';
+import { useUpdateStore } from '../store/updateStore';
+import { isAppStore } from '../platform/distribution';
 import UserProfileModal from './UserProfileModal';
 import CloseConfirmDialog from './CloseConfirmDialog';
 import FloatingBall from './FloatingBall';
 import ZenMode from './ZenMode';
 import ZenIcon from './icons/ZenIcon';
-import { startWindowDragging } from '../utils/windowDragging';
 import { useRotatingQuote } from '../hooks/useRotatingQuote';
 import { useShallow } from 'zustand/react/shallow';
 import { Surface } from '../ui/Surface';
@@ -34,14 +35,16 @@ export default function Layout() {
     collapseMode: state.settings.collapseMode, isPinned: state.settings.isPinned,
     useCapsuleMode: state.settings.useCapsuleMode, zenMode: state.settings.zenMode,
     closeToTray: state.settings.closeToTray,
+    usageTrackingEnabled: state.settings.usageTrackingEnabled !== false,
   })));
+  const hasUpdate = useUpdateStore(state => !isAppStore && state.hasUpdate);
   const toggleIsPinned = useSettingsStore(state => state.toggleIsPinned);
   const toggleIsCollapsed = useSettingsStore(state => state.toggleIsCollapsed);
   const setZenMode = useSettingsStore(state => state.setZenMode);
   const blockerStateKey = dataRouterState
     ? Array.from(dataRouterState.blockers.values()).map(blocker => blocker.state).join(',')
     : '';
-  useSelectionIndicator(nav, `${location.pathname}|${blockerStateKey}:${settings.collapseMode}:${settings.zenMode?.active}`, item => {
+  useSelectionIndicator(nav, `${location.pathname}|${blockerStateKey}:${settings.collapseMode}:${settings.zenMode?.active}:${settings.usageTrackingEnabled}`, item => {
     const destination = item.dataset.navTo;
     if (destination) navigate(destination);
   });
@@ -310,13 +313,20 @@ export default function Layout() {
               {[
                 { to: '/', label: '待办', icon: ListTodo },
                 { to: '/task-calendar', label: '日历', icon: CalendarDays },
-                { to: '/usage-stats', label: '统计', icon: ChartNoAxesCombined },
-                { to: '/settings', label: '设置', icon: Settings },
-              ].map(({ to, label, icon: Icon }) => (
+                { to: '/usage-stats', label: settings.usageTrackingEnabled ? '统计' : '番茄钟', icon: settings.usageTrackingEnabled ? ChartNoAxesCombined : Timer },
+                { to: '/settings', label: '设置', icon: Settings, showUpdateDot: hasUpdate },
+              ].map(({ to, label, icon: Icon, showUpdateDot }) => (
                 <NavLink key={to} to={to} end={to === '/'} data-nav-to={to} draggable={false}
                   className={({ isActive }) => `workspace-nav-link ${isActive ? 'is-active' : ''}`}>
                   <Icon size={19} strokeWidth={1.8} />
                   <span>{label}</span>
+                  {showUpdateDot && (
+                    <span
+                      className="workspace-nav-update-dot"
+                      data-testid="settings-update-dot"
+                      aria-hidden="true"
+                    />
+                  )}
                 </NavLink>
               ))}
             </nav>

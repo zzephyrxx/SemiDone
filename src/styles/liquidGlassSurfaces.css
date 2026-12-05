@@ -11,9 +11,9 @@
 }
 html[data-theme='dark'] { --glass-fill-top: .5; --glass-fill-bottom: .18; --glass-highlight: .09; --glass-rim: .38; --selection-gloss: .14; --selection-base-fill: .24; }
 
-.ui-surface { background: hsl(var(--card) / var(--window-opacity, 1)); }
+.ui-surface { background: hsl(var(--card)); }
 .ui-surface[data-material='glass'] {
-  --glass-background: radial-gradient(ellipse at 14% 0%, rgb(255 255 255 / calc(var(--glass-highlight) * var(--window-opacity, 1))), transparent 58%), linear-gradient(145deg, hsl(var(--card) / calc(var(--glass-fill-top) * var(--window-opacity, 1))), hsl(var(--card) / calc(var(--glass-fill-bottom) * var(--window-opacity, 1))));
+  --glass-background: radial-gradient(ellipse at 14% 0%, rgb(255 255 255 / var(--glass-highlight)), transparent 58%), linear-gradient(145deg, hsl(var(--card) / var(--glass-fill-top)), hsl(var(--card) / var(--glass-fill-bottom)));
   background: var(--glass-background) !important;
   -webkit-backdrop-filter: var(--surface-filter, var(--liquid-glass-surface-filter));
   backdrop-filter: var(--surface-filter, var(--liquid-glass-surface-filter));
@@ -48,7 +48,7 @@ html[data-liquid-glass-dialogs='false'] .ui-selection-indicator { z-index: 0; }
   backdrop-filter: blur(14px);
   box-shadow: none;
 }
-/* Defeat legacy theme/transparent-mode host filters. Surface owns the optical
+/* Defeat legacy theme host filters. Surface owns the optical
    backdrop behind content, so text and form controls remain unfiltered. */
 html[data-liquid-glass-dialogs] .workspace-shell :is(.home-overview, .task-card, .task-card.completed, .card, .settings-tile, .titlebar) {
   -webkit-backdrop-filter: none !important;

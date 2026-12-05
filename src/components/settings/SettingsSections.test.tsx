@@ -1,12 +1,20 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Settings } from '../../types';
 import type { UpdateCheckResult } from '../../services/githubUpdateService';
-import AboutSettingsSection from './AboutSettingsSection';
+import { useUpdateStore } from '../../store/updateStore';
+import AboutSettingsSection, { HIDE_MORE_CONTENT_VERSION_KEY } from './AboutSettingsSection';
+import GeneralSettingsSection from './GeneralSettingsSection';
 import AppearanceSettingsSection from './AppearanceSettingsSection';
 import DataSettingsSection from './DataSettingsSection';
+import Other from '../../pages/Other';
+
+beforeEach(() => {
+  localStorage.clear();
+  useUpdateStore.getState().reset();
+});
 
 afterEach(() => {
   cleanup();
@@ -29,9 +37,8 @@ const settings: Settings = {
   isCollapsed: false,
   collapseMode: 'expanded',
   useCapsuleMode: false,
-  transparentEnabled: false,
-  transparentLevel: 100,
   autoStart: false,
+  usageTrackingEnabled: true,
 };
 
 const currentResult: UpdateCheckResult = {
@@ -45,37 +52,75 @@ const currentResult: UpdateCheckResult = {
 };
 
 describe('settings page sections', () => {
-  it('shows close-to-tray enabled for old settings and allows disabling it', () => {
-    const onCloseToTrayChange = vi.fn();
-    render(<AppearanceSettingsSection settings={settings}
-      onThemeChange={vi.fn()} onLiquidGlassChange={vi.fn()} onToggleAutoStart={vi.fn()}
-      onTransparencyToggle={vi.fn()} onTransparencyLevelChange={vi.fn()} onToggleCapsuleMode={vi.fn()}
-      onCloseToTrayChange={onCloseToTrayChange} />);
-    const toggle = screen.getByRole('switch', { name: '关闭到托盘' });
-    expect(toggle).toBeChecked();
-    fireEvent.click(toggle);
-    expect(onCloseToTrayChange).toHaveBeenCalledWith(false);
+  it('reorganizes settings into 5 clear groups with matching quick-index anchors', () => {
+    const { container } = render(<Other />);
+    const indexNav = screen.getByRole('navigation', { name: '设置分组' });
+    const indexButtons = within(indexNav).getAllByRole('button');
+    expect(indexButtons.map(btn => btn.textContent?.trim())).toEqual([
+      '通用',
+      '外观',
+      'Zen',
+      '数据',
+      '关于',
+    ]);
+    expect(indexNav.querySelector('[data-animated-icon="palette"]')).toBeInTheDocument();
+
+    expect(screen.getByRole('region', { name: '通用与交互' })).toBeVisible();
+    expect(screen.getByRole('region', { name: '外观与字体' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Zen 模式' })).toBeVisible();
+    expect(screen.getByRole('region', { name: '数据与同步' })).toBeVisible();
+    expect(screen.getByRole('region', { name: '关于' })).toBeVisible();
+    expect(container.querySelector('#settings-general')).toBeInTheDocument();
+    expect(container.querySelector('#settings-appearance')).toBeInTheDocument();
+    expect(container.querySelector('#settings-zen')).toBeInTheDocument();
+    expect(container.querySelector('#settings-data')).toBeInTheDocument();
+    expect(container.querySelector('#settings-about')).toBeInTheDocument();
   });
 
-  it('keeps appearance actions controlled by the page', () => {
-    const onThemeChange = vi.fn();
+  it('shows general and interaction controls including independent floating ball animation', () => {
+    const onCloseToTrayChange = vi.fn();
     const onToggleAutoStart = vi.fn();
+    const onFloatingBallAnimationChange = vi.fn();
+    render(
+      <GeneralSettingsSection
+        settings={{ ...settings, useCapsuleMode: true, animationsEnabled: false }}
+        onToggleAutoStart={onToggleAutoStart}
+        onToggleCapsuleMode={vi.fn()}
+        onCloseToTrayChange={onCloseToTrayChange}
+        onFloatingBallAnimationChange={onFloatingBallAnimationChange}
+      />,
+    );
+    const section = screen.getByRole('region', { name: '通用与交互' });
+    const closeToggle = within(section).getByRole('switch', { name: '关闭到托盘' });
+    expect(closeToggle).toBeChecked();
+    fireEvent.click(closeToggle);
+    expect(onCloseToTrayChange).toHaveBeenCalledWith(false);
+
+    fireEvent.click(within(section).getByRole('switch', { name: '开机自启动' }));
+    expect(onToggleAutoStart).toHaveBeenCalledOnce();
+
+    const ballAnimBtn = within(section).getByRole('button', { name: '悬浮球动效' });
+    expect(ballAnimBtn).not.toBeDisabled();
+    expect(within(section).queryByText(/动效需开启界面动效/)).not.toBeInTheDocument();
+    fireEvent.click(ballAnimBtn);
+    expect(onFloatingBallAnimationChange).toHaveBeenCalledWith(false);
+  });
+
+  it('keeps appearance and font actions controlled by the page', () => {
+    const onThemeChange = vi.fn();
     const onLiquidGlassChange = vi.fn();
     render(
       <AppearanceSettingsSection
         settings={settings}
         onThemeChange={onThemeChange}
         onLiquidGlassChange={onLiquidGlassChange}
-        onToggleAutoStart={onToggleAutoStart}
-        onTransparencyToggle={vi.fn()}
-        onTransparencyLevelChange={vi.fn()}
-        onToggleCapsuleMode={vi.fn()}
       />,
     );
 
-    const section = screen.getByRole('region', { name: '外观与交互' });
+    const section = screen.getByRole('region', { name: '外观与字体' });
     expect(within(section).getByRole('button', { name: /深色/ })).toBeVisible();
-    expect(within(section).getByRole('switch', { name: /开机自启动/ })).toBeVisible();
+    expect(within(section).queryByRole('switch', { name: '透明模式' })).not.toBeInTheDocument();
+    expect(within(section).queryByRole('switch', { name: /开机自启动/ })).not.toBeInTheDocument();
 
     const glassSwitch = within(section).getByRole('switch', { name: '液态玻璃' });
     expect(glassSwitch).toBeChecked();
@@ -84,12 +129,19 @@ describe('settings page sections', () => {
     expect(within(section).getByRole('group', { name: '液态玻璃预设' })).toBeVisible();
     expect(within(section).queryByRole('slider', { name: '模糊程度' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /深色/ }));
-    fireEvent.click(screen.getByRole('switch', { name: /开机自启动/ }));
     fireEvent.click(screen.getByRole('button', { name: /极致/ }));
     fireEvent.click(glassSwitch);
     expect(onThemeChange).toHaveBeenCalledWith('dark');
-    expect(onToggleAutoStart).toHaveBeenCalledOnce();
-    expect(onLiquidGlassChange).toHaveBeenCalledWith({ enabled: true, preset: 'extreme', blur: 4, refraction: 0, strength: 0, rimWidth: .5, magnify: .07, dispersion: true });
+    expect(onLiquidGlassChange).toHaveBeenCalledWith({
+      enabled: true,
+      preset: 'extreme',
+      blur: 4,
+      refraction: 0,
+      strength: 0,
+      rimWidth: 0.5,
+      magnify: 0.07,
+      dispersion: true,
+    });
     expect(onLiquidGlassChange).toHaveBeenCalledWith({ enabled: false });
   });
 
@@ -105,14 +157,10 @@ describe('settings page sections', () => {
         }}
         onThemeChange={vi.fn()}
         onLiquidGlassChange={vi.fn()}
-        onToggleAutoStart={vi.fn()}
-        onTransparencyToggle={vi.fn()}
-        onTransparencyLevelChange={vi.fn()}
-        onToggleCapsuleMode={vi.fn()}
       />,
     );
 
-    const section = screen.getByRole('region', { name: '外观与交互' });
+    const section = screen.getByRole('region', { name: '外观与字体' });
     expect(within(section).getByRole('switch', { name: '液态玻璃' })).not.toBeChecked();
     expect(within(section).queryByText('液态玻璃配置')).not.toBeInTheDocument();
     expect(within(section).queryByTestId('liquid-glass-controls')).not.toBeInTheDocument();
@@ -121,14 +169,17 @@ describe('settings page sections', () => {
     expect(within(section).queryByRole('switch', { name: '色散效果' })).not.toBeInTheDocument();
   });
 
-  it('keeps data actions and the current directory visible', () => {
+  it('keeps data actions, usage tracking switch, and disabled sync placeholder visible', () => {
     const onOpenDirectory = vi.fn();
     const onChangeDirectory = vi.fn();
     const onExport = vi.fn();
     const onClear = vi.fn();
+    const onUsageTrackingChange = vi.fn();
     render(
       <DataSettingsSection
         dataDir="C:/SemiDone/SemiDoneData"
+        usageTrackingEnabled
+        onUsageTrackingChange={onUsageTrackingChange}
         onOpenDirectory={onOpenDirectory}
         onChangeDirectory={onChangeDirectory}
         onExport={onExport}
@@ -136,8 +187,20 @@ describe('settings page sections', () => {
       />,
     );
 
-    const section = screen.getByRole('region', { name: '数据与记录' });
+    const section = screen.getByRole('region', { name: '数据与同步' });
     expect(within(section).getByText('C:/SemiDone/SemiDoneData')).toBeVisible();
+
+    const usageSwitch = within(section).getByRole('switch', { name: '使用统计' });
+    expect(usageSwitch).toBeChecked();
+    fireEvent.click(usageSwitch);
+    expect(onUsageTrackingChange).toHaveBeenCalledWith(false);
+
+    const syncSwitch = within(section).getByRole('switch', { name: '启用同步' });
+    expect(syncSwitch).toBeDisabled();
+    expect(syncSwitch).not.toBeChecked();
+    expect(within(section).getByText('敬请期待')).toBeVisible();
+    expect(within(section).getByText(/局域网多端同步功能规划中/)).toBeVisible();
+
     fireEvent.click(screen.getByRole('button', { name: '打开数据目录' }));
     fireEvent.click(screen.getByRole('button', { name: '更改' }));
     fireEvent.click(screen.getByRole('button', { name: '导出' }));
@@ -186,10 +249,10 @@ describe('settings page sections', () => {
     expect(await screen.findByText('已是最新')).toBeVisible();
   });
 
-  it('shows both platform QR codes and account labels in More Highlights without a disclosure', () => {
-    render(
+  it('shows both platform QR codes in More Highlights and allows dismissing until the next version', () => {
+    const { rerender } = render(
       <AboutSettingsSection
-        appVersion="5.0.0"
+        appVersion="7.0.0"
         checkForUpdate={vi.fn().mockResolvedValue(currentResult)}
       />,
     );
@@ -202,6 +265,43 @@ describe('settings page sections', () => {
     expect(screen.getByAltText('小红书')).toHaveAttribute('src', '/xhs.png');
     expect(screen.getByText('多魚的知识')).toBeVisible();
     expect(screen.getByText('Zephyrxx')).toBeVisible();
+
+    // Open confirm dialog and cancel -> stays visible
+    fireEvent.click(screen.getByRole('button', { name: '关闭更多精彩' }));
+    const dialog = screen.getByRole('alertdialog', { name: '关闭「更多精彩」' });
+    expect(within(dialog).getByText(/v7\.0\.0/)).toBeVisible();
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+    expect(screen.getByRole('region', { name: '更多精彩' })).toBeVisible();
+
+    // Open confirm dialog and confirm -> hidden for current version and persisted
+    fireEvent.click(screen.getByRole('button', { name: '关闭更多精彩' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认关闭' }));
+    expect(screen.queryByRole('region', { name: '更多精彩' })).not.toBeInTheDocument();
+    expect(localStorage.getItem(HIDE_MORE_CONTENT_VERSION_KEY)).toBe('7.0.0');
+
+    // Upgrading to a new version automatically restores the card
+    rerender(
+      <AboutSettingsSection
+        appVersion="7.1.0"
+        checkForUpdate={vi.fn().mockResolvedValue(currentResult)}
+      />,
+    );
+    expect(screen.getByRole('region', { name: '更多精彩' })).toBeVisible();
+  });
+
+  it('updates privacy policy text to reference official website and removes the contact sentence', () => {
+    render(
+      <AboutSettingsSection
+        appVersion="7.0.0"
+        checkForUpdate={vi.fn().mockResolvedValue(currentResult)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '隐私政策' }));
+    const dialog = screen.getByRole('dialog', { name: '隐私政策' });
+    expect(within(dialog).getByText(/主动打开官网或其他外部页面后/)).toBeVisible();
+    expect(within(dialog).queryByText(/作者博客/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/如需联系开发者/)).not.toBeInTheDocument();
   });
 
   it('opens the donation QR code from the author row and closes it accessibly', () => {
@@ -239,10 +339,16 @@ describe('settings page sections', () => {
   });
 
   it('shows the current update date and removes the easter egg', () => {
-    render(<AboutSettingsSection appVersion="7.0.0" checkForUpdate={vi.fn().mockResolvedValue(currentResult)} />);
+    render(
+      <AboutSettingsSection
+        appVersion="7.0.0"
+        checkForUpdate={vi.fn().mockResolvedValue(currentResult)}
+      />,
+    );
     expect(screen.getByText('2026.11')).toBeVisible();
     expect(screen.queryByRole('button', { name: '打开彩蛋' })).not.toBeInTheDocument();
   });
+
   it('drags the donation dialog by its title and keeps it inside the app viewport', async () => {
     render(
       <AboutSettingsSection

@@ -278,7 +278,6 @@ impl Storage {
         let mut settings: Settings = serde_json::from_str(&content)?;
         if cfg!(feature = "app-store") {
             settings.data_dir = None;
-            settings.transparent_enabled = false;
         }
 
         Ok(settings)
@@ -289,7 +288,6 @@ impl Storage {
         let mut settings = settings.clone();
         if cfg!(feature = "app-store") {
             settings.data_dir = None;
-            settings.transparent_enabled = false;
         }
         let content = serde_json::to_string_pretty(&settings)?;
         fs::write(file_path, content)?;
@@ -923,15 +921,13 @@ mod store_safety_tests {
     }
     #[cfg(feature = "app-store")]
     #[test]
-    fn store_settings_cannot_redirect_storage_or_restore_transparency() {
+    fn store_settings_cannot_redirect_storage() {
         let (root, mut storage) = container();
         let mut settings = Settings::default();
         settings.data_dir = Some("/outside".into());
-        settings.transparent_enabled = true;
         storage.save_settings(&settings).unwrap();
         let loaded = storage.load_settings().unwrap();
         assert!(loaded.data_dir.is_none());
-        assert!(!loaded.transparent_enabled);
         assert!(storage.set_data_dir(root.join("other")).is_err());
         let reopened = Storage::new_in_container(root.clone()).unwrap();
         assert_eq!(storage.get_data_dir_path(), reopened.get_data_dir_path());

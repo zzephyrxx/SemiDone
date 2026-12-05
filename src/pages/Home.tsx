@@ -39,6 +39,7 @@ export default function Home() {
   );
 
   const theme = useSettingsStore(state => state.settings.theme);
+  const usageTrackingEnabled = useSettingsStore(state => state.settings.usageTrackingEnabled !== false);
   const completedCount = useTaskStore(state => state.stats.completed);
   const [narrowWindow, setNarrowWindow] = useState(() => window.innerWidth < 840);
   useEffect(() => {
@@ -85,9 +86,13 @@ export default function Home() {
     <div ref={setScrollRoot} className="home-page h-full min-h-0 overflow-y-auto bg-transparent text-foreground" role="region" aria-label="待办页面">
       <div className="home-page-content workspace-page">
       <HomeContextHeader />
-      <Surface htmlRole="region" className="home-overview" aria-label="任务与使用概览">
+      <Surface
+        htmlRole="region"
+        className={`home-overview${usageTrackingEnabled ? '' : ' home-overview--compact'}`}
+        aria-label={usageTrackingEnabled ? '任务与使用概览' : '任务概览'}
+      >
         <TaskStats collapsed={statsBarCollapsed} onCollapsedChange={setStatsBarCollapsed} />
-        <UsageButton />
+        {usageTrackingEnabled && <UsageButton />}
       </Surface>
 
       {/* Search and Add Task Row */}
