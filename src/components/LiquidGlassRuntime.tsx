@@ -1,5 +1,5 @@
 import { accentTokens } from '../utils/accentColor';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isDesktopRuntime } from '../api/tauri';
 import { isMacOS } from '../platform/runtime';
@@ -8,6 +8,7 @@ import { useSettingsStore } from '../store/settingsStore';
 import type { LiquidGlassSettings } from '../types';
 import { glassOpticalMaps, type GlassGeometry } from '../ui/glassGeometry';
 import { normalizeFontScale } from '../utils/interfaceSettings';
+import { resolveFontCssVariables } from '../utils/fontConfig';
 import { useReducedMotion } from '../ui/motion';
 import {
   liquidGlassBlurLevelToPixels,
@@ -51,12 +52,26 @@ export default function LiquidGlassRuntime() {
     return () => { ['--primary', '--primary-foreground', '--ring', '--accent', '--accent-foreground'].forEach(key => root.style.removeProperty(key)); };
   }, [accentColor, theme]);
   const fontScale = useSettingsStore(state => normalizeFontScale(state.settings.fontScale));
+  const fontConfig = useSettingsStore(state => state.settings.fontConfig);
+  const fontCssVars = useMemo(() => resolveFontCssVariables(fontConfig), [fontConfig]);
   const shape = useSettingsStore(state => state.settings.collapseMode);
   const reduced = useReducedMotion();
   const settings = useSettingsStore((state) => state.settings.liquidGlass);
   const liquidGlass = normalizeLiquidGlassSettings(settings);
   const blurPixels = liquidGlassBlurLevelToPixels(liquidGlass.blur);
   const surfaceFilter = liquidGlassBackdrop(liquidGlass);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    for (const [key, value] of Object.entries(fontCssVars)) {
+      root.style.setProperty(key, value);
+    }
+    return () => {
+      for (const key of Object.keys(fontCssVars)) {
+        root.style.removeProperty(key);
+      }
+    };
+  }, [fontCssVars]);
 
   useEffect(() => {
     const root = document.documentElement;

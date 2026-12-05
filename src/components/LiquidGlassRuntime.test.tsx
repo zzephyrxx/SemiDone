@@ -100,3 +100,55 @@ it('applies the accent in both themes and removes overrides on reset, independen
   expect(root.style.getPropertyValue('--primary')).toBe('');
   expect(root.style.getPropertyValue('--accent')).toBe('');
 });
+
+it('injects and updates all 4 font CSS variables on documentElement and removes them on unmount', () => {
+  useSettingsStore.setState(state => ({
+    settings: {
+      ...state.settings,
+      fontConfig: {
+        ui: { zh: 'lxgw-wenkai', en: 'system' },
+        task: { zh: 'system', en: 'lora' },
+        numeric: { zh: 'system', en: 'jetbrains-mono' },
+        zen: { zh: 'heiti', en: 'inter' },
+      },
+    },
+  }));
+  const { unmount } = render(<LiquidGlassRuntime />);
+  const root = document.documentElement;
+
+  expect(root.style.getPropertyValue('--font-ui')).toBe(
+    "'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', 'LXGW WenKai Lite', 'Kaiti SC', 'KaiTi', serif, sans-serif",
+  );
+  expect(root.style.getPropertyValue('--font-task')).toBe(
+    "'Lora', 'PingFang SC', 'Microsoft YaHei UI', serif",
+  );
+  expect(root.style.getPropertyValue('--font-numeric')).toBe(
+    "'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei UI', monospace",
+  );
+  expect(root.style.getPropertyValue('--font-zen')).toBe(
+    "'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Heiti SC', sans-serif",
+  );
+
+  act(() => {
+    useSettingsStore.setState(state => ({
+      settings: {
+        ...state.settings,
+        fontConfig: {
+          ui: { zh: 'system', en: 'inter' },
+          task: { zh: 'lxgw-wenkai', en: 'system' },
+          numeric: { zh: 'system', en: 'system-mono' },
+          zen: { zh: 'system', en: 'system' },
+        },
+      },
+    }));
+  });
+  expect(root.style.getPropertyValue('--font-ui')).toContain("'Inter'");
+  expect(root.style.getPropertyValue('--font-task')).toContain("'LXGW WenKai Lite'");
+  expect(root.style.getPropertyValue('--font-numeric')).toContain("'SF Mono'");
+
+  unmount();
+  expect(root.style.getPropertyValue('--font-ui')).toBe('');
+  expect(root.style.getPropertyValue('--font-task')).toBe('');
+  expect(root.style.getPropertyValue('--font-numeric')).toBe('');
+  expect(root.style.getPropertyValue('--font-zen')).toBe('');
+});

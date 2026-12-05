@@ -35,6 +35,7 @@ export default function Other() {
     settings,
     updateSettings,
     setLiquidGlass,
+    setFontConfig,
     toggleCapsuleMode,
     toggleAutoStart,
   } = useSettingsStore();
@@ -208,6 +209,7 @@ export default function Other() {
               onAccentColorChange={(accentColor) => void updateSettings({ accentColor })}
               onThemeChange={(theme) => void handleThemeChange(theme)}
               onFontScaleChange={(fontScale) => void updateSettings({ fontScale })}
+              onFontConfigChange={(fontConfig) => void setFontConfig(fontConfig)}
               onWindowShadowChange={(windowShadowEnabled) =>
                 void updateSettings({ windowShadowEnabled })
               }

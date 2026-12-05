@@ -9,18 +9,21 @@ import {
   Sun,
 } from '../../ui/icons';
 import { type ReactElement } from 'react';
-import type { LiquidGlassSettings, Settings, Theme } from '../../types';
+import type { AppLanguage, FontConfig, LiquidGlassSettings, Settings, Theme } from '../../types';
 import AccentColorControls from './AccentColorControls';
+import FontSettingsControls from './FontSettingsControls';
 import GlassControls from './GlassControls';
 import { FontSizeControls } from './InterfaceControls';
 import { SettingSwitch, SettingTile } from './SettingPrimitives';
 
 interface AppearanceSettingsSectionProps {
   settings: Settings;
+  language?: AppLanguage;
   onThemeChange: (theme: Theme) => void;
   onAccentColorChange?: (color?: string) => void;
   onLiquidGlassChange: (updates: Partial<LiquidGlassSettings>) => void;
   onFontScaleChange?: (value: number) => void;
+  onFontConfigChange?: (config: FontConfig) => void;
   onWindowShadowChange?: (enabled: boolean) => void;
 }
 
@@ -39,12 +42,15 @@ function themeIcon(theme: Theme): ReactElement {
 
 export default function AppearanceSettingsSection({
   settings,
+  language,
   onThemeChange,
   onAccentColorChange,
   onLiquidGlassChange,
   onFontScaleChange,
+  onFontConfigChange,
   onWindowShadowChange,
 }: AppearanceSettingsSectionProps) {
+  const activeLanguage: AppLanguage = language ?? (settings.language === 'en' ? 'en' : 'zh');
   return (
     <Surface
       as="section"
@@ -144,6 +150,12 @@ export default function AppearanceSettingsSection({
         <FontSizeControls
           value={settings.fontScale ?? 100}
           onCommit={value => onFontScaleChange?.(value)}
+        />
+
+        <FontSettingsControls
+          value={settings.fontConfig}
+          language={activeLanguage}
+          onChange={config => onFontConfigChange?.(config)}
         />
       </div>
     </Surface>

@@ -311,6 +311,42 @@ impl Default for ZenModeSettings {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SceneFontSelection {
+    pub zh: String,
+    pub en: String,
+}
+
+impl Default for SceneFontSelection {
+    fn default() -> Self {
+        Self {
+            zh: "system".to_string(),
+            en: "system".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FontConfig {
+    pub ui: SceneFontSelection,
+    pub task: SceneFontSelection,
+    pub numeric: SceneFontSelection,
+    pub zen: SceneFontSelection,
+}
+
+impl Default for FontConfig {
+    fn default() -> Self {
+        Self {
+            ui: SceneFontSelection::default(),
+            task: SceneFontSelection::default(),
+            numeric: SceneFontSelection::default(),
+            zen: SceneFontSelection::default(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
     pub theme: String,
@@ -318,6 +354,8 @@ pub struct Settings {
     pub accent_color: Option<String>,
     #[serde(rename = "fontScale", default = "default_font_scale")]
     pub font_scale: u16,
+    #[serde(rename = "fontConfig", default, skip_serializing_if = "Option::is_none")]
+    pub font_config: Option<FontConfig>,
     #[serde(rename = "animationsEnabled", default = "default_animations_enabled")]
     pub animations_enabled: bool,
     #[serde(rename = "floatingBallAnimationEnabled", default = "default_animations_enabled")]
@@ -386,6 +424,7 @@ impl Default for Settings {
             theme: "light".to_string(),
             accent_color: None,
             font_scale: default_font_scale(),
+            font_config: None,
             animations_enabled: true,
             floating_ball_animation_enabled: true,
             window_shadow_enabled: None,
@@ -639,5 +678,86 @@ mod accent_settings_tests {
         assert_eq!(json["accentColor"], "#8b5cf6");
         let restored: Settings = serde_json::from_value(json).unwrap();
         assert_eq!(restored.accent_color.as_deref(), Some("#8b5cf6"));
+    }
+}
+
+#[cfg(test)]
+mod font_config_settings_tests {
+    use super::{FontConfig, SceneFontSelection, Settings};
+
+    #[test]
+    fn legacy_settings_without_font_config_deserialize_cleanly() {
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("fontConfig");
+
+        let loaded: Settings = serde_json::from_value(legacy).unwrap();
+        assert!(loaded.font_config.is_none());
+
+        let saved = serde_json::to_value(loaded).unwrap();
+        assert!(saved.get("fontConfig").is_none());
+    }
+
+    #[test]
+    fn partial_font_config_fills_missing_scenes_and_languages_with_system_defaults() {
+        let mut value = serde_json::to_value(Settings::default()).unwrap();
+        value["fontConfig"] = serde_json::json!({
+            "ui": { "zh": "lxgw-wenkai" },
+            "numeric": { "en": "jetbrains-mono" }
+        });
+
+        let loaded: Settings = serde_json::from_value(value).unwrap();
+        assert_eq!(
+            loaded.font_config,
+            Some(FontConfig {
+                ui: SceneFontSelection {
+                    zh: "lxgw-wenkai".to_string(),
+                    en: "system".to_string(),
+                },
+                task: SceneFontSelection::default(),
+                numeric: SceneFontSelection {
+                    zh: "system".to_string(),
+                    en: "jetbrains-mono".to_string(),
+                },
+                zen: SceneFontSelection::default(),
+            })
+        );
+    }
+
+    #[test]
+    fn full_font_config_survives_native_settings_round_trip() {
+        let config = FontConfig {
+            ui: SceneFontSelection {
+                zh: "lxgw-wenkai".to_string(),
+                en: "inter".to_string(),
+            },
+            task: SceneFontSelection {
+                zh: "kaiti".to_string(),
+                en: "lora".to_string(),
+            },
+            numeric: SceneFontSelection {
+                zh: "system".to_string(),
+                en: "jetbrains-mono".to_string(),
+            },
+            zen: SceneFontSelection {
+                zh: "rounded".to_string(),
+                en: "system-serif".to_string(),
+            },
+        };
+        let settings = Settings {
+            font_config: Some(config.clone()),
+            ..Settings::default()
+        };
+
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["fontConfig"]["ui"]["zh"], "lxgw-wenkai");
+        assert_eq!(saved["fontConfig"]["ui"]["en"], "inter");
+        assert_eq!(saved["fontConfig"]["task"]["zh"], "kaiti");
+        assert_eq!(saved["fontConfig"]["task"]["en"], "lora");
+        assert_eq!(saved["fontConfig"]["numeric"]["en"], "jetbrains-mono");
+        assert_eq!(saved["fontConfig"]["zen"]["zh"], "rounded");
+        assert_eq!(saved["fontConfig"]["zen"]["en"], "system-serif");
+
+        let restored: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.font_config, Some(config));
     }
 }
