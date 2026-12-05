@@ -7,6 +7,7 @@ import DeleteConfirmDialog from '../components/DeleteConfirmDialog';
 import RecurrenceEditor from '../components/RecurrenceEditor';
 import DueDateDialog from '../components/DueDateDialog';
 import TaskAttachmentsSection from '../components/TaskAttachmentsSection';
+import AutosizeTextarea from '../components/AutosizeTextarea';
 import type { Priority, UpdateTaskRequest, Attachment, RecurrenceRule } from '../types';
 import { api } from '../api/tauri';
 import { formatRecurrenceText } from '../utils/recurrence';
@@ -352,13 +353,15 @@ export default function TaskDetail() {
               待办标题
             </label>
             {isEditing ? (
-              <textarea
+              <AutosizeTextarea
                 id="task-detail-title"
-                rows={2}
+                rows={1}
                 wrap="soft"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-xl font-semibold resize-y"
+                maxHeight={240}
+                resetKey={`${task.id}:${isEditing}`}
+                className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-xl font-semibold"
                 placeholder="输入待办标题..."
                 maxLength={100}
               />
@@ -376,12 +379,16 @@ export default function TaskDetail() {
               待办描述
             </label>
             {isEditing ? (
-              <textarea
+              <AutosizeTextarea
                 id="task-detail-description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 wrap="soft"
-                className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground resize-y min-h-16 max-h-[40vh]"
+                resizable
+                minHeight={64}
+                resetKey={`${task.id}:${isEditing}`}
+                resizeHandleLabel="拖动调整待办描述高度"
+                className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground min-h-16 max-h-[40vh]"
                 placeholder="添加待办描述..."
                 rows={task.description?.trim() ? 3 : 2}
                 maxLength={500}
