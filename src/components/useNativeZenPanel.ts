@@ -10,9 +10,12 @@ export interface NativeZenState {
   pinned: boolean;
   exitIcon?: string;
   toolbarIcons?: { settings: string; pin: string; pinOff: string };
-  loading?: boolean;
   motion?: boolean;
-  tasks: { id: string; title: string; busy: boolean; done?: boolean; recurring?: boolean }[];
+  labels: {
+    settings: string; pin: string; exit: string; exitShortcut: string; close: string;
+    recurring: string; empty: string;
+  };
+  tasks: { id: string; title: string; actionLabel: string; busy: boolean; done?: boolean; recurring?: boolean }[];
 }
 
 // Serial execution prevents a slow update from resurrecting the panel after exit.
@@ -20,7 +23,7 @@ let queue: Promise<void> = Promise.resolve();
 function send(payload: NativeZenState | null) {
   queue = queue.catch(() => {}).then(() => invoke<void>('set_native_zen_panel', {
     payload: payload === null ? null : JSON.stringify(payload),
-  })).catch(error => { console.error('原生 Zen 面板切换失败:', error); });
+  })).catch(error => { console.error('Failed to update the native Zen panel:', error); });
 }
 
 export function useNativeZenPanel(state: NativeZenState, paused: boolean, onAction: (action: NativeZenAction) => void) {

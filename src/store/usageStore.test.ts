@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const notification = vi.hoisted(() => ({ info: vi.fn(), invoke: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('sonner', () => ({ toast: { info: notification.info } }));
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: notification.invoke }));
+
 const persistenceMocks = vi.hoisted(() => ({
   clearPersistedUsageData: vi.fn(),
   loadPersistedUsageData: vi.fn(),
@@ -50,7 +54,7 @@ describe('usage tracking statistics', () => {
     persistenceMocks.savePersistedUsageData.mockResolvedValue(true);
     persistenceMocks.loadPersistedUsageData.mockReset();
     useSettingsStore.setState(state => ({
-      settings: { ...state.settings, usageTrackingEnabled: true },
+      settings: { ...state.settings, usageTrackingEnabled: true, language: 'zh-CN', notifications: true },
       settingsLoaded: false,
     }));
     resetStore();
@@ -61,6 +65,22 @@ describe('usage tracking statistics', () => {
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.clearAllMocks();
+  });
+
+  it('starts the next phase on time and sends the completion message in the current language', () => {
+    useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'en-US', collapseMode: 'bar' } }));
+    useUsageStore.setState({ pomodoro: { ...defaultPomodoro, timeLeft: 1, breakDuration: 1 } });
+    useUsageStore.getState().startPomodoro();
+    vi.advanceTimersByTime(1000);
+    expect(useUsageStore.getState().pomodoro).toMatchObject({ currentMode: 'break', cycle: 1, isActive: true, timeLeft: 60 });
+    expect(notification.info).toHaveBeenCalledWith('Focus session complete. Time for a break.');
+    expect(notification.invoke).toHaveBeenCalledWith('notify_pomodoro', {
+      title: 'Pomodoro', body: 'Focus session complete. Time for a break.',
+    });
+    useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'zh-CN' } }));
+    vi.advanceTimersByTime(60_000);
+    expect(useUsageStore.getState().pomodoro.currentMode).toBe('work');
+    expect(notification.info).toHaveBeenLastCalledWith('休息结束，开始下一轮专注。');
   });
 
   it('removes impossible 5.0.0 daily totals while preserving valid history', async () => {
@@ -199,7 +219,7 @@ describe('usage tracking statistics', () => {
 
     // Re-enabling usage tracking resumes recording and keeps history intact
     useSettingsStore.setState(state => ({
-      settings: { ...state.settings, usageTrackingEnabled: true },
+      settings: { ...state.settings, usageTrackingEnabled: true, language: 'zh-CN', notifications: true },
     }));
     await Promise.resolve();
     await Promise.resolve();

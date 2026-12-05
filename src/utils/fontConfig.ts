@@ -22,7 +22,7 @@ export interface FontSceneMeta {
 export interface ZhFontOption {
   id: ZhFontId;
   label: string;
-  badge: '内置' | '系统';
+  badge: 'builtin' | 'system';
   /** Concrete CJK font family tokens without generic fallback, safe to append after Latin families. */
   cjkFamilies: readonly string[];
   generic: 'sans-serif' | 'serif';
@@ -33,7 +33,7 @@ export interface ZhFontOption {
 export interface EnFontOption {
   id: EnFontId;
   label: string;
-  badge: '内置' | '系统';
+  badge: 'builtin' | 'system';
   /** Pure Latin family tokens (no CJK fallback / no system-ui / no generic family) so following CJK fonts are never swallowed. */
   latinFamilies: readonly string[];
   generic: 'sans-serif' | 'serif' | 'monospace';
@@ -96,7 +96,7 @@ export const ZH_FONT_OPTIONS: readonly ZhFontOption[] = [
   {
     id: 'system',
     label: '系统默认',
-    badge: '系统',
+    badge: 'system',
     cjkFamilies: ["'PingFang SC'", "'Microsoft YaHei UI'"],
     generic: 'sans-serif',
     previewFontFamily:
@@ -105,7 +105,7 @@ export const ZH_FONT_OPTIONS: readonly ZhFontOption[] = [
   {
     id: 'lxgw-wenkai',
     label: '霞鹜文楷',
-    badge: '内置',
+    badge: 'builtin',
     cjkFamilies: ["'LXGW WenKai Lite'", "'Kaiti SC'", "'KaiTi'"],
     generic: 'serif',
     previewFontFamily: "'LXGW WenKai Lite', 'Kaiti SC', 'KaiTi', serif",
@@ -113,7 +113,7 @@ export const ZH_FONT_OPTIONS: readonly ZhFontOption[] = [
   {
     id: 'heiti',
     label: '现代黑体',
-    badge: '系统',
+    badge: 'system',
     cjkFamilies: ["'PingFang SC'", "'Hiragino Sans GB'", "'Microsoft YaHei UI'", "'Heiti SC'"],
     generic: 'sans-serif',
     previewFontFamily: "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Heiti SC', sans-serif",
@@ -121,7 +121,7 @@ export const ZH_FONT_OPTIONS: readonly ZhFontOption[] = [
   {
     id: 'kaiti',
     label: '楷体',
-    badge: '系统',
+    badge: 'system',
     cjkFamilies: ["'Kaiti SC'", "'STKaiti'", "'KaiTi'", "'BiauKai'"],
     generic: 'serif',
     previewFontFamily: "'Kaiti SC', 'STKaiti', 'KaiTi', 'BiauKai', serif",
@@ -129,7 +129,7 @@ export const ZH_FONT_OPTIONS: readonly ZhFontOption[] = [
   {
     id: 'rounded',
     label: '圆体 / 等线',
-    badge: '系统',
+    badge: 'system',
     cjkFamilies: ["'Yuanti SC'", "'PingFang SC'", "'DengXian'", "'Microsoft YaHei UI'"],
     generic: 'sans-serif',
     previewFontFamily: "'Yuanti SC', 'PingFang SC', 'DengXian', 'Microsoft YaHei UI', sans-serif",
@@ -140,7 +140,7 @@ export const EN_FONT_OPTIONS: readonly EnFontOption[] = [
   {
     id: 'system',
     label: '系统默认',
-    badge: '系统',
+    badge: 'system',
     latinFamilies: PURE_LATIN_SYSTEM_FAMILIES,
     generic: 'sans-serif',
     previewFontFamily:
@@ -149,7 +149,7 @@ export const EN_FONT_OPTIONS: readonly EnFontOption[] = [
   {
     id: 'inter',
     label: 'Inter',
-    badge: '内置',
+    badge: 'builtin',
     latinFamilies: ["'Inter'"],
     generic: 'sans-serif',
     previewFontFamily: "'Inter', sans-serif",
@@ -157,7 +157,7 @@ export const EN_FONT_OPTIONS: readonly EnFontOption[] = [
   {
     id: 'lora',
     label: 'Lora',
-    badge: '内置',
+    badge: 'builtin',
     latinFamilies: ["'Lora'"],
     generic: 'serif',
     previewFontFamily: "'Lora', serif",
@@ -165,7 +165,7 @@ export const EN_FONT_OPTIONS: readonly EnFontOption[] = [
   {
     id: 'jetbrains-mono',
     label: 'JetBrains Mono',
-    badge: '内置',
+    badge: 'builtin',
     latinFamilies: ["'JetBrains Mono'"],
     generic: 'monospace',
     previewFontFamily: "'JetBrains Mono', monospace",
@@ -173,7 +173,7 @@ export const EN_FONT_OPTIONS: readonly EnFontOption[] = [
   {
     id: 'system-classic',
     label: '经典无衬线',
-    badge: '系统',
+    badge: 'system',
     latinFamilies: ["'Helvetica Neue'", 'Helvetica', 'Arial'],
     generic: 'sans-serif',
     previewFontFamily: "'Helvetica Neue', Helvetica, Arial, sans-serif",
@@ -181,7 +181,7 @@ export const EN_FONT_OPTIONS: readonly EnFontOption[] = [
   {
     id: 'system-serif',
     label: '经典衬线',
-    badge: '系统',
+    badge: 'system',
     latinFamilies: ['Georgia', "'Times New Roman'"],
     generic: 'serif',
     previewFontFamily: "Georgia, 'Times New Roman', serif",
@@ -189,7 +189,7 @@ export const EN_FONT_OPTIONS: readonly EnFontOption[] = [
   {
     id: 'system-mono',
     label: '系统等宽',
-    badge: '系统',
+    badge: 'system',
     latinFamilies: ["'SF Mono'", "'Cascadia Code'", 'Consolas', 'Menlo'],
     generic: 'monospace',
     previewFontFamily: "'SF Mono', 'Cascadia Code', Consolas, Menlo, monospace",

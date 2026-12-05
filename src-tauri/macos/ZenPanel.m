@@ -117,9 +117,16 @@ static NSColor *SDColor(NSString *hex, CGFloat alpha) {
     [self.toolbar removeAllObjects];
     NSArray *ids = @[@"settings", @"pin", @"exit", @"close"];
     NSArray *symbols = @[@"paintpalette", [state[@"pinned"] boolValue] ? @"pin.fill" : @"pin", @"moon", @"xmark"];
-    NSArray *labels = @[@"Zen 模式配置", [state[@"pinned"] boolValue] ? @"取消置顶" : @"置顶窗口", @"返回完整模式", @"关闭应用"];
+    NSDictionary *labels = state[@"labels"] ?: @{};
+    NSArray *toolbarLabels = @[
+        labels[@"settings"] ?: @"Zen Mode Appearance",
+        labels[@"pin"] ?: @"Pin window on top",
+        labels[@"exit"] ?: @"Return to full mode",
+        labels[@"close"] ?: @"Quit app"
+    ];
     for (NSUInteger i = 0; i < ids.count; i++) {
-        NSButton *button = [self button:ids[i] symbol:symbols[i] label:labels[i] color:text];
+        NSButton *button = [self button:ids[i] symbol:symbols[i] label:toolbarLabels[i] color:text];
+        if (i == 2 && labels[@"exitShortcut"]) button.toolTip = labels[@"exitShortcut"];
         NSDictionary *icons = [state[@"toolbarIcons"] isKindOfClass:NSDictionary.class] ? state[@"toolbarIcons"] : @{};
         NSString *source = i == 0 ? icons[@"settings"] : i == 1 ? icons[[state[@"pinned"] boolValue] ? @"pin" : @"pinOff"] : i == 2 ? state[@"exitIcon"] : nil;
         if ([source isKindOfClass:NSString.class]) {
@@ -157,17 +164,19 @@ static NSColor *SDColor(NSString *hex, CGFloat alpha) {
         NSView *row = [[NSView alloc] initWithFrame:NSMakeRect(0, y, width, height)];
         row.wantsLayer = YES; row.layer.cornerRadius = 10;
         row.layer.backgroundColor = SDColor(appearance[@"rowColor"], [appearance[@"rowOpacity"] doubleValue] / 100.0).CGColor;
-        NSButton *check = [self button:@"task" symbol:[task[@"done"] boolValue] ? @"checkmark.square" : @"square" label:[@"完成：" stringByAppendingString:title] color:text];
+        NSString *actionLabel = task[@"actionLabel"] ?: [@"Complete: " stringByAppendingString:title];
+        NSButton *check = [self button:@"task" symbol:[task[@"done"] boolValue] ? @"checkmark.square" : @"square" label:actionLabel color:text];
         objc_setAssociatedObject(check, &SDTaskKey, task[@"id"], OBJC_ASSOCIATION_COPY_NONATOMIC);
         check.enabled = ![task[@"busy"] boolValue];
         check.frame = NSMakeRect(6, (height - 28) / 2, 28, 28);
         label.frame = NSMakeRect(titleX, (height - textHeight) / 2, textWidth, textHeight);
         if (recurring) {
             NSImageView *repeat = [[NSImageView alloc] initWithFrame:NSMakeRect(38, (height - 14) / 2, 14, 14)];
-            repeat.image = [NSImage imageWithSystemSymbolName:@"repeat" accessibilityDescription:@"周期待办"];
+            NSString *recurringLabel = labels[@"recurring"] ?: @"Recurring task";
+            repeat.image = [NSImage imageWithSystemSymbolName:@"repeat" accessibilityDescription:recurringLabel];
             repeat.contentTintColor = [text colorWithAlphaComponent:.7];
-            repeat.toolTip = @"周期待办";
-            [repeat setAccessibilityLabel:@"周期待办"];
+            repeat.toolTip = recurringLabel;
+            [repeat setAccessibilityLabel:recurringLabel];
             [row addSubview:repeat];
         }
         [row addSubview:check]; [row addSubview:label]; [self.document addSubview:row];
@@ -182,7 +191,7 @@ static NSColor *SDColor(NSString *hex, CGFloat alpha) {
         y += height + MAX(4, fontSize * .28);
     }
     if (!tasks.count) {
-        NSTextField *empty = [NSTextField labelWithString:[state[@"loading"] boolValue] ? @"正在加载待办…" : @"没有未完成的待办"];
+        NSTextField *empty = [NSTextField labelWithString:labels[@"empty"] ?: @"No pending tasks"];
         empty.textColor = [text colorWithAlphaComponent:.7];
         empty.alignment = NSTextAlignmentCenter;
         empty.frame = NSMakeRect(0, 10, width, 24);

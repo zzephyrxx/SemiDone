@@ -1,3 +1,4 @@
+mod app_language;
 mod autostart;
 mod commands;
 #[cfg(target_os = "macos")]
@@ -56,6 +57,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            app_language::set_app_language,
+            commands::notify_pomodoro,
             commands::set_window_expansion_phase,
             commands::set_native_zen_panel,
             commands::set_window_topmost,
@@ -101,10 +104,12 @@ pub fn run() {
             #[cfg(not(feature = "app-store"))]
             let storage =
                 Storage::new().map_err(|error| std::io::Error::other(error.to_string()))?;
-            let close_to_tray = storage
-                .load_settings()
-                .map(|s| s.close_to_tray)
-                .unwrap_or(true);
+            let settings = storage.load_settings().unwrap_or_default();
+            let labels = app_language::labels(match settings.language {
+                models::LanguageSetting::ZhCn => "zh-CN",
+                _ => "en-US",
+            });
+            let close_to_tray = settings.close_to_tray;
             app.manage(Mutex::new(storage));
             app.manage(WindowLifecycle::new(close_to_tray));
             if let Err(error) = autostart::refresh_existing_registration(app.handle()) {
@@ -113,6 +118,7 @@ pub fn run() {
             #[cfg(all(target_os = "macos", not(feature = "app-store")))]
             app.handle().plugin(tauri_nspanel::init())?;
             if let Some(window) = app.get_webview_window("main") {
+                window.set_title(labels.title)?;
                 window_interaction::install(&window).map_err(std::io::Error::other)?;
                 app.state::<WindowPinning>()
                     .start(window)
@@ -121,15 +127,15 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_menu(Menu::default(app.handle())?)?;
 
-            let show_item = MenuItem::with_id(app, "show", "显示窗口", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+            let show_item = MenuItem::with_id(app, "show", labels.show_window, true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", labels.quit, true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
             #[cfg(target_os = "macos")]
             let tray_icon = include_bytes!("../icons/tray-macos.png").as_slice();
             #[cfg(not(target_os = "macos"))]
             let tray_icon = include_bytes!("../icons/tray-logo.png").as_slice();
             let tray = TrayIconBuilder::with_id("main")
-                .tooltip("事半·SemiDone")
+                .tooltip(labels.title)
                 .icon(tauri::image::Image::from_bytes(tray_icon)?)
                 .icon_as_template(cfg!(target_os = "macos"))
                 .menu(&menu)
@@ -161,6 +167,10 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             macos_tray::install(&tray)?;
             app.manage(tray);
+            app.manage(app_language::TrayMenuItems {
+                show_window: show_item,
+                quit: quit_item,
+            });
             if std::env::args().any(|arg| arg == "--hidden") {
                 if let Some(window) = app.get_webview_window("main") {
                     app.state::<WindowPinning>().set_hidden(true);

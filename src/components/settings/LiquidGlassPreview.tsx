@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Check, Circle } from '../../ui/icons';
 import type { CSSProperties } from 'react';
@@ -7,6 +8,7 @@ import { Surface } from '../../ui/Surface';
 import { scheduleFrame } from '../../ui/motion';
 
 export default function LiquidGlassPreview({ settings }: { settings: LiquidGlassSettings }) {
+  const { t } = useI18n();
   const scene = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; x: number; y: number; startX: number; startY: number } | null>(null);
@@ -49,21 +51,22 @@ export default function LiquidGlassPreview({ settings }: { settings: LiquidGlass
   } as CSSProperties;
 
   return (
-    <figure aria-label="液态玻璃实时预览" className="liquid-glass-preview">
+    <figure aria-label={t('glass.preview')} className="liquid-glass-preview">
       <figcaption className="mb-2 flex flex-wrap items-center justify-between gap-1 text-[11px]">
-        <span className="font-medium text-foreground">实时预览</span>
-        <span className="text-muted-foreground">{glass.preset ? `${glass.preset === 'extreme' ? '极致' : '标准'}预设` : `扭曲 ${glass.strength}% · 过渡 ${Math.round(glass.rimWidth * 100)}% · 放大 ${Math.round(glass.magnify * 100)}% · 色散${glass.dispersion ? '开' : '关'}`}</span>
+        <span className="font-medium text-foreground">{t('glass.previewTitle')}</span>
+        <span className="text-muted-foreground">{glass.preset ? t('glass.presetSummary', { preset: t(glass.preset === 'extreme' ? 'settings.appearance.glassExtremeName' : 'settings.appearance.glassStandardName') })
+          : t('glass.previewSummary', { strength: glass.strength, rim: Math.round(glass.rimWidth * 100), magnify: Math.round(glass.magnify * 100), dispersion: t(glass.dispersion ? 'common.on' : 'common.off') })}</span>
       </figcaption>
       <div ref={scene} className="liquid-glass-preview-scene">
         <div aria-hidden="true" className="liquid-glass-preview-backdrop">
           <div className="liquid-glass-preview-orb liquid-glass-preview-orb-blue" />
           <div className="liquid-glass-preview-orb liquid-glass-preview-orb-pink" />
           <span>SEMIDONE</span>
-          <span>保持专注，轻松完成</span>
+          <span>{t('glass.previewText')}</span>
         </div>
         <Surface elementRef={card} role="preview" settings={settings} className={`liquid-glass-modal-surface liquid-glass-preview-card${dragging ? ' is-dragging' : ''}`}
-          style={style} tabIndex={0} htmlRole="group" aria-label="可拖动的玻璃预览小窗"
-          title="拖动小窗，或使用方向键移动，预览不同背景下的玻璃效果"
+          style={style} tabIndex={0} htmlRole="group" aria-label={t('glass.draggable')}
+          title={t('glass.dragHint')}
           onPointerDown={(event) => {
             if (event.button !== 0 || drag.current) return;
             event.preventDefault();
@@ -98,9 +101,9 @@ export default function LiquidGlassPreview({ settings }: { settings: LiquidGlass
             latestPosition.current = constrain({ x: latestPosition.current.x + delta[0], y: latestPosition.current.y + delta[1] });
             setPosition(latestPosition.current);
           }}>
-          <span className="liquid-glass-preview-card-label">今日待办</span>
-          <div className="liquid-glass-preview-task"><Circle size={14} /><span>专注做好一件事</span></div>
-          <div className="liquid-glass-preview-task liquid-glass-preview-task-done"><Check size={14} /><span>给自己留一点空白</span></div>
+          <span className="liquid-glass-preview-card-label">{t('glass.today')}</span>
+          <div className="liquid-glass-preview-task"><Circle size={14} /><span>{t('glass.sampleTask')}</span></div>
+          <div className="liquid-glass-preview-task liquid-glass-preview-task-done"><Check size={14} /><span>{t('glass.sampleDone')}</span></div>
         </Surface>
       </div>
 

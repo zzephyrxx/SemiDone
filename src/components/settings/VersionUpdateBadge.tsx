@@ -1,10 +1,10 @@
-import { useI18n } from '../../i18n';
+import { getResolvedLanguage, t as translate, useI18n } from '../../i18n';
 import { useEffect } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { toast } from 'sonner';
 import { CheckCircle2, ChevronRight, LoaderCircle, RefreshCw, Rocket } from '../../ui/icons';
-import type { UpdateCheckResult } from '../../services/githubUpdateService';
+import { formatUpdateError, type UpdateCheckResult } from '../../services/githubUpdateService';
 import { useUpdateStore } from '../../store/updateStore';
 
 export type CheckForUpdate = (version: string) => Promise<UpdateCheckResult>;
@@ -29,9 +29,10 @@ export default function VersionUpdateBadge({
   checkForUpdate,
   openRelease = openReleasePage,
 }: VersionUpdateBadgeProps) {
-  const { t } = useI18n();
+  const { t, resolvedLanguage } = useI18n();
   const result = useUpdateStore(state => state.result);
-  const error = useUpdateStore(state => state.error);
+  const failure = useUpdateStore(state => state.error);
+  const error = failure ? formatUpdateError(failure.cause, resolvedLanguage) : '';
   const isChecking = useUpdateStore(state => state.isChecking);
   const checkOnStartup = useUpdateStore(state => state.checkOnStartup);
   const checkNow = useUpdateStore(state => state.checkNow);
@@ -47,13 +48,12 @@ export default function VersionUpdateBadge({
       const next = await checkNow(appVersion, checkForUpdate);
       if (!next) return;
       if (next.status === 'available') {
-        toast.info(t('update.foundNewVersion', { version: next.latestVersion }));
+        toast.info(translate('update.foundNewVersion', { version: next.latestVersion }));
       } else {
-        toast.info(t('update.alreadyLatestToast'));
+        toast.info(translate('update.alreadyLatestToast'));
       }
     } catch (checkError) {
-      const message = checkError instanceof Error ? checkError.message : t('update.checkFailed');
-      toast.error(message);
+      toast.error(formatUpdateError(checkError, getResolvedLanguage()));
     }
   };
 

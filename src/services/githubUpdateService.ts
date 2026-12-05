@@ -1,4 +1,6 @@
-import { getResolvedLanguage, t } from '../i18n/runtime';
+import { getResolvedLanguage, t, type MessageParams } from '../i18n/runtime';
+import type { MessageKey } from '../i18n/zh-CN';
+import type { ResolvedLanguage } from '../types';
 import { isAppStore } from '../platform/distribution';
 import { isTauri } from '@tauri-apps/api/core';
 import { toLocalDateKey } from '../utils/dueDate';
@@ -9,6 +11,23 @@ const RELEASE_TAG_PATH = '/zzephyrxx/SemiDone/releases/tag/';
 export const UPDATE_CHECK_CACHE_KEY = 'semidone-update-check-cache';
 
 type UpdateFetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
+class GithubUpdateError extends Error {
+  constructor(private readonly key: MessageKey, private readonly params?: MessageParams, private readonly retryAt?: Date) {
+    super(t(key, retryAt ? { time: retryAt.toLocaleString(getResolvedLanguage(), { hour12: false }) } : params));
+  }
+
+  format(language: ResolvedLanguage): string {
+    const params = this.retryAt ? { time: this.retryAt.toLocaleString(language, { hour12: false }) } : this.params;
+    return t(this.key, params, language);
+  }
+}
+
+export function formatUpdateError(error: unknown, language: ResolvedLanguage): string {
+  if (error instanceof GithubUpdateError) return error.format(language);
+  if (language === 'zh-CN' && error instanceof Error && error.message) return error.message;
+  return t('update.checkFailed', undefined, language);
+}
 
 interface GithubReleaseResponse {
   tag_name: string;
@@ -158,12 +177,12 @@ async function nativeReleasePageFetch(
 function releaseFromRedirectUrl(url: string): GithubReleaseResponse {
   const parsedUrl = new URL(url);
   if (parsedUrl.origin !== 'https://github.com' || !parsedUrl.pathname.startsWith(RELEASE_TAG_PATH)) {
-    throw new Error(t('update.invalidRedirectUrl'));
+    throw new GithubUpdateError('update.invalidRedirectUrl');
   }
 
   const tagName = decodeURIComponent(parsedUrl.pathname.slice(RELEASE_TAG_PATH.length));
   if (!tagName || tagName.includes('/')) {
-    throw new Error(t('update.invalidTag'));
+    throw new GithubUpdateError('update.invalidTag');
   }
 
   return {
@@ -185,7 +204,7 @@ async function checkReleasePageRedirect(
     cache: 'no-store',
   });
   if (!response.ok) {
-    throw new Error(t('update.releasePageFailed', { status: response.status }));
+    throw new GithubUpdateError('update.releasePageFailed', { status: response.status });
   }
 
   return resultFromRelease(currentVersion, releaseFromRedirectUrl(response.url));
@@ -193,9 +212,9 @@ async function checkReleasePageRedirect(
 
 function rateLimitError(response: Response): Error {
   const resetAt = Number.parseInt(response.headers.get('x-ratelimit-reset') || '', 10);
-  return new Error(Number.isFinite(resetAt)
-    ? t('update.rateLimitWithTime', { time: new Date(resetAt * 1000).toLocaleString(getResolvedLanguage(), { hour12: false }) })
-    : t('update.rateLimitLater'));
+  return Number.isFinite(resetAt)
+    ? new GithubUpdateError('update.rateLimitWithTime', undefined, new Date(resetAt * 1000))
+    : new GithubUpdateError('update.rateLimitLater');
 }
 
 export async function checkForGithubUpdate(
@@ -203,7 +222,7 @@ export async function checkForGithubUpdate(
   fetcher?: UpdateFetcher,
   releasePageFetcher: UpdateFetcher = nativeReleasePageFetch,
 ): Promise<UpdateCheckResult> {
-  if (isAppStore) throw new Error(t('update.useAppStore'));
+  if (isAppStore) throw new GithubUpdateError('update.useAppStore');
   if (!fetcher && isTauri()) {
     return checkReleasePageRedirect(currentVersion, releasePageFetcher);
   }
@@ -223,7 +242,7 @@ export async function checkForGithubUpdate(
         throw rateLimitError(response);
       }
     }
-    throw new Error(t('update.apiFailed', { status: response.status }));
+    throw new GithubUpdateError('update.apiFailed', { status: response.status });
   }
 
   const release = await response.json() as GithubReleaseResponse;

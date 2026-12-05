@@ -67,7 +67,7 @@ export default function Other() {
       if (response.success && response.data) {
         setDataDir(response.data);
       } else {
-        console.error('[DataDir] 获取数据目录失败:', response.error);
+        console.error('[DataDir] Failed to get the data directory:', response.error);
         setDataDir(null);
       }
     };
@@ -125,8 +125,8 @@ export default function Other() {
         setNewDataDir(`${normalizedBasePath}/SemiDone/SemiDoneData`);
       }
     } catch (error) {
-      console.error('[DataDir] 选择目录失败:', error);
-      toast.error(t('settings.pickDirFailed', { error: String(error) }));
+      console.error('[DataDir] Failed to select a folder:', error);
+      toast.error(tAppError(String(error), 'settings.pickDirFallback'));
     }
   };
 
@@ -154,8 +154,8 @@ export default function Other() {
       setNewDataDir('');
       await updateSettings({ dataDir: targetPath });
     } catch (error) {
-      console.error('[DataDir] 更改数据目录异常:', error);
-      toast.error(t('settings.changeDataDirError', { error: String(error) }));
+      console.error('[DataDir] Failed to change the data directory:', error);
+      toast.error(tAppError(String(error), 'settings.changeDataDirFailed'));
     } finally {
       setIsMigrating(false);
     }

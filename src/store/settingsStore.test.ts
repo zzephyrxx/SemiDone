@@ -137,6 +137,18 @@ describe('settings action notifications', () => {
     expect(useSettingsStore.getState().settings.language).toBe('system');
   });
 
+  it('syncs native tray and window language on settings load and on subsequent changes', async () => {
+    mocks.getSettings.mockResolvedValueOnce({ success: true, data: { ...defaultSettings, language: 'en-US' } });
+    await useSettingsStore.getState().loadSettings();
+    await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('set_app_language', { language: 'en-US' }));
+
+    await useSettingsStore.getState().updateSettings({ language: 'zh-CN' });
+    await vi.waitFor(() => {
+      const calls = mocks.invoke.mock.calls.filter(([command]) => command === 'set_app_language');
+      expect(calls.at(-1)).toEqual(['set_app_language', { language: 'zh-CN' }]);
+    });
+  });
+
   it('persists rapid changes in order without losing a simultaneous appearance change', async () => {
     const settings = useSettingsStore.getState();
     await Promise.all([

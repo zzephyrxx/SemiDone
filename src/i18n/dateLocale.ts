@@ -1,5 +1,6 @@
 import { format } from 'date-fns';
 import { enUS, zhCN, type Locale } from 'date-fns/locale';
+import { t } from './runtime';
 import type { ResolvedLanguage } from '../types';
 
 export function getDateFnsLocale(language: ResolvedLanguage): Locale {
@@ -7,21 +8,15 @@ export function getDateFnsLocale(language: ResolvedLanguage): Locale {
 }
 
 export function getCalendarWeekdayHeaders(language: ResolvedLanguage): readonly string[] {
-  return language === 'en-US'
-    ? (['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] as const)
-    : (['一', '二', '三', '四', '五', '六', '日'] as const);
+  return ([1, 2, 3, 4, 5, 6, 0] as const).map(day => t(`recurrence.dayShort${day}`, undefined, language));
 }
 
 export function formatPickerYearMonth(date: Date, language: ResolvedLanguage): string {
-  return language === 'en-US'
-    ? format(date, 'MMMM yyyy', { locale: enUS })
-    : format(date, 'yyyy年M月', { locale: zhCN });
+  return format(date, t('date.yearMonthPattern', undefined, language), { locale: getDateFnsLocale(language) });
 }
 
 export function formatPickerDayAria(date: Date, language: ResolvedLanguage): string {
-  return language === 'en-US'
-    ? format(date, 'MMMM d, yyyy', { locale: enUS })
-    : format(date, 'yyyy年M月d日', { locale: zhCN });
+  return format(date, t('date.fullDayPattern', undefined, language), { locale: getDateFnsLocale(language) });
 }
 
 export function formatHeaderDate(date: Date, language: ResolvedLanguage): string {

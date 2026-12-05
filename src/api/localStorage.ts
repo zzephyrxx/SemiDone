@@ -4,7 +4,7 @@ import { DEFAULT_LIQUID_GLASS_SETTINGS, normalizeGlassPresetSettings } from '../
 import { DEFAULT_ZEN_MODE_SETTINGS, normalizeZenModeSettings } from '../utils/zenModeSettings';
 import { normalizeAccentColor } from '../utils/accentColor';
 import { normalizeFontScale } from '../utils/interfaceSettings';
-import { normalizeLanguageSetting } from '../i18n/runtime';
+import { normalizeLanguageSetting, t } from '../i18n/runtime';
 import { cloneDefaultFontConfig, normalizeFontConfig } from '../utils/fontConfig';
 import { normalizeSubtasks } from '../utils/subtasks';
 import { isTaskDueToday, isTaskOverdue } from '../utils/dueDate';
@@ -65,8 +65,8 @@ export const taskApi = {
       const tasksJson = localStorage.getItem(STORAGE_KEYS.TASKS);
       const tasks = safeJsonParse(tasksJson, []);
       return createResponse(tasks);
-    } catch (error) {
-      return createResponse([], false, `获取待办失败: ${error}`);
+    } catch {
+      return createResponse([], false, t('task.loadFailed'));
     }
   },
 
@@ -97,8 +97,8 @@ export const taskApi = {
       localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
       
       return createResponse(newTask);
-    } catch (error) {
-      return createResponse({} as Task, false, `创建待办失败: ${error}`);
+    } catch {
+      return createResponse({} as Task, false, t('task.createFailed'));
     }
   },
 
@@ -110,7 +110,7 @@ export const taskApi = {
       
       const taskIndex = tasks.findIndex((task: Task) => task.id === id);
       if (taskIndex === -1) {
-        return createResponse(null, false, '待办不存在');
+        return createResponse(null, false, t('api.taskNotFound'));
       }
 
       const { clearDueDate, clearRecurrence, subtasks: incomingSubtasks, ...normalizedUpdates } = updates;
@@ -152,8 +152,8 @@ export const taskApi = {
       localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
       
       return createResponse(updatedTask);
-    } catch (error) {
-      return createResponse(null, false, `更新待办失败: ${error}`);
+    } catch {
+      return createResponse(null, false, t('task.updateFailed'));
     }
   },
 
@@ -167,8 +167,8 @@ export const taskApi = {
       localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(filteredTasks));
       
       return createResponse(true);
-    } catch (error) {
-      return createResponse(false, false, `删除待办失败: ${error}`);
+    } catch {
+      return createResponse(false, false, t('task.deleteFailed'));
     }
   },
 
@@ -192,8 +192,8 @@ export const taskApi = {
       };
       
       return createResponse(stats);
-    } catch (error) {
-      return createResponse({ total: 0, completed: 0, pending: 0, overdue: 0, today: 0, highPriority: 0, mediumPriority: 0, lowPriority: 0 }, false, `获取统计失败: ${error}`);
+    } catch {
+      return createResponse({ total: 0, completed: 0, pending: 0, overdue: 0, today: 0, highPriority: 0, mediumPriority: 0, lowPriority: 0 }, false, t('api.statsFailed'));
     }
   },
 };
@@ -221,8 +221,8 @@ export const settingsApi = {
         usageTrackingEnabled: currentSettings.usageTrackingEnabled !== false,
       };
       return createResponse(settings);
-    } catch (error) {
-      return createResponse(DEFAULT_SETTINGS, false, `获取设置失败: ${error}`);
+    } catch {
+      return createResponse(DEFAULT_SETTINGS, false, t('api.settingsLoadFailed'));
     }
   },
 
@@ -231,8 +231,8 @@ export const settingsApi = {
     try {
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
       return createResponse(true);
-    } catch (error) {
-      return createResponse(false, false, `更新设置失败: ${error}`);
+    } catch {
+      return createResponse(false, false, t('settingsStore.saveFailed'));
     }
   },
 };
@@ -242,8 +242,8 @@ export const usageApi = {
     try {
       const usageData = safeJsonParse<UsagePersistedData | null>(localStorage.getItem(STORAGE_KEYS.USAGE), null);
       return createResponse(usageData);
-    } catch (error) {
-      return createResponse(null, false, `获取使用数据失败: ${error}`);
+    } catch {
+      return createResponse(null, false, t('api.usageLoadFailed'));
     }
   },
 
@@ -251,8 +251,8 @@ export const usageApi = {
     try {
       localStorage.setItem(STORAGE_KEYS.USAGE, JSON.stringify(data));
       return createResponse(true);
-    } catch (error) {
-      return createResponse(false, false, `保存使用数据失败: ${error}`);
+    } catch {
+      return createResponse(false, false, t('api.usageSaveFailed'));
     }
   },
 
@@ -260,8 +260,8 @@ export const usageApi = {
     try {
       localStorage.removeItem(STORAGE_KEYS.USAGE);
       return createResponse(true);
-    } catch (error) {
-      return createResponse(false, false, `清除使用数据失败: ${error}`);
+    } catch {
+      return createResponse(false, false, t('api.usageClearFailed'));
     }
   },
 };
@@ -281,8 +281,8 @@ export const dataApi = {
       };
       
       return createResponse(JSON.stringify(exportData, null, 2));
-    } catch (error) {
-      return createResponse('', false, `导出数据失败: ${error}`);
+    } catch {
+      return createResponse('', false, t('api.exportFailed'));
     }
   },
 
@@ -314,8 +314,8 @@ export const dataApi = {
       }
 
       return createResponse(true);
-    } catch (error) {
-      return createResponse(false, false, `导入数据失败: ${error}`);
+    } catch {
+      return createResponse(false, false, t('api.importFailed'));
     }
   },
 
@@ -325,8 +325,8 @@ export const dataApi = {
       localStorage.removeItem(STORAGE_KEYS.TASKS);
       localStorage.removeItem(STORAGE_KEYS.SETTINGS);
       return createResponse(true);
-    } catch (error) {
-      return createResponse(false, false, `清空数据失败: ${error}`);
+    } catch {
+      return createResponse(false, false, t('settings.clearDataFailed'));
     }
   },
 };

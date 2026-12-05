@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Repeat, X } from '../ui/icons';
 import ZenToolbarIcon, { ZEN_TOOLBAR_ICONS } from './icons/ZenToolbarIcon';
@@ -23,6 +24,7 @@ interface Props { onClose: () => void }
 interface Completion { task: Task; index: number; phase: 'saving' | 'exiting'; saved: boolean }
 
 export default function ZenMode({ onClose }: Props) {
+  const { t } = useI18n();
   const { settings, setZenMode, toggleIsPinned } = useSettingsStore();
   const reducedMotion = useReducedMotion();
   const appearance = normalizeZenModeSettings(settings.zenMode);
@@ -123,8 +125,26 @@ export default function ZenMode({ onClose }: Props) {
     exitIcon: zenOffSvg,
     toolbarIcons: ZEN_TOOLBAR_ICONS,
     motion: !reducedMotion,
-    loading,
-    tasks: displayedTasks.map(task => ({ id: task.id, title: task.title, recurring: !!task.recurrence, busy: completion !== null, done: completion?.task.id === task.id && completion.phase === 'exiting' })),
+    labels: {
+      settings: t('zen.appearance'),
+      pin: t(settings.isPinned ? 'nav.unpinWindow' : 'nav.pinWindow'),
+      exit: t('zen.returnFull'),
+      exitShortcut: t('zen.exitShortcut'),
+      close: t('nav.closeApp'),
+      recurring: t('zen.recurring'),
+      empty: t(loading ? 'zen.loading' : 'zen.empty'),
+    },
+    tasks: displayedTasks.map(task => {
+      const phase = completion?.task.id === task.id ? completion.phase : undefined;
+      return {
+        id: task.id,
+        title: task.title,
+        actionLabel: phase ? t(phase === 'saving' ? 'zen.completing' : 'zen.completed') : t('zen.complete', { title: task.title }),
+        recurring: !!task.recurrence,
+        busy: completion !== null,
+        done: phase === 'exiting',
+      };
+    }),
   }, showAppearance, (event) => {
     if (event.action === 'settings') setShowAppearance(true);
     else if (event.action === 'pin') void toggleIsPinned();
@@ -145,22 +165,22 @@ export default function ZenMode({ onClose }: Props) {
       <header className="zen-toolbar" onMouseDown={startWindowDragging}>
         <span className="zen-drag-label">SemiDone</span>
         <div className="zen-toolbar-actions">
-          <button type="button" ref={appearanceButton} title="Zen 模式配置" aria-label="Zen 模式配置"
+          <button type="button" ref={appearanceButton} title={t('zen.appearance')} aria-label={t('zen.appearance')}
             aria-expanded={showAppearance} aria-controls="zen-appearance-panel"
             onClick={() => setShowAppearance((show) => !show)}><ZenToolbarIcon name="settings" /></button>
-          <button type="button" className="zen-icon-only" title={settings.isPinned ? '取消置顶' : '置顶窗口'}
-            aria-label={settings.isPinned ? '取消置顶' : '置顶窗口'} aria-pressed={settings.isPinned}
+          <button type="button" className="zen-icon-only" title={settings.isPinned ? t('nav.unpinWindow') : t('nav.pinWindow')}
+            aria-label={settings.isPinned ? t('nav.unpinWindow') : t('nav.pinWindow')} aria-pressed={settings.isPinned}
             onClick={() => void toggleIsPinned()}><ZenToolbarIcon name={settings.isPinned ? 'pin' : 'pinOff'} /></button>
-          <button type="button" className="zen-icon-only" title="退出 Zen 模式（Esc）" aria-label="返回完整模式" aria-pressed={true}
+          <button type="button" className="zen-icon-only" title={t('zen.exitShortcut')} aria-label={t('zen.returnFull')} aria-pressed={true}
             onClick={() => void setZenMode({ active: false })}><ZenIcon variant="off" size={20} /></button>
-          <button type="button" title="关闭应用" aria-label="关闭应用" onClick={onClose}><X size={15} /></button>
+          <button type="button" title={t('nav.closeApp')} aria-label={t('nav.closeApp')} onClick={onClose}><X size={15} /></button>
         </div>
       </header>
       </>}
       {showAppearance && (
-        <Surface role="dialog" htmlRole="region" id="zen-appearance-panel" aria-label="Zen 模式配置" className="zen-appearance-panel">
-          <div className="zen-appearance-heading" onMouseDown={startWindowDragging}><h2>Zen 模式配置</h2>
-            <button type="button" aria-label="收起配置" onClick={() => {
+        <Surface role="dialog" htmlRole="region" id="zen-appearance-panel" aria-label={t('zen.appearance')} className="zen-appearance-panel">
+          <div className="zen-appearance-heading" onMouseDown={startWindowDragging}><h2>{t('zen.appearance')}</h2>
+            <button type="button" aria-label={t('zen.closeAppearance')} onClick={() => {
               setShowAppearance(false);
               appearanceButton.current?.focus();
             }}><X size={16} /></button>
@@ -170,9 +190,9 @@ export default function ZenMode({ onClose }: Props) {
           </div>
         </Surface>
       )}
-      {!standaloneConfiguration && <main className="zen-task-list" aria-label="未完成待办" aria-busy={loading}>
-        {loading ? <p className="zen-empty" role="status">正在加载待办…</p>
-          : displayedTasks.length === 0 ? <p className="zen-empty" role="status">没有未完成的待办</p>
+      {!standaloneConfiguration && <main className="zen-task-list" aria-label={t('zen.pending')} aria-busy={loading}>
+        {loading ? <p className="zen-empty" role="status">{t('zen.loading')}</p>
+          : displayedTasks.length === 0 ? <p className="zen-empty" role="status">{t('zen.empty')}</p>
           : <ul>
             {displayedTasks.map((task, index) => {
               const current = completion?.task.id === task.id ? completion : null;
@@ -185,7 +205,7 @@ export default function ZenMode({ onClose }: Props) {
                   <div className="zen-task-content">
                     <span className={`zen-task-toggle${current ? ` is-${current.phase}` : ''}`}>
                       <input type="checkbox" checked={current?.phase === 'exiting'} disabled={completion !== null}
-                        aria-label={`完成：${task.title}`} aria-busy={current?.phase === 'saving'}
+                        aria-label={t('zen.complete', { title: task.title })} aria-busy={current?.phase === 'saving'}
                         onChange={() => void completeTask(task, index)} />
                       <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor"
                         strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -195,10 +215,10 @@ export default function ZenMode({ onClose }: Props) {
                         </>}
                       </svg>
                       {current && <span className="sr-only" role="status">
-                        {current.phase === 'saving' ? '正在完成任务' : '任务已完成'}
+                        {current.phase === 'saving' ? t('zen.completing') : t('zen.completed')}
                       </span>}
                     </span>
-                    {task.recurrence && <span className="zen-task-recurrence" role="img" aria-label="周期待办" title="周期待办"><Repeat size={13} /></span>}
+                    {task.recurrence && <span className="zen-task-recurrence" role="img" aria-label={t('zen.recurring')} title={t('zen.recurring')}><Repeat size={13} /></span>}
                     <span className="zen-task-title">{task.title}</span>
                     {subtaskProgress.total > 0 && (
                       <button
@@ -217,8 +237,8 @@ export default function ZenMode({ onClose }: Props) {
                         aria-haspopup="dialog"
                         aria-expanded={activeSubtaskTaskId === task.id}
                         aria-controls={activeSubtaskTaskId === task.id ? subtaskPopoverId : undefined}
-                        aria-label={`子任务 ${subtaskProgress.completed}/${subtaskProgress.total}`}
-                        title={`子任务已完成 ${subtaskProgress.completed}/${subtaskProgress.total}`}
+                        aria-label={t('zen.subtasks', { completed: subtaskProgress.completed, total: subtaskProgress.total })}
+                        title={t('zen.subtaskProgress', { completed: subtaskProgress.completed, total: subtaskProgress.total })}
                         onClick={(event) => {
                           event.stopPropagation();
                           if (activeSubtaskTaskId === task.id) {

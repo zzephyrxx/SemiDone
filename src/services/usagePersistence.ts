@@ -122,7 +122,7 @@ export async function loadPersistedUsageData(
 
 export async function savePersistedUsageData(data: UsagePersistedData): Promise<boolean> {
   const response = await api.usage.saveUsageData(data);
-  if (!response.success) console.error('保存使用数据失败:', response.error);
+  if (!response.success) console.error('Failed to save usage data:', response.error);
   return response.success;
 }
 

@@ -15,7 +15,7 @@ function renderWelcome() {
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
-  useSettingsStore.setState(state => ({ settings: { ...state.settings, collapseMode: 'expanded', zenMode: { ...state.settings.zenMode!, active: false } } }));
+  useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'zh-CN', collapseMode: 'expanded', zenMode: { ...state.settings.zenMode!, active: false } } }));
 });
 
 afterEach(() => {
@@ -50,6 +50,14 @@ describe('StartupTip welcome dialog', () => {
     expect(screen.getByRole('heading', { name: '熟悉的日常，焕新的模样' })).toBeVisible();
     expect(screen.getByLabelText('数据与使用提示')).toHaveTextContent('待办保存在本机');
     expect(screen.getByRole('button', { name: '开始体验' })).toBeVisible();
+  });
+
+  it('updates the release date and highlights when the language changes', () => {
+    renderWelcome();
+    act(() => useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'en-US' } })));
+    expect(screen.getByText('V7.0.0 · November 2026')).toBeVisible();
+    expect(screen.getByRole('list').innerHTML).not.toMatch(/\p{Script=Han}/u);
+    expect(screen.getAllByRole('listitem')).toHaveLength(4);
   });
 
   it('remembers the choice when starting with “本版本不再显示” selected', () => {

@@ -2,8 +2,19 @@ use crate::models::*;
 use crate::storage::Storage;
 use std::sync::Mutex;
 use tauri::{Manager, State};
+use tauri_plugin_notification::NotificationExt;
 
 type StorageState<'a> = State<'a, Mutex<Storage>>;
+
+#[tauri::command]
+pub fn notify_pomodoro(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .map_err(|error| error.to_string())
+}
 
 /// App Store Zen is rendered by AppKit because macOS WKWebView paints an
 /// opaque backing. All task mutations continue through the existing stores.
@@ -816,6 +827,7 @@ pub async fn set_autostart_enabled(
 ) -> Result<ApiResponse<bool>, String> {
     match crate::autostart::set_enabled(&app, enabled) {
         Ok(actual) => Ok(ApiResponse::success(actual)),
+        Err(error) if error == crate::autostart::DEVELOPMENT_ERROR => Ok(ApiResponse::error(error)),
         Err(error) => Ok(ApiResponse::error(format!("设置自启动状态失败: {error}"))),
     }
 }

@@ -89,7 +89,7 @@ export default function AttachmentUpload({
                 setPreviews(prev => ({ ...prev, [att.id]: url }));
               }
             } catch (err) {
-              console.warn('[AttachmentUpload] 加载预览失败:', att.name, err);
+              console.warn('[AttachmentUpload] Failed to load preview:', att.name, err);
             }
           }
         }
@@ -202,7 +202,7 @@ export default function AttachmentUpload({
   const handleRemoveAttachment = async (att: Attachment) => {
     // 不立即删除文件，只从列表中移除
     // 实际删除由父组件在保存时处理
-    console.log('[Attachment] 标记附件为删除:', att.path || att.name);
+    console.log('[Attachment] Marked attachment for deletion:', att.path || att.name);
     onChange(attachments.filter(a => a.id !== att.id));
     // 通知父组件这个附件需要被删除（通过 onChange 返回的列表差异）
   };

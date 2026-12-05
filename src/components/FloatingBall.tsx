@@ -61,7 +61,7 @@ export default function FloatingBall({ onExpand }: FloatingBallProps) {
         suppressClick.current = true;
         void dragFloatingWindow().then(async edge => {
           if (edge && useSettingsStore.getState().settings.collapseMode === 'floating') await setEdgeSnap(true, edge);
-        }).catch(error => console.warn('悬浮球拖动失败:', error)).finally(() => {
+        }).catch(error => console.warn('Failed to drag the floating ball:', error)).finally(() => {
           nativeDragging.current = false;
           setIsDragging(false);
           setIsNearEdge(false);
@@ -104,7 +104,7 @@ export default function FloatingBall({ onExpand }: FloatingBallProps) {
         const position = ballCenterX < screenWidth / 2 ? 'left' : 'right';
         await setEdgeSnap(true, position);
       } catch (error) {
-        console.error('边缘吸附失败:', error);
+        console.error('Failed to snap to the edge:', error);
       } finally {
         setIsNearEdge(false);
       }

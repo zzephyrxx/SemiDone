@@ -27,7 +27,6 @@ export interface RecurrenceRule {
 }
 
 // 周几的名称
-export const DAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
 // 附件数据结构
 export interface Attachment {

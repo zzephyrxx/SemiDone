@@ -25,7 +25,7 @@ beforeEach(async () => {
   localStorage.clear();
   await api.settings.updateSettings(useSettingsStore.getState().settings);
   useSettingsStore.setState((state) => ({ settings: {
-    ...state.settings, theme: 'dark', animationsEnabled: true, zenMode: { ...DEFAULT_ZEN_MODE_SETTINGS, enabled: true, active: true },
+    ...state.settings, language: 'zh-CN', theme: 'dark', animationsEnabled: true, zenMode: { ...DEFAULT_ZEN_MODE_SETTINGS, enabled: true, active: true },
   } }));
   useTaskStore.setState({
     tasks: [], filter: 'completed', searchQuery: '不匹配的搜索', loading: false,
@@ -38,6 +38,23 @@ beforeEach(async () => {
 afterEach(() => { cleanup(); document.getElementById('zen-typography-styles')?.remove(); document.getElementById('zen-panel-material-css')?.remove(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('Zen mode', () => {
+  it('hot-switches the toolbar, recurring marker, subtask capsule, and empty state to English', async () => {
+    localStorage.setItem('windows-todo-tasks', JSON.stringify([{
+      ...pending, title: 'Review results', recurrence: { type: 'day', interval: 1 },
+      subtasks: [{ id: 'check', title: 'Check the chart', completed: true, order: 0 }],
+    }]));
+    const view = render(<ZenMode onClose={vi.fn()} />);
+    await screen.findByText('Review results');
+    act(() => useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'en-US' } })));
+    expect(screen.getByText('SemiDone')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Return to full mode' })).toHaveAttribute('title', 'Exit Zen Mode (Esc)');
+    expect(screen.getByRole('checkbox', { name: 'Complete: Review results' })).toBeVisible();
+    expect(screen.getByRole('img', { name: 'Recurring task' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Subtasks 1/1' })).toHaveAttribute('title', 'Subtasks completed: 1/1');
+    expect(view.container.innerHTML).not.toMatch(/\p{Script=Han}/u);
+    act(() => useTaskStore.setState({ tasks: [] }));
+    expect(screen.getByText('No pending tasks')).toBeVisible();
+  });
   it('orders by creation newest first independently of full-mode sorting and marks recurring titles', async () => {
     useTaskStore.setState({ sortConfig: { field: 'priority', order: 'asc' } });
     localStorage.setItem('windows-todo-tasks', JSON.stringify([

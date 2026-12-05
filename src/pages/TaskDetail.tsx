@@ -86,7 +86,7 @@ export default function TaskDetail() {
   const dateButtonRef = useRef<HTMLButtonElement>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [originalAttachments, setOriginalAttachments] = useState<Attachment[]>([]); // 编辑前的附件列表
-  const [newlyAddedAttachments, setNewlyAddedAttachments] = useState<Attachment[]>([]); // 编辑时新上传的附件
+  const [newlyAddedAttachments, setNewlyAddedAttachments] = useState<Attachment[]>([]); // 编辑时New attachments
   const newlyAddedAttachmentsRef = useRef<Attachment[]>([]);
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [recurrence, setRecurrence] = useState<RecurrenceRule | undefined>(undefined);
@@ -131,7 +131,7 @@ export default function TaskDetail() {
               return [att.id, url] as [string, string];
             }
           } catch (err) {
-            console.warn('[TaskDetail] 加载预览失败:', att.name, err);
+            console.warn('[TaskDetail] Failed to load preview:', att.name, err);
           }
         }
         // 降级：使用 data 字段
@@ -162,9 +162,9 @@ export default function TaskDetail() {
         seenPaths.add(att.path);
         try {
           await api.attachment.deleteAttachment(att.path);
-          console.log('[TaskDetail] 放弃编辑，删除新上传的文件:', att.path);
+          console.log('[TaskDetail] Removing new attachment after canceling edits:', att.path);
         } catch (e) {
-          console.warn('[TaskDetail] 删除新上传文件失败:', e);
+          console.warn('[TaskDetail] Failed to remove new attachment:', e);
         }
       }
     }
@@ -180,7 +180,7 @@ export default function TaskDetail() {
         if (att.path && !seenPaths.has(att.path)) {
           seenPaths.add(att.path);
           void api.attachment.deleteAttachment(att.path).catch((e) => {
-            console.warn('[TaskDetail] 卸载清理临时附件失败:', e);
+            console.warn('[TaskDetail] Failed to clean up temporary attachment:', e);
           });
         }
       }
@@ -299,15 +299,15 @@ export default function TaskDetail() {
             console.log('[TaskDetail] handleSave - deleting file:', att.path);
             const response = await api.attachment.deleteAttachment(att.path);
             if (response.success) {
-              console.log('[TaskDetail] 已删除附件文件:', att.path);
+              console.log('[TaskDetail] Removed attachment file:', att.path);
             } else {
-              console.warn('[TaskDetail] 删除附件文件失败:', response.error);
+              console.warn('[TaskDetail] Failed to remove attachment file:', response.error);
             }
           } catch (e) {
-            console.warn('[TaskDetail] 删除附件异常:', e);
+            console.warn('[TaskDetail] Failed to delete attachment:', e);
           }
         } else {
-          console.log('[TaskDetail] 删除附件无 path，跳过文件删除:', att.name);
+          console.log('[TaskDetail] Skipped removing attachment with no path:', att.name);
         }
       }
 
@@ -626,7 +626,7 @@ export default function TaskDetail() {
             isEditing={isEditing}
             onAttachmentsChange={setAttachments}
             onFilesAdded={(newFiles) => {
-              console.log('[TaskDetail] 新上传的附件:', newFiles.map(file => file.path || file.name));
+              console.log('[TaskDetail] New attachments:', newFiles.map(file => file.path || file.name));
               setNewlyAddedAttachments(previous => {
                 const next = [...previous, ...newFiles];
                 newlyAddedAttachmentsRef.current = next;

@@ -1,3 +1,4 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getResolvedLanguage, normalizeLanguageSetting, setActiveLanguageSetting, syncDocumentLanguage, t, tAppError } from '../i18n/runtime';
 import {
   canAnimateWindow,
@@ -11,7 +12,7 @@ import { isAppStore } from '../platform/distribution';
 import { FULL_WINDOW_SIZE, FULL_WINDOW_MINIMUM } from '../platform/runtime';
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
-import type { FontConfig, LiquidGlassSettings, ZenModeSettings, Settings, Theme } from '../types';
+import type { FontConfig, LiquidGlassSettings, ResolvedLanguage, ZenModeSettings, Settings, Theme } from '../types';
 import { api, isDesktopRuntime } from '../api/tauri';
 import { toast } from 'sonner';
 import { DEFAULT_LIQUID_GLASS_SETTINGS, normalizeGlassPresetSettings } from '../utils/liquidGlassSettings';
@@ -226,7 +227,7 @@ export const useSettingsStore = create<SettingsState>()(devtools(
               if (!localStorage.getItem('expandedWindowSize')) {
                 const defaultSize = { ...FULL_WINDOW_SIZE };
                 localStorage.setItem('expandedWindowSize', JSON.stringify(defaultSize));
-                console.log('📏 初始窗口尺寸已保存 (默认):', defaultSize.width, 'x', defaultSize.height);
+                console.log('📏 Saved initial window size (default):', defaultSize.width, 'x', defaultSize.height);
               }
             } catch (error) {
               console.warn('Failed to initialize window state:', error);
@@ -439,9 +440,9 @@ export const useSettingsStore = create<SettingsState>()(devtools(
                   height: Math.round(logicalSize.height) 
                 };
                 localStorage.setItem('expandedWindowSize', JSON.stringify(currentSize));
-                console.log('💾 折叠前保存窗口尺寸:', currentSize);
+                console.log('💾 Saved window size before collapsing:', currentSize);
               } catch (error) {
-                console.error('保存当前尺寸失败:', error);
+                console.error('Failed to save the current window size:', error);
               }
             }
 
@@ -456,7 +457,7 @@ export const useSettingsStore = create<SettingsState>()(devtools(
 
             if (currentSettings.useCapsuleMode) {
               // 圆球模式：60x60正方形尺寸
-              console.log('🔵 切换到圆球模式: 60x60');
+              console.log('🔵 Switched to floating ball mode: 60x60');
               collapsedWidth = 60;
               collapsedHeight = 60;
             } else {
@@ -467,7 +468,7 @@ export const useSettingsStore = create<SettingsState>()(devtools(
                 const { width } = JSON.parse(savedSize);
                 targetWidth = width;
               }
-              console.log('📏 切换到条状模式:', targetWidth, 'x', BAR_WINDOW_HEIGHT);
+              console.log('📏 Switched to compact bar mode:', targetWidth, 'x', BAR_WINDOW_HEIGHT);
               collapsedWidth = targetWidth;
               collapsedHeight = BAR_WINDOW_HEIGHT;
             }
@@ -492,10 +493,10 @@ export const useSettingsStore = create<SettingsState>()(devtools(
             const savedSize = localStorage.getItem('expandedWindowSize');
             if (savedSize) {
               const { width, height } = JSON.parse(savedSize);
-              console.log('🔼 恢复到保存的尺寸:', width, 'x', height);
+              console.log('🔼 Restored saved window size:', width, 'x', height);
               await resize(width, height);
             } else {
-              console.log('🔼 使用默认尺寸:', FULL_WINDOW_SIZE);
+              console.log('🔼 Using default window size:', FULL_WINDOW_SIZE);
               await resize(FULL_WINDOW_SIZE.width, FULL_WINDOW_SIZE.height);
             }
 
@@ -651,17 +652,30 @@ export const initializeTheme = () => {
   document.documentElement.setAttribute('data-theme', settings.theme);
 };
 
+let nativeLanguageSync = Promise.resolve();
+let appliedNativeLanguage: ResolvedLanguage | undefined;
+
 function syncLanguageSetting(setting: Settings['language']) {
   setActiveLanguageSetting(setting);
-  syncDocumentLanguage(getResolvedLanguage());
+  const language = getResolvedLanguage();
+  syncDocumentLanguage(language);
+  if (!isTauri()) return;
+
+  nativeLanguageSync = nativeLanguageSync.then(async () => {
+    if (language !== getResolvedLanguage() || language === appliedNativeLanguage) return;
+    await invoke('set_app_language', { language });
+    appliedNativeLanguage = language;
+  }).catch(error => console.warn('Failed to update native app language:', error));
 }
 
 syncLanguageSetting(useSettingsStore.getState().settings.language);
 useSettingsStore.subscribe((state, previous) => {
-  if (state.settings.language !== previous.settings.language) syncLanguageSetting(state.settings.language);
+  if (state.settings.language !== previous.settings.language || (state.settingsLoaded && !previous.settingsLoaded)) {
+    syncLanguageSetting(state.settings.language);
+  }
   if (typeof document !== 'undefined') document.documentElement.dataset.theme = state.settings.theme;
 });
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('languagechange', () => syncDocumentLanguage(getResolvedLanguage()));
+  window.addEventListener('languagechange', () => syncLanguageSetting(useSettingsStore.getState().settings.language));
 }

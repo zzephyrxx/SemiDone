@@ -176,7 +176,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
               createdAt: new Date().toISOString(),
             });
           } else {
-            console.warn('附件保存失败:', saveResponse.error);
+            console.warn('Failed to save attachment:', saveResponse.error);
           }
         }
 
