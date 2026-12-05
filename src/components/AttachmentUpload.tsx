@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Upload, X, ImageIcon, FileIcon, Clipboard } from '../ui/icons';
+import { Upload, X, ImageIcon, FileIcon } from '../ui/icons';
 import type { Attachment } from '../types';
 import { api } from '../api/tauri';
 import { toast } from 'sonner';
@@ -28,25 +28,31 @@ export default function AttachmentUpload({
   const [isDragging, setIsDragging] = useState(false);
   const [previews, setPreviews] = useState<Record<string, string>>({});
 
-  // 计算当前附件总大小
+  // 计算当前附件总大小与上限（MB）
   const currentTotalSize = attachments.reduce((sum, att) => sum + att.size, 0);
+  const maxSizeMB = maxSize / (1024 * 1024);
+  const totalMaxSizeMB = totalMaxSize / (1024 * 1024);
 
   // 监听剪切板粘贴事件
   useEffect(() => {
     const handlePaste = async (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items || items.length === 0) return;
-
       const files: File[] = [];
+      const items = e.clipboardData?.items;
 
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.kind === 'file') {
-          const file = item.getAsFile();
-          if (file) {
-            files.push(file);
+      if (items && items.length > 0) {
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          if (item.kind === 'file') {
+            const file = item.getAsFile();
+            if (file) {
+              files.push(file);
+            }
           }
         }
+      }
+
+      if (files.length === 0 && e.clipboardData?.files?.length) {
+        files.push(...Array.from(e.clipboardData.files));
       }
 
       if (files.length > 0) {
@@ -294,7 +300,7 @@ export default function AttachmentUpload({
         onDrop={handleDrop}
         onClick={() => fileInputRef.current?.click()}
         className={`
-          border-2 border-dashed rounded-lg p-4 text-center cursor-pointer
+          border-2 border-dashed rounded-lg px-4 py-3 text-center cursor-pointer
           transition-colors
           ${isDragging
             ? 'border-primary bg-primary/5'
@@ -306,21 +312,19 @@ export default function AttachmentUpload({
           ref={fileInputRef}
           type="file"
           multiple
-          onChange={(e) => handleFiles(Array.from(e.target.files || []))}
+          onChange={(e) => {
+            handleFiles(Array.from(e.target.files || []));
+            e.target.value = '';
+          }}
           className="hidden"
         />
 
-        <Upload className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
-        <div className="text-sm text-foreground mb-1">
-          点击、拖拽或粘贴文件到此处上传
+        <Upload className="w-6 h-6 mx-auto mb-1.5 text-muted-foreground" />
+        <div className="text-sm text-foreground">
+          点击、拖拽或粘贴上传
         </div>
-        <div className="text-xs text-muted-foreground space-y-1">
-          <div>支持任意文件类型，单文件不超过 {maxSize / (1024 * 1024)}MB</div>
-          <div>总附件大小不超过 {totalMaxSize / (1024 * 1024)}MB，当前已用 {formatFileSize(currentTotalSize)}</div>
-          <div className="flex items-center justify-center gap-1 mt-1">
-            <Clipboard className="w-3 h-3" />
-            <span>也可以直接 Ctrl+V 粘贴</span>
-          </div>
+        <div className="mt-1 text-xs text-muted-foreground">
+          单文件 ≤{maxSizeMB}MB · 已用 {formatFileSize(currentTotalSize)} / {totalMaxSizeMB}MB
         </div>
       </div>
 
