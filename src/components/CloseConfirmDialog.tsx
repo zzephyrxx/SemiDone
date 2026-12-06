@@ -7,24 +7,25 @@ import { useDraggableDialog } from '../ui/useDraggableDialog';
 
 interface CloseConfirmDialogProps {
   isOpen: boolean;
+  zenWindow?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-export default function CloseConfirmDialog({ isOpen, onConfirm, onCancel }: CloseConfirmDialogProps) {
+export default function CloseConfirmDialog({ isOpen, zenWindow = false, onConfirm, onCancel }: CloseConfirmDialogProps) {
   const { t } = useI18n();
   const { root, present } = useDialogMotion(isOpen);
   const drag = useDraggableDialog(present);
   if (!present) return null;
 
   return (
-    <div ref={root} className="close-dialog-overlay liquid-glass-modal-overlay fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <Surface role="dialog" elementRef={drag.surface}
+    <div ref={root} className={`close-dialog-overlay fixed inset-0 bg-black/50 flex items-center justify-center z-50${zenWindow ? '' : ' liquid-glass-modal-overlay'}`}>
+      <Surface role="dialog" material={zenWindow ? 'solid' : 'auto'} elementRef={drag.surface}
         htmlRole="alertdialog"
         aria-modal="true"
         aria-labelledby="close-app-title"
         aria-describedby="close-app-description"
-        className="close-dialog liquid-glass-modal-surface bg-background border border-border rounded-lg shadow-lg p-6 w-80 mx-4"
+        className={`close-dialog bg-background border border-border rounded-lg shadow-lg p-6 w-80 mx-4${zenWindow ? '' : ' liquid-glass-modal-surface'}`}
       >
         {/* Header */}
         <div {...drag.handle} aria-label={t('dialog.closeDragAria')} className="dialog-drag-handle close-dialog-header flex items-center justify-between mb-4">

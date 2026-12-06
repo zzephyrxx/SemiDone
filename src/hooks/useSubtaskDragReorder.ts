@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Subtask } from '../types';
 import { reorderSubtasks } from '../utils/subtasks';
+import { useReducedMotion } from '../ui/motion';
 
 interface DragSession {
   pointerId: number;
@@ -18,6 +19,9 @@ interface UseSubtaskDragReorderOptions {
   onReorder: (nextItems: Subtask[]) => void;
 }
 
+const hasSameOrder = (items: Subtask[], order: string[]) =>
+  items.length === order.length && items.every((item, index) => item.id === order[index]);
+
 /**
  * Pointer-Events-based vertical drag reordering for subtasks.
  * Avoids HTML5 DnD so reordering works identically in macOS WKWebView and Windows WebView2,
@@ -31,6 +35,8 @@ export function useSubtaskDragReorder({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [dragFromIndex, setDragFromIndex] = useState<number | null>(null);
+  const [deltaY, setDeltaY] = useState(0);
+  const reducedMotion = useReducedMotion();
 
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -72,7 +78,13 @@ export function useSubtaskDragReorder({
     setDraggingId(null);
     setDragFromIndex(null);
     setDragOverIndex(null);
+    setDeltaY(0);
   }, [releaseDrag]);
+
+  useEffect(() => {
+    const session = sessionRef.current;
+    if (session && (disabled || !hasSameOrder(items, session.order))) clearDrag();
+  }, [disabled, items, clearDrag]);
 
   const computeTargetIndex = useCallback((clientY: number, fromIndex: number): number => {
     const list = itemsRef.current;
@@ -107,7 +119,9 @@ export function useSubtaskDragReorder({
     const handlePointerMove = (event: PointerEvent) => {
       const session = sessionRef.current;
       if (!session || event.pointerId !== session.pointerId) return;
-      session.moved ||= Math.abs(event.clientY - session.startY) >= 5;
+      const offset = event.clientY - session.startY;
+      setDeltaY(offset);
+      session.moved ||= Math.abs(offset) >= 5;
       if (!session.moved) return;
       const targetIndex = computeTargetIndex(event.clientY, session.fromIndex);
       if (targetIndex !== session.currentIndex) {
@@ -120,14 +134,10 @@ export function useSubtaskDragReorder({
       const session = sessionRef.current;
       if (!session || event.pointerId !== session.pointerId) return;
       const list = itemsRef.current;
-      const orderChanged = list.length !== session.order.length
-        || list.some((item, index) => item.id !== session.order[index]);
-      const fromIndex = session.fromIndex;
       clearDrag();
-      if (!session.moved || orderChanged || disabledRef.current) return;
-      const finalIndex = computeTargetIndex(event.clientY, fromIndex);
-      if (finalIndex !== fromIndex) {
-        onReorderRef.current(reorderSubtasks(list, fromIndex, finalIndex));
+      if (!session.moved || !hasSameOrder(list, session.order) || disabledRef.current) return;
+      if (session.currentIndex !== session.fromIndex) {
+        onReorderRef.current(reorderSubtasks(list, session.fromIndex, session.currentIndex));
       }
     };
 
@@ -189,7 +199,7 @@ export function useSubtaskDragReorder({
 
   const handleKeyDown = useCallback(
     (itemId: string, index: number) => (event: React.KeyboardEvent<HTMLButtonElement>) => {
-      if (disabledRef.current) return;
+      if (disabledRef.current || sessionRef.current) return;
       const list = itemsRef.current;
       if (event.key === 'ArrowUp' && index > 0) {
         event.preventDefault();
@@ -219,6 +229,8 @@ export function useSubtaskDragReorder({
 
   return {
     draggingId,
+    dragStyle: { '--subtask-drag-y': `${deltaY}px` } as React.CSSProperties,
+    reducedMotion,
     setRowRef,
     setHandleRef,
     handlePointerDown,

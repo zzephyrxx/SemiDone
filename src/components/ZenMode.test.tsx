@@ -101,7 +101,7 @@ describe('Zen mode', () => {
     expect(saved.filter(task => task.completed)).toHaveLength(1);
     expect(saved.filter(task => !task.completed && task.recurrence)).toHaveLength(1);
   });
-  it('adapts its configuration panel to glass live without changing the transparent task window', async () => {
+  it('keeps its configuration panel solid across glass settings while preserving the transparent task window', async () => {
     const css = document.createElement('style'); css.id = 'zen-panel-material-css';
     css.textContent = ['zenMode.css', 'workspace.css', 'ui.css', 'liquidGlassSurfaces.css'].map(file => readFileSync(resolve('src/styles', file), 'utf8')).join('\n');
     document.head.append(css);
@@ -114,15 +114,10 @@ describe('Zen mode', () => {
     for (const preset of ['standard', 'extreme'] as const) {
       for (const enabled of [true, false, true]) {
         act(() => useSettingsStore.setState(state => ({ settings: { ...state.settings, liquidGlass: normalizeGlassPresetSettings({ preset, enabled }) } })));
-        expect(panel).toHaveAttribute('data-material', enabled ? 'glass' : 'solid');
-        const filter = (panel as HTMLElement).style.getPropertyValue('--surface-filter');
-        if (enabled) {
-          expect(panel).toHaveAttribute('data-glass-renderer', 'rdev');
-          expect(panel.querySelector('.glass__warp')).toBeInTheDocument();
-        } else {
-          expect(filter).toBe('none');
-          expect(getComputedStyle(panel).getPropertyValue('backdrop-filter')).toBe('none');
-        }
+        expect(panel).toHaveAttribute('data-material', 'solid');
+        expect(panel).not.toHaveAttribute('data-glass-renderer');
+        expect(panel.querySelector('.rdev-glass-layer')).not.toBeInTheDocument();
+        expect(getComputedStyle(panel).getPropertyValue('backdrop-filter')).toBe('none');
         expect(getComputedStyle(panel).position).toBe('absolute');
         expect(getComputedStyle(panel).overflow).toBe('hidden');
         expect(getComputedStyle(panel.querySelector('.zen-appearance-scroll')!).overflowY).toBe('auto');
@@ -133,6 +128,49 @@ describe('Zen mode', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: '收起配置' }));
     expect(screen.getByRole('button', { name: 'Zen 模式配置' })).toHaveFocus();
+  });
+  it('expands a long final-row popover inside the Zen scroller and closes on outside click or window blur', async () => {
+    useSettingsStore.setState(state => ({ settings: {
+      ...state.settings, liquidGlass: normalizeGlassPresetSettings({ preset: 'extreme', enabled: true }),
+    } }));
+    localStorage.setItem('windows-todo-tasks', JSON.stringify([
+      pending,
+      {
+        ...pending, id: 'last', title: '最后一项', createdAt: '2026-10-19T08:00:00Z',
+        subtasks: Array.from({ length: 20 }, (_, order) => ({
+          id: String(order), title: `子步骤 ${order + 1}`, order, completed: false,
+        })),
+      },
+    ]));
+    const css = document.createElement('style'); css.id = 'zen-panel-material-css';
+    css.textContent = ['zenMode.css', 'ui.css', 'liquidGlassSurfaces.css'].map(file => readFileSync(resolve('src/styles', file), 'utf8')).join('\n');
+    document.head.append(css);
+    render(<ZenMode onClose={vi.fn()} />);
+    const pill = await screen.findByRole('button', { name: /0\/20/ });
+    const list = screen.getByRole('main');
+    fireEvent.click(pill);
+    const dialog = screen.getByRole('dialog', { name: '最后一项 子任务' });
+    expect(list).toContainElement(dialog);
+    expect(pill.closest('li')).toContainElement(dialog);
+    expect(dialog).toHaveAttribute('data-material', 'solid');
+    expect(dialog).not.toHaveAttribute('aria-modal');
+    expect(dialog.querySelector('.rdev-glass-layer')).not.toBeInTheDocument();
+    expect(getComputedStyle(dialog).getPropertyValue('backdrop-filter')).toBe('none');
+    expect(getComputedStyle(dialog).position).toBe('relative');
+    expect(within(dialog).getByRole('list')).not.toHaveClass('max-h-60');
+    expect(within(dialog).getByRole('list')).not.toHaveClass('overflow-y-auto');
+    fireEvent.scroll(list, { target: { scrollTop: 480 } });
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByText('子步骤 20')).toBeVisible();
+    fireEvent.click(within(dialog).getByText('子步骤 20'));
+    expect(within(dialog).getByRole('checkbox', { name: '完成子任务：子步骤 20' })).not.toBeChecked();
+
+    fireEvent.click(screen.getByText(pending.title));
+    expect(dialog).not.toBeInTheDocument();
+    fireEvent.click(pill);
+    fireEvent(window, new Event('blur'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(pill).toHaveAttribute('aria-expanded', 'false');
   });
   it('shows all pending titles independently of full-mode filters and persists completion', async () => {
     render(<ZenMode onClose={vi.fn()} />);

@@ -122,6 +122,8 @@ export default function TaskSubtasksSection({
   const canDragReorder = isEditing ? activeList.length > 1 : !taskCompleted && !isMutating && activeList.length > 1;
   const {
     draggingId,
+    dragStyle,
+    reducedMotion,
     setRowRef,
     setHandleRef,
     handlePointerDown,
@@ -224,18 +226,10 @@ export default function TaskSubtasksSection({
                 key={subtask.id}
                 ref={setRowRef(subtask.id)}
                 data-dragging={isDragging ? 'true' : undefined}
+                data-reduced-motion={isDragging && reducedMotion ? 'true' : undefined}
                 data-drop-target={dropPos ?? undefined}
-                className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors ${
-                  isDragging
-                    ? 'border-primary/60 bg-accent/40 opacity-75'
-                    : 'border-border/60 bg-background/70 hover:border-border'
-                } ${
-                  dropPos === 'before'
-                    ? 'border-t-2 border-t-primary'
-                    : dropPos === 'after'
-                      ? 'border-b-2 border-b-primary'
-                      : ''
-                }`}
+                style={isDragging ? dragStyle : undefined}
+                className="subtask-reorder-row flex items-center gap-2 rounded-lg border border-border/60 bg-background/70 px-2.5 py-1.5 transition-colors hover:border-border"
               >
                 <button
                   type="button"
@@ -308,18 +302,15 @@ export default function TaskSubtasksSection({
                   </>
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      disabled={taskCompleted || isMutating}
-                      onClick={() => handleReadToggle(subtask.id)}
-                      className={`task-detail-text flex-1 text-left text-sm transition-colors disabled:opacity-60 ${
+                    <span
+                      className={`task-detail-text min-w-0 flex-1 break-words text-sm ${
                         subtask.completed
                           ? 'line-through text-muted-foreground'
                           : 'text-foreground'
                       }`}
                     >
                       {subtask.title}
-                    </button>
+                    </span>
 
                     {!taskCompleted && (
                       <button

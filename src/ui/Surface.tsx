@@ -8,13 +8,13 @@ export function Surface({ children, className = '', settings, role = 'panel', ht
   as?: 'div' | 'section';
   children?: ReactNode; settings?: LiquidGlassSettings; role?: 'panel' | 'dialog' | 'navigation' | 'preview' | 'selection' | 'chart' | 'control';
   htmlRole?: AriaRole; elementRef?: RefObject<HTMLDivElement>;
-  material?: 'auto' | 'frosted';
+  material?: 'auto' | 'frosted' | 'solid';
 }) {
   const stored = useSettingsStore(state => state.settings.liquidGlass);
   const theme = useSettingsStore(state => state.settings.theme);
   const glass = normalizeLiquidGlassSettings(settings ?? stored);
   const active = stored?.enabled !== false && glass.enabled;
-  const enabled = material !== 'frosted' && active;
+  const enabled = material === 'auto' && active;
   const internalRef = useRef<HTMLDivElement>(null);
   const Element = as;
   const fallbackRadius = role === 'control' ? 16 : role === 'selection' ? 12 : role === 'navigation' ? 18 : 20;

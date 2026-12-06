@@ -25,9 +25,10 @@ describe('ZenModeAppearance responsive layout, reset copy, and flicker-free glas
     expect(zenCss).toMatch(/\.zen-stepper-value\s*\{[^}]*width:\s*calc\(52px \* var\(--ui-font-scale, 1\)\)/s);
   });
 
-  it('hides liquid-glass double highlight spans and inner .glass border on Zen settings and popup panels and shrinks exit Zen icon to 20px', () => {
-    expect(macosRefreshCss).toMatch(/\.zen-settings-panel[\s\S]*\.zen-appearance-panel[\s\S]*>\s*\.rdev-glass-layer\s*>\s*span\s*\{\s*display:\s*none;\s*\}/);
-    expect(macosRefreshCss).toMatch(/\.zen-settings-panel[\s\S]*\.zen-appearance-panel[\s\S]*>\s*\.rdev-glass-layer\s+\.glass\s*\{\s*border:\s*0;\s*\}/);
+  it('keeps the appearance panel rim solid and sizes the Zen exit icon to 20px', () => {
+    expect(macosRefreshCss).toMatch(/\.zen-settings-panel\)\.ui-surface\s*>\s*\.rdev-glass-layer\s*>\s*span\s*\{\s*display:\s*none;\s*\}/);
+    expect(zenCss).toMatch(/\.zen-appearance-panel\.ui-surface::after\s*\{\s*border-color:\s*hsl\(var\(--border\)\);\s*\}/);
+    expect(zenCss).not.toMatch(/\.zen-appearance-panel[^\n]*data-material=['"]glass/);
     expect(macosRefreshCss).toMatch(/\.zen-toolbar-actions\s+\.zen-icon\s*\{\s*width:\s*20px\s*!important;\s*height:\s*20px\s*!important;\s*\}/);
     // Main titlebar enter-Zen icon remains unchanged at 24px
     expect(macosRefreshCss).toMatch(/\.titlebar\s*>\s*div:last-child\s*>\s*button\s+\.zen-icon\s*\{\s*width:\s*24px\s*!important;\s*height:\s*24px\s*!important;\s*\}/);
