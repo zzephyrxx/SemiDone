@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -70,8 +71,51 @@ it('hides the usage summary footer and avoids loading usage data when usageTrack
   expect(loadUsageData).toHaveBeenCalled();
 });
 
-it('scales the today usage footer one pixel below the live timer size', () => {
-  const css = readFileSync('src/styles/workspace.css', 'utf8');
-  expect(css).toMatch(/\.usage-summary \{[^}]*font-size: calc\(11px \* var\(--ui-font-scale, 1\)\)/);
-  expect(css).toMatch(/\.usage-summary\[data-pomodoro-active='false'\] \{ font-size: calc\(10px \* var\(--ui-font-scale, 1\)\)/);
+it('applies the 10px today usage size inside workspace-shell without being overridden by workspace-page button typography', () => {
+  const style = document.createElement('style');
+  style.textContent = ['workspace.css', 'ui.css', 'macosRefresh.css']
+    .map(name => readFileSync(resolve('src/styles', name), 'utf8'))
+    .join('\n');
+  document.head.append(style);
+
+  try {
+    useUsageStore.setState({
+      ...originalUsage,
+      loadUsageData: vi.fn().mockResolvedValue(undefined),
+      calculateStats: vi.fn(),
+      pomodoro: { ...originalUsage.pomodoro, isActive: false },
+    });
+    useSettingsStore.setState(state => ({
+      ...state,
+      settings: { ...state.settings, usageTrackingEnabled: true },
+    }));
+
+    const { container } = render(
+      <MemoryRouter>
+        <div className="workspace-shell">
+          <Home />
+        </div>
+      </MemoryRouter>,
+    );
+
+    const summaryButton = container.querySelector('.usage-summary') as HTMLButtonElement | null;
+    expect(summaryButton).not.toBeNull();
+    expect(summaryButton).toHaveAttribute('data-pomodoro-active', 'false');
+    expect(getComputedStyle(summaryButton!).fontSize).toBe('calc(10px * var(--ui-font-scale, 1))');
+    expect(getComputedStyle(screen.getByText(/今日使用/)).fontSize).toBe('calc(10px * var(--ui-font-scale, 1))');
+    expect(getComputedStyle(summaryButton!.querySelector('strong')!).fontSize).toBe('calc(10px * var(--ui-font-scale, 1))');
+    expect(getComputedStyle(summaryButton!.querySelector('.usage-summary-state')!).fontSize).toBe('calc(10px * var(--ui-font-scale, 1))');
+
+    act(() => {
+      useUsageStore.setState(state => ({
+        ...state,
+        pomodoro: { ...state.pomodoro, isActive: true },
+      }));
+    });
+
+    expect(summaryButton).toHaveAttribute('data-pomodoro-active', 'true');
+    expect(getComputedStyle(summaryButton!).fontSize).toBe('calc(11px * var(--ui-font-scale, 1))');
+  } finally {
+    style.remove();
+  }
 });

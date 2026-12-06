@@ -26,7 +26,7 @@ export default function UsageButton() {
     <button type="button" onClick={() => navigate('/usage-stats')} className="usage-summary"
       data-pomodoro-active={pomodoro.isActive}
       title={pomodoro.isActive ? t('pomodoro.focusDetails') : t('pomodoro.statsDetails')}>
-      {pomodoro.isActive ? <Timer size={15} /> : <Clock size={15} />}
+      {pomodoro.isActive ? <Timer size={15} /> : <Clock size={14} />}
       <span>{pomodoro.isActive ? mode : t('usage.today')}</span>
       <strong>{pomodoro.isActive ? formatTime(pomodoro.timeLeft) : formatMinutes(today)}</strong>
       <span className="usage-summary-state">{pomodoro.isActive ? t('pomodoro.cycle', { count: pomodoro.cycle + 1 }) : isTrackingEnabled ? t('usage.recording') : t('usage.paused')}</span>

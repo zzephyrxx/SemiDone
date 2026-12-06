@@ -114,8 +114,16 @@ html[data-theme] body { background-image: none; }
 .overview-metric.has-overdue strong { color: hsl(var(--destructive)); }
 .overview-progress { height: 4px; margin: 10px 0 0; overflow: hidden; border-radius: 4px; background: hsl(var(--accent)); }
 .overview-progress > span { display: block; height: 100%; border-radius: inherit; background: hsl(var(--primary)); transition: width 147ms ease; }
-.usage-summary { display: flex; width: 100%; min-height: 36px; gap: 7px; align-items: center; font-size: calc(11px * var(--ui-font-scale, 1)); color: hsl(var(--muted-foreground)); text-align: left; border-radius: 8px; }
-.usage-summary[data-pomodoro-active='false'] { font-size: calc(10px * var(--ui-font-scale, 1)); }
+.usage-summary { display: flex; width: 100%; min-height: 36px; gap: 7px; align-items: center; line-height: 1.4; color: hsl(var(--muted-foreground)); text-align: left; border-radius: 8px; }
+.usage-summary,
+.workspace-shell .workspace-page .usage-summary {
+  font-size: calc(11px * var(--ui-font-scale, 1));
+}
+/* 首页「任务概览」左下角「今日使用 X 小时」字号（仅修改下方 10px 即可微调，自动跟随全局字号缩放） */
+.usage-summary[data-pomodoro-active='false'],
+.workspace-shell .workspace-page .usage-summary[data-pomodoro-active='false'] {
+  font-size: calc(10px * var(--ui-font-scale, 1));
+}
 .usage-summary:hover { color: hsl(var(--primary)); }
 .usage-summary strong { font-family: var(--font-numeric, var(--font-ui)); font-weight: 550; color: hsl(var(--foreground)); font-variant-numeric: tabular-nums; }
 .usage-summary-state { margin-left: auto; font-size: calc(10px * var(--ui-font-scale, 1)); }
