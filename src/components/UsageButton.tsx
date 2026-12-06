@@ -24,6 +24,7 @@ export default function UsageButton() {
 
   return (
     <button type="button" onClick={() => navigate('/usage-stats')} className="usage-summary"
+      data-pomodoro-active={pomodoro.isActive}
       title={pomodoro.isActive ? t('pomodoro.focusDetails') : t('pomodoro.statsDetails')}>
       {pomodoro.isActive ? <Timer size={15} /> : <Clock size={15} />}
       <span>{pomodoro.isActive ? mode : t('usage.today')}</span>

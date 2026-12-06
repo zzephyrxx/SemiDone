@@ -23,8 +23,8 @@ import type { Theme } from '../types';
 import { APP_VERSION } from '../data/release';
 
 const SETTINGS_INDEX_ITEMS = [
-  { id: 'general', label: 'settings.index.general', icon: SlidersHorizontal, iconClass: 'text-blue-500' },
   { id: 'appearance', label: 'settings.index.appearance', icon: Palette, iconClass: 'text-violet-500' },
+  { id: 'general', label: 'settings.index.general', icon: SlidersHorizontal, iconClass: 'text-blue-500' },
   { id: 'zen', label: 'settings.index.zen', icon: ZenIcon, iconClass: 'text-purple-500' },
   { id: 'data', label: 'settings.index.data', icon: Database, iconClass: 'text-cyan-600 dark:text-cyan-400' },
   { id: 'about', label: 'settings.index.about', icon: Info, iconClass: 'text-amber-600 dark:text-amber-400' },
@@ -191,6 +191,19 @@ export default function Other() {
           ))}
         </nav>
         <div className="settings-sections">
+          <div id="settings-appearance">
+            <AppearanceSettingsSection
+              settings={settings}
+              onAccentColorChange={(accentColor) => void updateSettings({ accentColor })}
+              onThemeChange={(theme) => void handleThemeChange(theme)}
+              onFontScaleChange={(fontScale) => void updateSettings({ fontScale })}
+              onFontConfigChange={(fontConfig) => void setFontConfig(fontConfig)}
+              onWindowShadowChange={(windowShadowEnabled) =>
+                void updateSettings({ windowShadowEnabled })
+              }
+              onLiquidGlassChange={(updates) => void setLiquidGlass(updates)}
+            />
+          </div>
           <div id="settings-general">
             <GeneralSettingsSection
               settings={settings}
@@ -203,19 +216,6 @@ export default function Other() {
               onFloatingBallAnimationChange={(floatingBallAnimationEnabled) =>
                 void updateSettings({ floatingBallAnimationEnabled })
               }
-            />
-          </div>
-          <div id="settings-appearance">
-            <AppearanceSettingsSection
-              settings={settings}
-              onAccentColorChange={(accentColor) => void updateSettings({ accentColor })}
-              onThemeChange={(theme) => void handleThemeChange(theme)}
-              onFontScaleChange={(fontScale) => void updateSettings({ fontScale })}
-              onFontConfigChange={(fontConfig) => void setFontConfig(fontConfig)}
-              onWindowShadowChange={(windowShadowEnabled) =>
-                void updateSettings({ windowShadowEnabled })
-              }
-              onLiquidGlassChange={(updates) => void setLiquidGlass(updates)}
             />
           </div>
           <div id="settings-zen">

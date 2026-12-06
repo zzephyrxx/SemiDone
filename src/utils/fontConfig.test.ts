@@ -2,14 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_FONT_CONFIG,
   EN_FONT_OPTIONS,
-  FONT_SCENES,
   ZH_FONT_OPTIONS,
-  buildSceneFontFamily,
+  buildMixedFontFamily,
   cloneDefaultFontConfig,
   isDefaultFontConfig,
   normalizeFontConfig,
   resolveFontCssVariables,
-  resolveFontLanguage,
 } from './fontConfig';
 import type { EnFontId, ZhFontId } from '../types';
 
@@ -27,15 +25,6 @@ function splitFontStack(stack: string): string[] {
 }
 
 describe('fontConfig catalog and normalization', () => {
-  it('exposes the 4 scenes mapped to the 4 global CSS variables', () => {
-    expect(FONT_SCENES.map((scene) => [scene.id, scene.cssVar])).toEqual([
-      ['ui', '--font-ui'],
-      ['task', '--font-task'],
-      ['numeric', '--font-numeric'],
-      ['zen', '--font-zen'],
-    ]);
-  });
-
   it('exposes 5 Chinese font options without Songti or Fangsong and 7 English font options', () => {
     expect(ZH_FONT_OPTIONS.map((item) => item.id)).toEqual([
       'system',
@@ -44,7 +33,6 @@ describe('fontConfig catalog and normalization', () => {
       'kaiti',
       'rounded',
     ]);
-    expect(ZH_FONT_OPTIONS.some((item) => /宋|仿宋/i.test(item.label))).toBe(false);
 
     expect(EN_FONT_OPTIONS.map((item) => item.id)).toEqual([
       'system',
@@ -57,41 +45,46 @@ describe('fontConfig catalog and normalization', () => {
     ]);
   });
 
-  it('normalizes missing, partial, and unknown fontConfig inputs safely', () => {
-    expect(normalizeFontConfig(undefined)).toEqual(DEFAULT_FONT_CONFIG);
-    expect(normalizeFontConfig(null)).toEqual(DEFAULT_FONT_CONFIG);
-    expect(
-      normalizeFontConfig({
-        ui: { zh: 'lxgw-wenkai', en: 'unknown-en' as EnFontId },
-        task: { zh: 'songti' as ZhFontId, en: 'lora' },
-        numeric: { en: 'jetbrains-mono' },
-        zen: null,
-      }),
-    ).toEqual({
+  it('migrates four legacy scenes without losing preferences and honors explicit new choices', () => {
+    const legacy = {
       ui: { zh: 'lxgw-wenkai', en: 'system' },
-      task: { zh: 'system', en: 'lora' },
-      numeric: { zh: 'system', en: 'jetbrains-mono' },
-      zen: { zh: 'system', en: 'system' },
-    });
-
-    const cloned = cloneDefaultFontConfig();
-    cloned.ui.zh = 'lxgw-wenkai';
-    expect(DEFAULT_FONT_CONFIG.ui.zh).toBe('system');
-    expect(isDefaultFontConfig(DEFAULT_FONT_CONFIG)).toBe(true);
-    expect(isDefaultFontConfig(cloned)).toBe(false);
+      task: { zh: 'heiti', en: 'lora' },
+      zen: { zh: 'kaiti', en: 'inter' },
+      numeric: { zh: 'rounded', en: 'jetbrains-mono' },
+    } as const;
+    const migrated = {
+      zh: 'lxgw-wenkai',
+      en: 'lora',
+      numeric: 'jetbrains-mono',
+      legacyScenes: legacy,
+    } as const;
+    expect(normalizeFontConfig(JSON.parse(JSON.stringify(legacy)))).toEqual(migrated);
+    expect(normalizeFontConfig(migrated)).toEqual(migrated);
+    expect(normalizeFontConfig({ ...migrated, en: 'system' }).en).toBe('system');
+    expect(normalizeFontConfig({ numeric: legacy.numeric }))
+      .toMatchObject({ zh: 'system', en: 'system', numeric: 'jetbrains-mono' });
   });
 
-  it('defaults absent or unknown language to zh and honors en', () => {
-    expect(resolveFontLanguage(undefined)).toBe('zh');
-    expect(resolveFontLanguage('zh')).toBe('zh');
-    expect(resolveFontLanguage('fr')).toBe('zh');
-    expect(resolveFontLanguage('en')).toBe('en');
+  it('normalizes missing, partial and unknown choices safely', () => {
+    expect(normalizeFontConfig()).toEqual(DEFAULT_FONT_CONFIG);
+    expect(normalizeFontConfig(null)).toEqual(DEFAULT_FONT_CONFIG);
+    expect(normalizeFontConfig({
+      ui: { zh: 'songti' as ZhFontId, en: 'unknown' as EnFontId },
+      zen: { zh: 'kaiti' },
+      numeric: { en: 'unknown' as EnFontId },
+    })).toMatchObject({ zh: 'kaiti', en: 'system', numeric: 'system' });
+
+    const cloned = cloneDefaultFontConfig();
+    cloned.zh = 'lxgw-wenkai';
+    expect(DEFAULT_FONT_CONFIG.zh).toBe('system');
+    expect(isDefaultFontConfig(DEFAULT_FONT_CONFIG)).toBe(true);
+    expect(isDefaultFontConfig(cloned)).toBe(false);
   });
 });
 
 describe('mixed English + Chinese font stack ordering', () => {
   it('prevents system English stack from swallowing LXGW WenKai Lite for Chinese glyphs', () => {
-    const stack = buildSceneFontFamily({ en: 'system', zh: 'lxgw-wenkai' });
+    const stack = buildMixedFontFamily({ en: 'system', zh: 'lxgw-wenkai' });
     const tokens = splitFontStack(stack);
     const lxgwIndex = tokens.indexOf("'LXGW WenKai Lite'");
 
@@ -115,7 +108,7 @@ describe('mixed English + Chinese font stack ordering', () => {
 
     for (const enOption of EN_FONT_OPTIONS) {
       for (const zhOption of nonSystemZh) {
-        const stack = buildSceneFontFamily({ en: enOption.id, zh: zhOption.id });
+        const stack = buildMixedFontFamily({ en: enOption.id, zh: zhOption.id });
         const tokens = splitFontStack(stack);
         const firstLatin = enOption.latinFamilies[0];
         const firstCjk = zhOption.cjkFamilies[0];
@@ -136,29 +129,24 @@ describe('mixed English + Chinese font stack ordering', () => {
   });
 
   it('builds Inter + LXGW WenKai Lite and JetBrains Mono + system stacks cleanly', () => {
-    const uiStack = buildSceneFontFamily({ en: 'inter', zh: 'lxgw-wenkai' });
+    const uiStack = buildMixedFontFamily({ en: 'inter', zh: 'lxgw-wenkai' });
     expect(uiStack).toBe("'Inter', 'LXGW WenKai Lite', 'Kaiti SC', 'KaiTi', serif, sans-serif");
 
-    const numericStack = buildSceneFontFamily({ en: 'jetbrains-mono', zh: 'system' });
+    const numericStack = buildMixedFontFamily({ en: 'jetbrains-mono', zh: 'system' });
     expect(numericStack).toBe("'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei UI', monospace");
 
-    const defaultStack = buildSceneFontFamily({ en: 'system', zh: 'system' });
+    const defaultStack = buildMixedFontFamily({ en: 'system', zh: 'system' });
     expect(defaultStack).toContain('-apple-system');
     expect(defaultStack).toContain("'PingFang SC'");
     expect(defaultStack).toContain("'Microsoft YaHei UI'");
   });
 
-  it('resolves all 4 CSS custom properties for runtime injection', () => {
-    const vars = resolveFontCssVariables({
-      ui: { zh: 'lxgw-wenkai', en: 'inter' },
-      task: { zh: 'kaiti', en: 'lora' },
-      numeric: { zh: 'system', en: 'jetbrains-mono' },
-      zen: { zh: 'rounded', en: 'system' },
-    });
+  it('resolves one shared mixed stack and an independent numeric stack', () => {
+    const vars = resolveFontCssVariables({ zh: 'lxgw-wenkai', en: 'inter', numeric: 'jetbrains-mono' });
 
     expect(vars['--font-ui']).toContain("'Inter', 'LXGW WenKai Lite'");
-    expect(vars['--font-task']).toContain("'Lora', 'Kaiti SC'");
+    expect(vars['--font-task']).toBe(vars['--font-ui']);
+    expect(vars['--font-zen']).toBe(vars['--font-ui']);
     expect(vars['--font-numeric']).toContain("'JetBrains Mono'");
-    expect(vars['--font-zen']).toContain("'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', 'Yuanti SC'");
   });
 });

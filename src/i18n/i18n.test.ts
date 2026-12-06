@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { globSync, readFileSync } from 'node:fs';
+import ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useSettingsStore } from '../store/settingsStore';
 import { enUSMessages, getResolvedLanguage, resolveLanguage, t, zhCNMessages } from './index';
@@ -15,6 +17,28 @@ afterEach(() => {
 });
 
 describe('SemiDone localization', () => {
+  it('keeps Chinese UI strings in localized sources', () => {
+    const localized = new Set(['src/i18n/zh-CN.ts', 'src/data/quotes.ts']);
+    const files = globSync(['src/**/*.ts', 'src/**/*.tsx']);
+    const violations: string[] = [];
+    for (const file of files) {
+      const path = file.replaceAll('\\', '/');
+      if (path.includes('.test.') || localized.has(path)) continue;
+      const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
+      const scan = (node: ts.Node) => {
+        if ((ts.isStringLiteralLike(node) || ts.isJsxText(node) || ts.isTemplateLiteralToken(node)) &&
+            /\p{Script=Han}/u.test(node.text)) {
+          const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+          violations.push(`${path}:${line + 1}`);
+        }
+        ts.forEachChild(node, scan);
+      };
+      scan(source);
+    }
+    expect(files.length).toBeGreaterThan(0);
+    expect(violations).toEqual([]);
+  });
+
   it('has a non-empty translation with the same named parameters for every message', () => {
     expect(Object.keys(enUSMessages).sort()).toEqual(Object.keys(zhCNMessages).sort());
     const params = (message: string) =>

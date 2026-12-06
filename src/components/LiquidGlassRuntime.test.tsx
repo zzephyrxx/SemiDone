@@ -105,40 +105,23 @@ it('injects and updates all 4 font CSS variables on documentElement and removes 
   useSettingsStore.setState(state => ({
     settings: {
       ...state.settings,
-      fontConfig: {
-        ui: { zh: 'lxgw-wenkai', en: 'system' },
-        task: { zh: 'system', en: 'lora' },
-        numeric: { zh: 'system', en: 'jetbrains-mono' },
-        zen: { zh: 'heiti', en: 'inter' },
-      },
+      fontConfig: { zh: 'lxgw-wenkai', en: 'lora', numeric: 'jetbrains-mono' },
     },
   }));
   const { unmount } = render(<LiquidGlassRuntime />);
   const root = document.documentElement;
 
-  expect(root.style.getPropertyValue('--font-ui')).toBe(
-    "'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', 'LXGW WenKai Lite', 'Kaiti SC', 'KaiTi', serif, sans-serif",
-  );
-  expect(root.style.getPropertyValue('--font-task')).toBe(
-    "'Lora', 'PingFang SC', 'Microsoft YaHei UI', serif",
-  );
-  expect(root.style.getPropertyValue('--font-numeric')).toBe(
-    "'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei UI', monospace",
-  );
-  expect(root.style.getPropertyValue('--font-zen')).toBe(
-    "'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Heiti SC', sans-serif",
-  );
+  const mixed = "'Lora', 'LXGW WenKai Lite', 'Kaiti SC', 'KaiTi', serif";
+  expect(root.style.getPropertyValue('--font-ui')).toBe(mixed);
+  expect(root.style.getPropertyValue('--font-task')).toBe(mixed);
+  expect(root.style.getPropertyValue('--font-zen')).toBe(mixed);
+  expect(root.style.getPropertyValue('--font-numeric')).toMatch(/^'JetBrains Mono'/);
 
   act(() => {
     useSettingsStore.setState(state => ({
       settings: {
         ...state.settings,
-        fontConfig: {
-          ui: { zh: 'system', en: 'inter' },
-          task: { zh: 'lxgw-wenkai', en: 'system' },
-          numeric: { zh: 'system', en: 'system-mono' },
-          zen: { zh: 'system', en: 'system' },
-        },
+        fontConfig: { zh: 'lxgw-wenkai', en: 'inter', numeric: 'system-mono' },
       },
     }));
   });

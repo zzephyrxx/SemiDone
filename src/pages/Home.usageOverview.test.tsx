@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
+import { readFileSync } from 'node:fs';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -65,5 +66,12 @@ it('hides the usage summary footer and avoids loading usage data when usageTrack
   const fullOverview = screen.getByRole('region', { name: '任务与使用概览' });
   expect(fullOverview).not.toHaveClass('home-overview--compact');
   expect(screen.getByText(/今日使用/)).toBeVisible();
+  expect(fullOverview.querySelector('.usage-summary')).toHaveAttribute('data-pomodoro-active', 'false');
   expect(loadUsageData).toHaveBeenCalled();
+});
+
+it('scales the today usage footer one pixel below the live timer size', () => {
+  const css = readFileSync('src/styles/workspace.css', 'utf8');
+  expect(css).toMatch(/\.usage-summary \{[^}]*font-size: calc\(11px \* var\(--ui-font-scale, 1\)\)/);
+  expect(css).toMatch(/\.usage-summary\[data-pomodoro-active='false'\] \{ font-size: calc\(10px \* var\(--ui-font-scale, 1\)\)/);
 });

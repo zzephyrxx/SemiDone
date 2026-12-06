@@ -9,13 +9,11 @@ import { Overlay } from '../ui/Overlay';
 interface UsageTimerProps {
   onShowDetails?: () => void;
   usageTrackingEnabled?: boolean;
-  footerAction?: React.ReactNode;
 }
 
 export default function UsageTimer({
   onShowDetails,
   usageTrackingEnabled = true,
-  footerAction,
 }: UsageTimerProps) {
   const { t } = useI18n();
   const {
@@ -156,12 +154,6 @@ export default function UsageTimer({
               </div>
             )}
           </div>
-
-          {footerAction && (
-            <div className="pomodoro-footer-action flex justify-end">
-              {footerAction}
-            </div>
-          )}
         </div>
 
       <Overlay label={t('pomodoro.settings')} open={showSettings} onClose={() => setShowSettings(false)} returnFocus={settingsButton}

@@ -649,39 +649,31 @@ it('persists and reloads an optional accent color while preserving other prefere
   expect(mocks.updateSettings.mock.lastCall?.[0].accentColor).toBeUndefined();
 });
 
-it('loads legacy settings without fontConfig as defaults and persists/resets 4-scene fontConfig', async () => {
+it('loads font defaults, migrates legacy scene settings, and persists the shared font selection', async () => {
+  const defaults = { zh: 'system', en: 'system', numeric: 'system' };
   mocks.getSettings.mockResolvedValue({ success: true, data: { ...defaultSettings } });
   await useSettingsStore.getState().loadSettings();
-  expect(useSettingsStore.getState().settings.fontConfig).toEqual({
-    ui: { zh: 'system', en: 'system' },
-    task: { zh: 'system', en: 'system' },
-    numeric: { zh: 'system', en: 'system' },
-    zen: { zh: 'system', en: 'system' },
-  });
+  expect(useSettingsStore.getState().settings.fontConfig).toEqual(defaults);
 
-  await useSettingsStore.getState().setFontConfig({
+  const legacyScenes = {
     ui: { zh: 'lxgw-wenkai', en: 'inter' },
     task: { zh: 'kaiti', en: 'lora' },
     numeric: { zh: 'system', en: 'jetbrains-mono' },
     zen: { zh: 'rounded', en: 'system-serif' },
-  });
+  } as const;
+  mocks.getSettings.mockResolvedValue({ success: true, data: { ...defaultSettings, fontConfig: legacyScenes } });
+  await useSettingsStore.getState().loadSettings();
+  const migrated = useSettingsStore.getState().settings.fontConfig!;
+  expect(migrated).toEqual({ zh: 'lxgw-wenkai', en: 'inter', numeric: 'jetbrains-mono', legacyScenes });
+
+  await useSettingsStore.getState().setFontConfig({ ...migrated, en: 'system' });
   const saved = mocks.updateSettings.mock.lastCall?.[0];
-  expect(saved.fontConfig).toEqual({
-    ui: { zh: 'lxgw-wenkai', en: 'inter' },
-    task: { zh: 'kaiti', en: 'lora' },
-    numeric: { zh: 'system', en: 'jetbrains-mono' },
-    zen: { zh: 'rounded', en: 'system-serif' },
-  });
+  expect(saved.fontConfig).toEqual({ ...migrated, en: 'system' });
 
   mocks.getSettings.mockResolvedValue({ success: true, data: saved });
   await useSettingsStore.getState().loadSettings();
   expect(useSettingsStore.getState().settings.fontConfig).toEqual(saved.fontConfig);
 
   await useSettingsStore.getState().resetFontConfig();
-  expect(useSettingsStore.getState().settings.fontConfig).toEqual({
-    ui: { zh: 'system', en: 'system' },
-    task: { zh: 'system', en: 'system' },
-    numeric: { zh: 'system', en: 'system' },
-    zen: { zh: 'system', en: 'system' },
-  });
+  expect(useSettingsStore.getState().settings.fontConfig).toEqual(defaults);
 });

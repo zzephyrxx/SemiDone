@@ -1,4 +1,5 @@
 import { useI18n } from '../../i18n';
+import { Select } from '../../ui/Select';
 import { Surface } from '../../ui/Surface';
 import {
   Circle,
@@ -55,16 +56,17 @@ export default function GeneralSettingsSection({
           title={t('settings.general.languageTitle')}
           description={t('settings.general.languageDesc')}
           control={(
-            <select
-              className="max-w-[55%] shrink-0 rounded-lg border border-border bg-background px-2 py-1.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-              aria-label={t('settings.general.languageAria')}
+            <Select<LanguageSetting>
+              className="settings-language-select"
+              label={t('settings.general.languageAria')}
               value={settings.language ?? 'system'}
-              onChange={(event) => onLanguageChange?.(event.target.value as LanguageSetting)}
-            >
-              <option value="system">{t('settings.general.languageSystem')}</option>
-              <option value="zh-CN">{t('settings.general.languageZhCN')}</option>
-              <option value="en-US">{t('settings.general.languageEnUS')}</option>
-            </select>
+              onChange={language => onLanguageChange?.(language)}
+              options={[
+                { value: 'system', label: t('settings.general.languageSystem') },
+                { value: 'zh-CN', label: t('settings.general.languageZhCN') },
+                { value: 'en-US', label: t('settings.general.languageEnUS') },
+              ]}
+            />
           )}
         />
         <SettingTile

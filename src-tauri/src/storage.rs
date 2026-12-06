@@ -994,44 +994,30 @@ mod store_safety_tests {
 
     #[test]
     fn settings_file_loads_legacy_json_and_round_trips_font_config_on_disk() {
-        use crate::models::{FontConfig, SceneFontSelection, Settings};
-
         let (root, storage) = container();
         let settings_file = storage.get_settings_file();
+        let mut legacy = serde_json::to_value(crate::models::Settings::default()).unwrap();
+        fs::write(&settings_file, legacy.to_string()).unwrap();
+        assert!(storage.load_settings().unwrap().font_config.is_none());
 
-        // 1. Legacy settings.json without fontConfig loads without error
-        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
-        legacy.as_object_mut().unwrap().remove("fontConfig");
-        fs::write(&settings_file, serde_json::to_string_pretty(&legacy).unwrap()).unwrap();
-        let loaded_legacy = storage.load_settings().expect("load legacy settings.json");
-        assert!(loaded_legacy.font_config.is_none());
+        let scenes = serde_json::json!({
+            "ui": { "zh": "lxgw-wenkai", "en": "inter" },
+            "task": { "zh": "heiti", "en": "lora" },
+            "zen": { "zh": "kaiti", "en": "system-mono" },
+            "numeric": { "zh": "rounded", "en": "jetbrains-mono" }
+        });
+        legacy["fontConfig"] = scenes.clone();
+        fs::write(&settings_file, legacy.to_string()).unwrap();
+        let migrated = storage.load_settings().expect("load legacy fontConfig");
+        storage.save_settings(&migrated).unwrap();
 
-        // 2. Settings with full 4-scene fontConfig round-trip cleanly on disk
-        let font_config = FontConfig {
-            ui: SceneFontSelection {
-                zh: "lxgw-wenkai".into(),
-                en: "inter".into(),
-            },
-            task: SceneFontSelection {
-                zh: "heiti".into(),
-                en: "lora".into(),
-            },
-            numeric: SceneFontSelection {
-                zh: "system".into(),
-                en: "jetbrains-mono".into(),
-            },
-            zen: SceneFontSelection {
-                zh: "kaiti".into(),
-                en: "system-mono".into(),
-            },
-        };
-        let with_fonts = Settings {
-            font_config: Some(font_config.clone()),
-            ..Settings::default()
-        };
-        fs::write(&settings_file, serde_json::to_string_pretty(&with_fonts).unwrap()).unwrap();
-        let reloaded = storage.load_settings().expect("reload settings.json with fontConfig");
-        assert_eq!(reloaded.font_config, Some(font_config));
+        let saved: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&settings_file).unwrap()).unwrap();
+        assert_eq!(saved["fontConfig"]["zh"], "lxgw-wenkai");
+        assert_eq!(saved["fontConfig"]["en"], "inter");
+        assert_eq!(saved["fontConfig"]["numeric"], "jetbrains-mono");
+        assert_eq!(saved["fontConfig"]["legacyScenes"], scenes);
+        assert_eq!(storage.load_settings().unwrap().font_config, migrated.font_config);
 
         fs::remove_dir_all(root).unwrap();
     }
