@@ -226,7 +226,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
 
   const {
     draggingId: draggingSubtaskId,
-    dragStyle: subtaskDragStyle,
+    getRowStyle: getSubtaskRowStyle,
     reducedMotion: reducedSubtaskMotion,
     setRowRef: setSubtaskRowRef,
     setHandleRef: setSubtaskHandleRef,
@@ -428,9 +428,10 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
                           key={item.id}
                           ref={setSubtaskRowRef(item.id)}
                           data-dragging={isDragging ? 'true' : undefined}
-                          data-reduced-motion={isDragging && reducedSubtaskMotion ? 'true' : undefined}
+                          data-drag-active={draggingSubtaskId ? 'true' : undefined}
+                          data-reduced-motion={draggingSubtaskId && reducedSubtaskMotion ? 'true' : undefined}
                           data-drop-target={dropPos ?? undefined}
-                          style={isDragging ? subtaskDragStyle : undefined}
+                          style={getSubtaskRowStyle(item.id, index)}
                           className="subtask-reorder-row flex items-center gap-2 rounded-lg border border-transparent bg-muted/60 px-2.5 py-1.5 text-sm transition-colors"
                         >
                           <button

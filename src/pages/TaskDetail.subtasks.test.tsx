@@ -209,8 +209,12 @@ describe('TaskDetail subtasks read mode', () => {
     expect(listItems[0]).toHaveAttribute('data-dragging', 'true');
     expect(listItems[0]).toHaveAttribute('data-reduced-motion', 'true');
     expect(listItems[0]).toHaveStyle('--subtask-drag-y: 90px');
+    expect(listItems[1]).toHaveStyle('--subtask-shift-y: -40px');
+    expect(listItems[2]).toHaveStyle('--subtask-shift-y: -40px');
     expect(listItems[2]).toHaveAttribute('data-drop-target', 'after');
     fireEvent(window, new PointerEvent('pointermove', { pointerId: 1, clientY: 70 }));
+    expect(listItems[1]).toHaveStyle('--subtask-shift-y: -40px');
+    expect(listItems[2].style.getPropertyValue('--subtask-shift-y')).toBe('');
     expect(listItems[1]).toHaveAttribute('data-drop-target', 'after');
     expect(listItems[2]).not.toHaveAttribute('data-drop-target');
     fireEvent(window, new PointerEvent('pointermove', { pointerId: 1, clientY: 110 }));

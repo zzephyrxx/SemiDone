@@ -311,7 +311,7 @@ impl Storage {
     }
 
     pub fn sync_bootstrap_settings(&self) -> Result<(), Box<dyn std::error::Error>> {
-        if cfg!(feature = "app-store") {
+        if cfg!(any(feature = "app-store", test)) {
             return Ok(());
         }
         let bootstrap_settings_file = Self::get_bootstrap_settings_file()?;

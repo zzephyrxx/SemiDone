@@ -40,11 +40,15 @@ export function Select<T extends string>({ label, value, options, onChange, clas
         dismiss();
       }
     };
+    const handleWheel = (event: WheelEvent) => {
+      if (event.target instanceof Node && popup.current?.contains(event.target)) return;
+      dismiss();
+    };
     document.addEventListener('pointerdown', handlePointer, true);
-    document.addEventListener('wheel', dismiss, { capture: true, passive: true });
+    document.addEventListener('wheel', handleWheel, { capture: true, passive: true });
     return () => {
       document.removeEventListener('pointerdown', handlePointer, true);
-      document.removeEventListener('wheel', dismiss, true);
+      document.removeEventListener('wheel', handleWheel, true);
     };
   }, [expanded]);
 
@@ -124,7 +128,7 @@ export function Select<T extends string>({ label, value, options, onChange, clas
         <ChevronDown size={14} aria-hidden="true" />
       </button>
       {portalHost && createPortal(
-        <div ref={popup} className="ui-select-popup">
+        <div ref={popup} className="ui-select-popup" onMouseDown={event => event.preventDefault()}>
           <Surface role="selection" material="frosted" className="ui-select-list" htmlRole="listbox" id={listboxId} aria-label={label}>
             {options.map((option, index) => (
               <div

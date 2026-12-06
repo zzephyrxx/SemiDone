@@ -60,6 +60,9 @@ it('dismisses the dropdown on Escape, outside pointer, or wheel without selectin
     () => fireEvent.wheel(document.body),
   ]) {
     fireEvent.click(trigger);
+    const listbox = screen.getByRole('listbox');
+    expect(listbox).toBeVisible();
+    fireEvent.wheel(listbox);
     expect(screen.getByRole('listbox')).toBeVisible();
     dismiss();
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();

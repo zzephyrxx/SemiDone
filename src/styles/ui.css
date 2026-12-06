@@ -133,6 +133,13 @@ html[data-theme='dark'][data-liquid-glass-dialogs='true'] .ui-overlay.ui-overlay
 .ui-select-option svg { flex-shrink: 0; }
 
 .subtask-reorder-row { position: relative; }
+.subtask-reorder-row[data-drag-active='true']:not([data-dragging='true']) {
+  transform: translateY(var(--subtask-shift-y, 0px));
+  transition: transform var(--motion-list, 160ms) var(--motion-ease, ease);
+}
+.subtask-reorder-row[data-drag-active='true'][data-reduced-motion='true']:not([data-dragging='true']) {
+  transition: none;
+}
 .subtask-reorder-row[data-dragging='true'] {
   z-index: 2;
   border-color: hsl(var(--primary) / .75);
