@@ -122,7 +122,7 @@ export default function TaskSubtasksSection({
   const canDragReorder = isEditing ? activeList.length > 1 : !taskCompleted && !isMutating && activeList.length > 1;
   const {
     draggingId,
-    dragStyle,
+    getRowStyle,
     reducedMotion,
     setRowRef,
     setHandleRef,
@@ -226,9 +226,10 @@ export default function TaskSubtasksSection({
                 key={subtask.id}
                 ref={setRowRef(subtask.id)}
                 data-dragging={isDragging ? 'true' : undefined}
-                data-reduced-motion={isDragging && reducedMotion ? 'true' : undefined}
+                data-drag-active={draggingId ? 'true' : undefined}
+                data-reduced-motion={draggingId && reducedMotion ? 'true' : undefined}
                 data-drop-target={dropPos ?? undefined}
-                style={isDragging ? dragStyle : undefined}
+                style={getRowStyle(subtask.id, index)}
                 className="subtask-reorder-row flex items-center gap-2 rounded-lg border border-border/60 bg-background/70 px-2.5 py-1.5 transition-colors hover:border-border"
               >
                 <button

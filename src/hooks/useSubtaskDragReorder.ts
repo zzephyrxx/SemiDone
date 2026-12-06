@@ -11,6 +11,8 @@ interface DragSession {
   moved: boolean;
   fromIndex: number;
   currentIndex: number;
+  midpoints: number[];
+  pitch: number;
 }
 
 interface UseSubtaskDragReorderOptions {
@@ -36,6 +38,7 @@ export function useSubtaskDragReorder({
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [dragFromIndex, setDragFromIndex] = useState<number | null>(null);
   const [deltaY, setDeltaY] = useState(0);
+  const [dragPitch, setDragPitch] = useState(0);
   const reducedMotion = useReducedMotion();
 
   const itemsRef = useRef(items);
@@ -79,6 +82,7 @@ export function useSubtaskDragReorder({
     setDragFromIndex(null);
     setDragOverIndex(null);
     setDeltaY(0);
+    setDragPitch(0);
   }, [releaseDrag]);
 
   useEffect(() => {
@@ -86,26 +90,32 @@ export function useSubtaskDragReorder({
     if (session && (disabled || !hasSameOrder(items, session.order))) clearDrag();
   }, [disabled, items, clearDrag]);
 
-  const computeTargetIndex = useCallback((clientY: number, fromIndex: number): number => {
+  const computeTargetIndex = useCallback((clientY: number, fromIndex: number, midpoints?: number[]): number => {
     const list = itemsRef.current;
     if (list.length <= 1) return fromIndex;
 
+    const getMidpoint = (index: number): number | null => {
+      if (midpoints && Number.isFinite(midpoints[index])) {
+        return midpoints[index];
+      }
+      const el = rowRefs.current.get(list[index].id);
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    };
+
     // Check upward first: first item above `fromIndex` whose vertical midpoint we crossed.
     for (let i = 0; i < fromIndex; i++) {
-      const el = rowRefs.current.get(list[i].id);
-      if (!el) continue;
-      const rect = el.getBoundingClientRect();
-      if (clientY < rect.top + rect.height / 2) {
+      const mid = getMidpoint(i);
+      if (mid !== null && clientY < mid) {
         return i;
       }
     }
 
     // Check downward: last item below `fromIndex` whose vertical midpoint we crossed.
     for (let i = list.length - 1; i > fromIndex; i--) {
-      const el = rowRefs.current.get(list[i].id);
-      if (!el) continue;
-      const rect = el.getBoundingClientRect();
-      if (clientY > rect.top + rect.height / 2) {
+      const mid = getMidpoint(i);
+      if (mid !== null && clientY > mid) {
         return i;
       }
     }
@@ -123,7 +133,7 @@ export function useSubtaskDragReorder({
       setDeltaY(offset);
       session.moved ||= Math.abs(offset) >= 5;
       if (!session.moved) return;
-      const targetIndex = computeTargetIndex(event.clientY, session.fromIndex);
+      const targetIndex = computeTargetIndex(event.clientY, session.fromIndex, session.midpoints);
       if (targetIndex !== session.currentIndex) {
         session.currentIndex = targetIndex;
         setDragOverIndex(targetIndex);
@@ -181,18 +191,36 @@ export function useSubtaskDragReorder({
       } catch {
         // Test environments may not implement pointer capture.
       }
+      const list = itemsRef.current;
+      const rects = list.map((item) => rowRefs.current.get(item.id)?.getBoundingClientRect() ?? null);
+      const midpoints = rects.map((rect) => (rect && rect.height > 0 ? rect.top + rect.height / 2 : Number.NaN));
+      const draggedRect = rects[index];
+      let gap = 0;
+      for (let i = 0; i < rects.length - 1; i++) {
+        const current = rects[i];
+        const next = rects[i + 1];
+        if (current && next && current.height > 0 && next.height > 0) {
+          gap = Math.max(0, next.top - current.bottom);
+          break;
+        }
+      }
+      const pitch = draggedRect && draggedRect.height > 0 ? draggedRect.height + gap : 0;
+
       sessionRef.current = {
         pointerId: event.pointerId,
         handle: event.currentTarget,
-        order: itemsRef.current.map(item => item.id),
+        order: list.map(item => item.id),
         startY: event.clientY,
         moved: false,
         fromIndex: index,
         currentIndex: index,
+        midpoints,
+        pitch,
       };
       setDraggingId(itemId);
       setDragFromIndex(index);
       setDragOverIndex(index);
+      setDragPitch(pitch);
     },
     [],
   );
@@ -227,9 +255,30 @@ export function useSubtaskDragReorder({
     [dragFromIndex, dragOverIndex],
   );
 
+  const getRowStyle = useCallback(
+    (itemId: string, index: number): React.CSSProperties | undefined => {
+      if (draggingId === null) return undefined;
+      if (itemId === draggingId) {
+        return { '--subtask-drag-y': `${deltaY}px` } as React.CSSProperties;
+      }
+      if (dragFromIndex === null || dragOverIndex === null || dragOverIndex === dragFromIndex || dragPitch <= 0) {
+        return undefined;
+      }
+      if (dragFromIndex < dragOverIndex && index > dragFromIndex && index <= dragOverIndex) {
+        return { '--subtask-shift-y': `${-dragPitch}px` } as React.CSSProperties;
+      }
+      if (dragOverIndex < dragFromIndex && index >= dragOverIndex && index < dragFromIndex) {
+        return { '--subtask-shift-y': `${dragPitch}px` } as React.CSSProperties;
+      }
+      return undefined;
+    },
+    [draggingId, deltaY, dragFromIndex, dragOverIndex, dragPitch],
+  );
+
   return {
     draggingId,
     dragStyle: { '--subtask-drag-y': `${deltaY}px` } as React.CSSProperties,
+    getRowStyle,
     reducedMotion,
     setRowRef,
     setHandleRef,
