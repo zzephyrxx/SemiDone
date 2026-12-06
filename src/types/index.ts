@@ -99,8 +99,6 @@ export type ResolvedLanguage = 'zh-CN' | 'en-US';
 
 export type AppLanguage = 'zh' | 'en';
 
-export type FontScene = 'ui' | 'task' | 'numeric' | 'zen';
-
 export type ZhFontId = 'system' | 'lxgw-wenkai' | 'heiti' | 'kaiti' | 'rounded';
 
 export type EnFontId =
@@ -117,7 +115,13 @@ export interface SceneFontSelection {
   en: EnFontId;
 }
 
-export type FontConfig = Record<FontScene, SceneFontSelection>;
+export type LegacyFontScenes = Partial<Record<'ui' | 'task' | 'zen' | 'numeric', Partial<SceneFontSelection>>>;
+
+export interface FontConfig extends SceneFontSelection {
+  numeric: EnFontId;
+  /** Preserve scene choices that cannot all be represented by a shared font. */
+  legacyScenes?: LegacyFontScenes;
+}
 
 export interface Settings {
   theme: Theme;

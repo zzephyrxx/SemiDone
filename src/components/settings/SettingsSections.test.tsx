@@ -10,6 +10,7 @@ import GeneralSettingsSection from './GeneralSettingsSection';
 import AppearanceSettingsSection from './AppearanceSettingsSection';
 import DataSettingsSection from './DataSettingsSection';
 import Other from '../../pages/Other';
+import { useSettingsStore } from '../../store/settingsStore';
 
 beforeEach(() => {
   localStorage.clear();
@@ -52,29 +53,35 @@ const currentResult: UpdateCheckResult = {
 };
 
 describe('settings page sections', () => {
-  it('reorganizes settings into 5 clear groups with matching quick-index anchors', () => {
-    const { container } = render(<Other />);
-    const indexNav = screen.getByRole('navigation', { name: '设置分组' });
-    const indexButtons = within(indexNav).getAllByRole('button');
-    expect(indexButtons.map(btn => btn.textContent?.trim())).toEqual([
-      '通用',
-      '外观',
-      'Zen',
-      '数据',
-      '关于',
-    ]);
-    expect(indexNav.querySelector('[data-animated-icon="palette"]')).toBeInTheDocument();
-
-    expect(screen.getByRole('region', { name: '通用与交互' })).toBeVisible();
-    expect(screen.getByRole('region', { name: '外观与字体' })).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Zen 模式' })).toBeVisible();
-    expect(screen.getByRole('region', { name: '数据与同步' })).toBeVisible();
-    expect(screen.getByRole('region', { name: '关于' })).toBeVisible();
-    expect(container.querySelector('#settings-general')).toBeInTheDocument();
-    expect(container.querySelector('#settings-appearance')).toBeInTheDocument();
-    expect(container.querySelector('#settings-zen')).toBeInTheDocument();
-    expect(container.querySelector('#settings-data')).toBeInTheDocument();
-    expect(container.querySelector('#settings-about')).toBeInTheDocument();
+  it.each([
+    ['zh-CN', '设置分组', ['外观', '通用', 'Zen', '数据', '关于'],
+      ['外观与字体', '通用与交互', 'Zen 模式', '数据与同步', '关于']],
+    ['en-US', 'Settings sections', ['Appearance', 'General', 'Zen', 'Data', 'About'],
+      ['Appearance & Typography', 'General & Interaction', 'Zen Mode', 'Data & Sync', 'About']],
+  ] as const)('orders all five settings groups and anchors in %s', (language, navLabel, labels, groups) => {
+    const original = useSettingsStore.getState().settings;
+    useSettingsStore.setState({ settings: { ...original, language } });
+    try {
+      const { container } = render(<Other />);
+      const indexNav = screen.getByRole('navigation', { name: navLabel });
+      const indexButtons = within(indexNav).getAllByRole('button');
+      const sections = Array.from(container.querySelectorAll<HTMLElement>('.settings-sections > div'));
+      expect(indexButtons.map(button => button.textContent?.trim())).toEqual(labels);
+      expect(sections.map(section => section.id)).toEqual(
+        ['appearance', 'general', 'zen', 'data', 'about'].map(section => `settings-${section}`),
+      );
+      expect(indexNav.querySelector('[data-animated-icon="palette"]')).toBeInTheDocument();
+      sections.forEach((section, index) => {
+        expect(within(section).getByRole('region', { name: groups[index] })).toBeVisible();
+        const scrollIntoView = vi.fn();
+        Object.defineProperty(section, 'scrollIntoView', { value: scrollIntoView });
+        fireEvent.click(indexButtons[index]);
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' });
+      });
+    } finally {
+      cleanup();
+      useSettingsStore.setState({ settings: original });
+    }
   });
 
   it('shows general and interaction controls including independent floating ball animation', () => {

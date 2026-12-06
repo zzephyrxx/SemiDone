@@ -143,8 +143,8 @@ export default function ZenMode({ onClose }: Props) {
     exitIcon: zenOffSvg,
     toolbarIcons: ZEN_TOOLBAR_ICONS,
     motion: !reducedMotion,
-    brandFont: fonts.ui.en,
-    taskFont: fonts.zen,
+    brandFont: fonts.en,
+    taskFont: { zh: fonts.zh, en: fonts.en },
     labels: {
       settings: t('zen.appearance'),
       pin: t(settings.isPinned ? 'nav.unpinWindow' : 'nav.pinWindow'),

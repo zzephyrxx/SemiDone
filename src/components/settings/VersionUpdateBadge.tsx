@@ -49,8 +49,6 @@ export default function VersionUpdateBadge({
       if (!next) return;
       if (next.status === 'available') {
         toast.info(translate('update.foundNewVersion', { version: next.latestVersion }));
-      } else {
-        toast.info(translate('update.alreadyLatestToast'));
       }
     } catch (checkError) {
       toast.error(formatUpdateError(checkError, getResolvedLanguage()));

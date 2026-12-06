@@ -311,38 +311,106 @@ impl Default for ZenModeSettings {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+struct LegacySceneFont {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    zh: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    en: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+struct LegacyFontScenes {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ui: Option<LegacySceneFont>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    task: Option<LegacySceneFont>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    zen: Option<LegacySceneFont>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    numeric: Option<LegacySceneFont>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum NumericFontInput {
+    Id(String),
+    Legacy(LegacySceneFont),
+}
+
+#[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-pub struct SceneFontSelection {
+struct FontConfigInput {
+    zh: Option<String>,
+    en: Option<String>,
+    numeric: Option<NumericFontInput>,
+    ui: Option<LegacySceneFont>,
+    task: Option<LegacySceneFont>,
+    zen: Option<LegacySceneFont>,
+    legacy_scenes: LegacyFontScenes,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "FontConfigInput", rename_all = "camelCase")]
+pub struct FontConfig {
     pub zh: String,
     pub en: String,
+    pub numeric: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    legacy_scenes: Option<LegacyFontScenes>,
 }
 
-impl Default for SceneFontSelection {
-    fn default() -> Self {
+impl From<FontConfigInput> for FontConfig {
+    fn from(input: FontConfigInput) -> Self {
+        const ZH: &[&str] = &["system", "lxgw-wenkai", "heiti", "kaiti", "rounded"];
+        const EN: &[&str] = &[
+            "system", "inter", "lora", "jetbrains-mono", "system-classic", "system-serif",
+            "system-mono",
+        ];
+
+        let (numeric, legacy_numeric) = match input.numeric {
+            Some(NumericFontInput::Id(id)) => (Some(id), None),
+            Some(NumericFontInput::Legacy(scene)) => (None, Some(scene)),
+            None => (None, None),
+        };
+        let legacy = LegacyFontScenes {
+            ui: input.legacy_scenes.ui.or(input.ui),
+            task: input.legacy_scenes.task.or(input.task),
+            zen: input.legacy_scenes.zen.or(input.zen),
+            numeric: input.legacy_scenes.numeric.or(legacy_numeric),
+        };
+        // Prefer the UI choice, then fall back to a customized task or Zen choice.
+        let scenes = [&legacy.ui, &legacy.task, &legacy.zen];
+        let shared_font = |active: Option<String>,
+                           read: fn(&LegacySceneFont) -> Option<&str>,
+                           allowed: &[&str]| {
+            active
+                .filter(|id| allowed.contains(&id.as_str()))
+                .or_else(|| {
+                    scenes
+                        .iter()
+                        .filter_map(|scene| scene.as_ref().and_then(read))
+                        .find(|id| *id != "system" && allowed.contains(id))
+                        .map(str::to_owned)
+                })
+                .unwrap_or_else(|| "system".into())
+        };
+        let numeric = numeric
+            .as_deref()
+            .filter(|id| EN.contains(id))
+            .or_else(|| {
+                legacy.numeric.as_ref()?.en.as_deref().filter(|id| EN.contains(id))
+            })
+            .unwrap_or("system")
+            .to_owned();
+
         Self {
-            zh: "system".to_string(),
-            en: "system".to_string(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct FontConfig {
-    pub ui: SceneFontSelection,
-    pub task: SceneFontSelection,
-    pub numeric: SceneFontSelection,
-    pub zen: SceneFontSelection,
-}
-
-impl Default for FontConfig {
-    fn default() -> Self {
-        Self {
-            ui: SceneFontSelection::default(),
-            task: SceneFontSelection::default(),
-            numeric: SceneFontSelection::default(),
-            zen: SceneFontSelection::default(),
+            zh: shared_font(input.zh, |scene| scene.zh.as_deref(), ZH),
+            en: shared_font(input.en, |scene| scene.en.as_deref(), EN),
+            numeric,
+            legacy_scenes: (legacy != LegacyFontScenes::default()).then_some(legacy),
         }
     }
 }
@@ -697,7 +765,7 @@ mod accent_settings_tests {
 
 #[cfg(test)]
 mod font_config_settings_tests {
-    use super::{FontConfig, SceneFontSelection, Settings};
+    use super::{FontConfig, Settings};
 
     #[test]
     fn legacy_settings_without_font_config_deserialize_cleanly() {
@@ -712,66 +780,49 @@ mod font_config_settings_tests {
     }
 
     #[test]
-    fn partial_font_config_fills_missing_scenes_and_languages_with_system_defaults() {
-        let mut value = serde_json::to_value(Settings::default()).unwrap();
-        value["fontConfig"] = serde_json::json!({
-            "ui": { "zh": "lxgw-wenkai" },
-            "numeric": { "en": "jetbrains-mono" }
+    fn migrates_legacy_scene_fonts_and_preserves_conflicting_choices() {
+        let scenes = serde_json::json!({
+            "ui": { "zh": "lxgw-wenkai", "en": "system" },
+            "task": { "zh": "heiti", "en": "lora" },
+            "zen": { "zh": "kaiti", "en": "inter" },
+            "numeric": { "zh": "rounded", "en": "jetbrains-mono" }
         });
+        let mut value = serde_json::to_value(Settings::default()).unwrap();
+        value["fontConfig"] = scenes.clone();
+        let settings: Settings = serde_json::from_value(value).unwrap();
+        let saved = serde_json::to_value(settings).unwrap();
 
-        let loaded: Settings = serde_json::from_value(value).unwrap();
         assert_eq!(
-            loaded.font_config,
-            Some(FontConfig {
-                ui: SceneFontSelection {
-                    zh: "lxgw-wenkai".to_string(),
-                    en: "system".to_string(),
-                },
-                task: SceneFontSelection::default(),
-                numeric: SceneFontSelection {
-                    zh: "system".to_string(),
-                    en: "jetbrains-mono".to_string(),
-                },
-                zen: SceneFontSelection::default(),
+            saved["fontConfig"],
+            serde_json::json!({
+                "zh": "lxgw-wenkai",
+                "en": "lora",
+                "numeric": "jetbrains-mono",
+                "legacyScenes": scenes
             })
         );
+        let restored: Settings = serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!(serde_json::to_value(restored).unwrap(), saved);
     }
 
     #[test]
-    fn full_font_config_survives_native_settings_round_trip() {
-        let config = FontConfig {
-            ui: SceneFontSelection {
-                zh: "lxgw-wenkai".to_string(),
-                en: "inter".to_string(),
-            },
-            task: SceneFontSelection {
-                zh: "kaiti".to_string(),
-                en: "lora".to_string(),
-            },
-            numeric: SceneFontSelection {
-                zh: "system".to_string(),
-                en: "jetbrains-mono".to_string(),
-            },
-            zen: SceneFontSelection {
-                zh: "rounded".to_string(),
-                en: "system-serif".to_string(),
-            },
-        };
-        let settings = Settings {
-            font_config: Some(config.clone()),
-            ..Settings::default()
-        };
+    fn handles_partial_configs_and_honors_explicit_system_fonts() {
+        let config: FontConfig = serde_json::from_value(serde_json::json!({
+            "zh": "system",
+            "ui": null,
+            "zen": { "zh": "kaiti", "en": "lora" },
+            "numeric": { "en": "unknown" }
+        })).unwrap();
 
-        let saved = serde_json::to_value(&settings).unwrap();
-        assert_eq!(saved["fontConfig"]["ui"]["zh"], "lxgw-wenkai");
-        assert_eq!(saved["fontConfig"]["ui"]["en"], "inter");
-        assert_eq!(saved["fontConfig"]["task"]["zh"], "kaiti");
-        assert_eq!(saved["fontConfig"]["task"]["en"], "lora");
-        assert_eq!(saved["fontConfig"]["numeric"]["en"], "jetbrains-mono");
-        assert_eq!(saved["fontConfig"]["zen"]["zh"], "rounded");
-        assert_eq!(saved["fontConfig"]["zen"]["en"], "system-serif");
+        assert_eq!(config.zh, "system");
+        assert_eq!(config.en, "lora");
+        assert_eq!(config.numeric, "system");
 
-        let restored: Settings = serde_json::from_value(saved).unwrap();
-        assert_eq!(restored.font_config, Some(config));
+        let numeric_only: FontConfig = serde_json::from_value(serde_json::json!({
+            "numeric": { "zh": "kaiti", "en": "jetbrains-mono" }
+        })).unwrap();
+        assert_eq!(numeric_only.zh, "system");
+        assert_eq!(numeric_only.en, "system");
+        assert_eq!(numeric_only.numeric, "jetbrains-mono");
     }
 }

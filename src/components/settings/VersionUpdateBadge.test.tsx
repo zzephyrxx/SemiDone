@@ -83,7 +83,7 @@ describe('VersionUpdateBadge', () => {
     await waitFor(() => expect(openRelease).toHaveBeenCalledWith(availableResult.releaseUrl));
   });
 
-  it('shows inline failure and allows retrying via the manual check button with toast feedback', async () => {
+  it('shows inline failure and updates the inline status silently on a successful manual retry', async () => {
     const checkForUpdate = vi.fn()
       .mockRejectedValueOnce(new Error('网络不可用'))
       .mockResolvedValueOnce(currentResult);
@@ -99,6 +99,6 @@ describe('VersionUpdateBadge', () => {
     fireEvent.click(screen.getByRole('button', { name: /检查更新/ }));
     await waitFor(() => expect(checkForUpdate).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('已是最新')).toBeVisible();
-    expect(toastMocks.info).toHaveBeenCalledWith('当前已是最新版本');
+    expect(toastMocks.info).not.toHaveBeenCalled();
   });
 });

@@ -22,10 +22,10 @@ afterEach(() => {
   useSettingsStore.setState(originalSettings);
 });
 
-it('shows four hour-based metric cards, bottom disable-tracking button, and removes all optical layers when glass is disabled', () => {
-  const updateSettings = vi.fn().mockResolvedValue(undefined);
+it('shows four hour-based metric cards, tracking status without a disable button, and removes all optical layers when glass is disabled', () => {
   useUsageStore.setState({
     ...originalUsage,
+    isTrackingEnabled: true,
     usageRecords: [],
     weeklyUsage: {},
     monthlyUsage: {},
@@ -35,7 +35,6 @@ it('shows four hour-based metric cards, bottom disable-tracking button, and remo
   });
   useSettingsStore.setState(state => ({
     ...state,
-    updateSettings,
     settings: {
       ...state.settings,
       usageTrackingEnabled: true,
@@ -59,17 +58,11 @@ it('shows four hour-based metric cards, bottom disable-tracking button, and remo
   expect(document.querySelector('.rdev-glass-layer')).toBeNull();
   expect(overview.querySelectorAll('[data-material="solid"]')).toHaveLength(4);
 
-  const disableBtn = screen.getByRole('button', { name: '关闭记录' });
-  expect(disableBtn).toBeVisible();
-  fireEvent.click(disableBtn);
-  expect(updateSettings).toHaveBeenCalledWith({ usageTrackingEnabled: false });
+  expect(screen.getByText('记录中')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '关闭记录' })).not.toBeInTheDocument();
 });
 
 it('switches the dashboard and timer settings to English and keeps Pomodoro visible with tracking off', () => {
-  const updateSettings = vi.fn(async (updates) => {
-    useSettingsStore.setState(state => ({ settings: { ...state.settings, ...updates } }));
-  });
-  useSettingsStore.setState({ updateSettings });
   useUsageStore.setState({
     stats: { ...originalUsage.stats, today: 85 },
     loadUsageData: vi.fn().mockResolvedValue(undefined),
@@ -84,20 +77,20 @@ it('switches the dashboard and timer settings to English and keeps Pomodoro visi
   expect(screen.getByRole('heading', { name: 'Usage trend' })).toBeVisible();
   expect(view.container.innerHTML).not.toMatch(/\p{Script=Han}/u);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Pause Tracking' }));
+  expect(screen.queryByRole('button', { name: 'Pause Tracking' })).not.toBeInTheDocument();
+  act(() => useSettingsStore.setState(state => ({ settings: { ...state.settings, usageTrackingEnabled: false } })));
   expect(screen.queryByLabelText('Usage overview')).not.toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Pomodoro', level: 2 })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Start' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Enable Tracking' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Enable Tracking' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Pomodoro settings' }));
   const dialog = screen.getByRole('dialog', { name: 'Pomodoro settings' });
   expect(dialog).toHaveTextContent('Long break interval');
   expect(dialog.innerHTML).not.toMatch(/\p{Script=Han}/u);
 });
 
-it('hides usage statistics while preserving pomodoro and shows an enable-tracking button at the bottom right when disabled', () => {
+it('hides usage statistics while preserving pomodoro and offers no enable-tracking button when disabled', () => {
   const loadUsageData = vi.fn().mockResolvedValue(undefined);
-  const updateSettings = vi.fn().mockResolvedValue(undefined);
   useUsageStore.setState({
     ...originalUsage,
     loadUsageData,
@@ -105,7 +98,6 @@ it('hides usage statistics while preserving pomodoro and shows an enable-trackin
   });
   useSettingsStore.setState(state => ({
     ...state,
-    updateSettings,
     settings: { ...state.settings, usageTrackingEnabled: false },
   }));
 
@@ -119,9 +111,5 @@ it('hides usage statistics while preserving pomodoro and shows an enable-trackin
   expect(screen.queryByRole('button', { name: '关闭记录' })).not.toBeInTheDocument();
   expect(loadUsageData).toHaveBeenCalledTimes(1);
 
-  const enableBtn = screen.getByRole('button', { name: '启用记录' });
-  expect(enableBtn).toBeVisible();
-  expect(enableBtn.closest('.usage-focus-card')).not.toBeNull();
-  fireEvent.click(enableBtn);
-  expect(updateSettings).toHaveBeenCalledWith({ usageTrackingEnabled: true });
+  expect(screen.queryByRole('button', { name: '启用记录' })).not.toBeInTheDocument();
 });

@@ -22,7 +22,6 @@ export default function UsageStats() {
   const usageTrackingEnabled = useSettingsStore(
     state => state.settings.usageTrackingEnabled !== false,
   );
-  const updateSettings = useSettingsStore(state => state.updateSettings);
   const [period, setPeriod] = useState<'week' | 'month'>('week');
 
   useEffect(() => {
@@ -37,18 +36,7 @@ export default function UsageStats() {
       <div className="workspace-page usage-page">
         <h1 className="sr-only">{t('pomodoro.title')}</h1>
         <div className="usage-dashboard">
-          <UsageTimer
-            usageTrackingEnabled={false}
-            footerAction={(
-              <button
-                type="button"
-                className="usage-tracking-toggle-btn"
-                onClick={() => void updateSettings({ usageTrackingEnabled: true })}
-              >
-                {t('usage.enable')}
-              </button>
-            )}
-          />
+          <UsageTimer usageTrackingEnabled={false} />
         </div>
       </div>
     );
@@ -148,13 +136,6 @@ export default function UsageStats() {
             <i />
             {isTrackingEnabled ? t('usage.recording') : t('usage.paused')}
           </span>
-          <button
-            type="button"
-            className="usage-tracking-toggle-btn"
-            onClick={() => void updateSettings({ usageTrackingEnabled: false })}
-          >
-            {t('usage.pause')}
-          </button>
         </div>
       </div>
     </div>

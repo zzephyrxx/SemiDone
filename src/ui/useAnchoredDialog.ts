@@ -12,6 +12,7 @@ export function useAnchoredDialog(present: boolean, dialog: RefObject<HTMLElemen
       const width = viewport?.width ?? window.innerWidth, height = viewport?.height ?? window.innerHeight;
       target.style.setProperty('--anchored-available-width', `${Math.max(0, width - margin * 2)}px`);
       const rect = trigger.getBoundingClientRect();
+      target.style.setProperty('--anchored-trigger-width', `${rect.width}px`);
       const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(Math.max(min, max), value));
       const top = clamp(rect.top, y + margin, y + height - margin);
       const bottom = clamp(rect.bottom, y + margin, y + height - margin);

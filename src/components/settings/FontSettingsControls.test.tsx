@@ -2,9 +2,8 @@
 import '@testing-library/jest-dom/vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import GeneralSettingsSection from './GeneralSettingsSection';
 import AppearanceSettingsSection from './AppearanceSettingsSection';
 import LiquidGlassRuntime from '../LiquidGlassRuntime';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -44,186 +43,94 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  document.getElementById('font-scene-css-test')?.remove();
+  document.getElementById('font-settings-css-test')?.remove();
   vi.unstubAllGlobals();
 });
 
-describe('4-scene font settings controls', () => {
-  it('shows both Chinese and English pickers per scene in Chinese mode, previews option font styles, updates runtime CSS variables, and resets cleanly', async () => {
-    function Harness() {
-      const current = useSettingsStore((state) => state.settings);
-      return (
-        <>
-          <LiquidGlassRuntime />
-          <AppearanceSettingsSection
-            settings={current}
-            {...noopActions}
-            onFontConfigChange={(fontConfig) =>
-              void useSettingsStore.getState().setFontConfig(fontConfig)
-            }
-          />
-        </>
-      );
-    }
+describe('font settings dialog', () => {
+  function Harness() {
+    const settings = useSettingsStore(state => state.settings);
+    return (
+      <>
+        <LiquidGlassRuntime />
+        <AppearanceSettingsSection settings={settings} {...noopActions}
+          onFontConfigChange={config => void useSettingsStore.getState().setFontConfig(config)} />
+      </>
+    );
+  }
 
+  it('opens from a compact row, previews all three fonts, persists choices and resets in the dialog', async () => {
     render(<Harness />);
+    const trigger = screen.getByRole('button', { name: '配置字体' });
+    expect(trigger.closest('.settings-tile')).toHaveTextContent('系统默认');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '重置字体' })).not.toBeInTheDocument();
+    fireEvent.click(trigger);
 
-    const resetButton = screen.getByRole('button', { name: '重置字体' });
-    expect(resetButton).toBeDisabled();
+    const dialog = screen.getByRole('dialog', { name: '字体配置' });
+    expect(within(dialog).getAllByRole('combobox').map(control => control.getAttribute('aria-label')))
+      .toEqual(['中文字体', '英文字体', '数字字体']);
+    const reset = within(dialog).getByRole('button', { name: '重置字体' });
+    expect(reset).toBeDisabled();
+    expect(reset.parentElement).toHaveAttribute('title', '重置字体');
+    expect(reset).toContainElement(reset.querySelector('svg'));
+    expect(within(dialog).getByText('SemiDone')).toBeVisible();
+    expect(within(dialog).getByText('专注眼前的一件事')).toBeVisible();
 
-    // All 4 scenes present with both Zh & En pickers by default (zh language)
-    for (const label of ['界面字体', '待办字体', '数字字体', 'Zen 专注字体']) {
-      expect(screen.getByRole('button', { name: `${label}中文字体` })).toBeVisible();
-      expect(screen.getByRole('button', { name: `${label}英文字体` })).toBeVisible();
-    }
+    const choose = (label: string, optionLabel: string, count: number, font: string) => {
+      fireEvent.click(within(dialog).getByRole('combobox', { name: label }));
+      const list = screen.getByRole('listbox', { name: label });
+      expect(within(list).getAllByRole('option')).toHaveLength(count);
+      const option = within(list).getByRole('option', { name: optionLabel });
+      expect(option.querySelector('span')?.style.fontFamily).toContain(font);
+      fireEvent.click(option);
+    };
+    choose('中文字体', '霞鹜文楷', 5, 'LXGW WenKai Lite');
+    choose('英文字体', 'Lora', 7, 'Lora');
+    choose('数字字体', 'JetBrains Mono', 7, 'JetBrains Mono');
 
-    // 1. UI scene: choose LXGW WenKai Lite + Inter
-    fireEvent.click(screen.getByRole('button', { name: '界面字体中文字体' }));
-    const uiZhListbox = screen.getByRole('listbox', { name: '界面字体中文字体' });
-    const lxgwOption = within(uiZhListbox).getByRole('option', { name: /霞鹜文楷/ });
-    expect(within(lxgwOption).getByText('霞鹜文楷')).toHaveStyle({
-      fontFamily: "'LXGW WenKai Lite', 'Kaiti SC', 'KaiTi', serif",
-    });
-    fireEvent.click(lxgwOption);
-
-    await waitFor(() => {
-      const uiVar = document.documentElement.style.getPropertyValue('--font-ui');
-      expect(uiVar).toContain("'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', 'LXGW WenKai Lite'");
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: '界面字体英文字体' }));
-    const uiEnListbox = screen.getByRole('listbox', { name: '界面字体英文字体' });
-    const interOption = within(uiEnListbox).getByRole('option', { name: /Inter/ });
-    expect(within(interOption).getByText('Inter')).toHaveStyle({
-      fontFamily: "'Inter', sans-serif",
-    });
-    fireEvent.click(interOption);
-
-    // 2. Task scene: choose Lora
-    fireEvent.click(screen.getByRole('button', { name: '待办字体英文字体' }));
-    fireEvent.click(
-      within(screen.getByRole('listbox', { name: '待办字体英文字体' })).getByRole('option', {
-        name: /Lora/,
-      }),
-    );
-
-    // 3. Numeric scene: choose JetBrains Mono
-    fireEvent.click(screen.getByRole('button', { name: '数字字体英文字体' }));
-    fireEvent.click(
-      within(screen.getByRole('listbox', { name: '数字字体英文字体' })).getByRole('option', {
-        name: /JetBrains Mono/,
-      }),
-    );
-
-    // 4. Zen scene: choose Kaiti
-    fireEvent.click(screen.getByRole('button', { name: 'Zen 专注字体中文字体' }));
-    fireEvent.click(
-      within(screen.getByRole('listbox', { name: 'Zen 专注字体中文字体' })).getByRole('option', {
-        name: /楷体/,
-      }),
-    );
-
-    await waitFor(() => {
-      expect(document.documentElement.style.getPropertyValue('--font-ui')).toContain(
-        "'Inter', 'LXGW WenKai Lite'",
-      );
-      expect(document.documentElement.style.getPropertyValue('--font-task')).toContain("'Lora'");
-      expect(document.documentElement.style.getPropertyValue('--font-numeric')).toContain(
-        "'JetBrains Mono'",
-      );
-      expect(document.documentElement.style.getPropertyValue('--font-zen')).toContain("'Kaiti SC'");
+    await waitFor(async () => {
+      expect((await settingsApi.getSettings()).data?.fontConfig)
+        .toEqual({ zh: 'lxgw-wenkai', en: 'lora', numeric: 'jetbrains-mono' });
     });
 
-    // Live previews reflect each scene's selected stack
-    expect(screen.getByTestId('font-preview-ui').style.fontFamily).toContain('Inter');
-    expect(screen.getByTestId('font-preview-ui').style.fontFamily).toContain('LXGW WenKai Lite');
-    expect(screen.getByTestId('font-preview-numeric').style.fontVariantNumeric).toBe('tabular-nums');
+    const rootStyle = document.documentElement.style;
+    const mixed = rootStyle.getPropertyValue('--font-ui');
+    expect(mixed).toContain("'Lora', 'LXGW WenKai Lite'");
+    expect(rootStyle.getPropertyValue('--font-task')).toBe(mixed);
+    expect(rootStyle.getPropertyValue('--font-zen')).toBe(mixed);
+    expect(within(dialog).getByText('25:00 / 12').style.fontFamily).toContain('JetBrains Mono');
+    expect(trigger.closest('.settings-tile')).toHaveTextContent('霞鹜文楷 · Lora · JetBrains Mono');
 
-    // Persisted to storage
-    const saved = (await settingsApi.getSettings()).data;
-    expect(saved?.fontConfig).toEqual({
-      ui: { zh: 'lxgw-wenkai', en: 'inter' },
-      task: { zh: 'system', en: 'lora' },
-      numeric: { zh: 'system', en: 'jetbrains-mono' },
-      zen: { zh: 'kaiti', en: 'system' },
-    });
-
-    // Reset restores all 4 scenes to system default
-    expect(resetButton).toBeEnabled();
-    fireEvent.click(resetButton);
-
-    await waitFor(() => {
-      expect(useSettingsStore.getState().settings.fontConfig).toEqual(cloneDefaultFontConfig());
-      expect(resetButton).toBeDisabled();
-    });
+    fireEvent.click(reset);
+    await waitFor(() => expect(reset).toBeDisabled());
+    expect(useSettingsStore.getState().settings.fontConfig).toEqual(cloneDefaultFontConfig());
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
+    expect(trigger).toHaveFocus();
   });
 
-  it('switches the settings copy and all four font previews in place from the language selector', async () => {
-    function SettingsHarness() {
-      const settings = useSettingsStore(state => state.settings);
-      const updateSettings = useSettingsStore(state => state.updateSettings);
-      return (
-        <>
-          <GeneralSettingsSection settings={settings} onToggleAutoStart={() => {}} onToggleCapsuleMode={() => {}}
-            onLanguageChange={language => void updateSettings({ language })} />
-          <AppearanceSettingsSection settings={settings} {...noopActions} />
-        </>
-      );
-    }
-
-    render(<SettingsHarness />);
-    const language = screen.getByRole('combobox', { name: '界面语言' });
-    expect(language).toHaveValue('system');
-    expect(screen.getAllByRole('button', { name: /中文字体$/ })).toHaveLength(4);
-    expect(screen.getByTestId('font-preview-ui')).toHaveTextContent('今日专注与设置');
-
-    fireEvent.change(language, { target: { value: 'en-US' } });
-
-    const englishSelector = await screen.findByRole('combobox', { name: 'Language' });
-    expect(englishSelector).toBe(language);
-    expect(englishSelector).toHaveValue('en-US');
-    expect(screen.queryByRole('button', { name: /中文字体|Chinese Font/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: / Font$/ })).toHaveLength(4);
-    expect(screen.getByTestId('font-preview-ui')).toHaveTextContent('Navigation & Settings');
-    expect(screen.getByTestId('font-preview-zen')).toHaveTextContent('Focus on one thing at a time');
-    expect((await settingsApi.getSettings()).data?.language).toBe('en-US');
-
-    fireEvent.change(englishSelector, { target: { value: 'zh-CN' } });
-    await screen.findByRole('combobox', { name: '界面语言' });
-    expect(screen.getAllByRole('button', { name: /中文字体$/ })).toHaveLength(4);
+  it('shows only English and numeric fields in English, and closes the menu before the dialog on Escape', () => {
+    act(() => useSettingsStore.setState({ settings: { ...baseSettings, language: 'en-US' } }));
+    render(<Harness />);
+    const trigger = screen.getByRole('button', { name: 'Configure Fonts' });
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole('dialog', { name: 'Font Settings' });
+    expect(within(dialog).getAllByRole('combobox').map(control => control.getAttribute('aria-label')))
+      .toEqual(['English Font', 'Numeric Font']);
+    expect(within(dialog).getByRole('button', { name: 'Reset Fonts' })).toBeDisabled();
+    expect(dialog.textContent).not.toMatch(/\p{Script=Han}/u);
+    const picker = within(dialog).getByRole('combobox', { name: 'English Font' });
+    fireEvent.keyDown(picker, { key: 'ArrowDown' });
+    expect(screen.getByRole('listbox')).toBeVisible();
+    fireEvent.keyDown(picker, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(dialog).toBeVisible();
+    fireEvent.keyDown(picker, { key: 'Escape' });
+    expect(dialog).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
   });
 
-  it('shows only English font pickers when language is English', () => {
-    const onFontConfigChange = vi.fn();
-    useSettingsStore.setState({ settings: { ...baseSettings, language: 'en-US' } });
-    render(
-      <AppearanceSettingsSection
-        settings={useSettingsStore.getState().settings}
-        {...noopActions}
-        onFontConfigChange={onFontConfigChange}
-      />,
-    );
-
-    for (const label of ['Interface', 'Tasks', 'Numbers', 'Zen Focus']) {
-      expect(screen.queryByRole('button', { name: `${label} Chinese Font` })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: `${label} Font` })).toBeVisible();
-    }
-
-    fireEvent.click(screen.getByRole('button', { name: 'Interface Font' }));
-    fireEvent.click(
-      within(screen.getByRole('listbox', { name: 'Interface Font' })).getByRole('option', {
-        name: /Inter/,
-      }),
-    );
-
-    expect(onFontConfigChange).toHaveBeenCalledWith(
-      expect.objectContaining({
-        ui: { zh: 'system', en: 'inter' },
-      }),
-    );
-  });
-
-  it('maps main and Zen SemiDone wordmarks to --font-ui and separates task, numeric, and zen CSS rules', () => {
+  it('uses the configured slots for both wordmarks, task text and tabular numbers', () => {
     const style = document.createElement('style');
     style.id = 'font-scene-css-test';
     style.textContent = ['ui.css', 'workspace.css', 'zenMode.css', 'macosRefresh.css']
@@ -234,12 +141,7 @@ describe('4-scene font settings controls', () => {
     useSettingsStore.setState((state) => ({
       settings: {
         ...state.settings,
-        fontConfig: {
-          ui: { zh: 'lxgw-wenkai', en: 'inter' },
-          task: { zh: 'kaiti', en: 'lora' },
-          numeric: { zh: 'system', en: 'jetbrains-mono' },
-          zen: { zh: 'rounded', en: 'system-serif' },
-        },
+        fontConfig: { zh: 'lxgw-wenkai', en: 'inter', numeric: 'jetbrains-mono' },
       },
     }));
 
