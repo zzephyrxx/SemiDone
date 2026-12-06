@@ -89,9 +89,11 @@ it.each(['bar', 'floating'] as const)('defers modal presentation in %s mode and 
 
 it('defers the welcome in a Zen window while allowing an explicit exit dialog', () => {
   useSettingsStore.setState(state => ({ settings: { ...state.settings, zenMode: { ...state.settings.zenMode!, enabled: true, active: true } } }));
-  render(<><StartupTip /><CloseConfirmDialog isOpen onConfirm={vi.fn()} onCancel={vi.fn()} /></>);
+  render(<><StartupTip /><CloseConfirmDialog zenWindow isOpen onConfirm={vi.fn()} onCancel={vi.fn()} /></>);
   act(() => vi.advanceTimersByTime(800));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument(); expect(screen.getByRole('alertdialog')).toBeVisible();
+  expect(screen.getByRole('alertdialog')).toHaveAttribute('data-material', 'solid');
+  expect(screen.getByRole('alertdialog')).not.toHaveClass('liquid-glass-modal-surface');
   expect(localStorage.getItem('welcome_shown_7.0.0')).toBeNull();
   act(() => useSettingsStore.setState(state => ({ settings: { ...state.settings, zenMode: { ...state.settings.zenMode!, active: false } } })));
   expect(screen.getByRole('dialog')).toBeVisible();

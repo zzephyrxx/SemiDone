@@ -134,6 +134,7 @@ export const enUSMessages: Record<MessageKey, string> = {
   'taskFilter.countSummary': '{label} · {count, plural, one {# task} other {# tasks}}',
   'taskFilter.sort': 'Sort',
   'taskFilter.sortBy': 'Sort by',
+  'taskFilter.resetSort': 'Reset to default sort',
   'taskFilter.sortDueDate': 'Due date',
   'taskFilter.sortPriority': 'Priority',
   'taskFilter.sortCreatedAt': 'Created',

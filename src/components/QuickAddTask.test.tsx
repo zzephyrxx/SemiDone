@@ -153,6 +153,15 @@ describe('QuickAddTask default priority and due date controls', () => {
     // Keyboard ArrowUp moves "第三步：验证" to the very top
     fireEvent.keyDown(screen.getByRole('button', { name: '拖动排序子任务：第三步：验证' }), { key: 'ArrowUp' });
 
+    const check = screen.getByRole('checkbox', { name: '完成子任务：第一步：设计' });
+    const title = screen.getByText('第一步：设计');
+    fireEvent.click(title);
+    fireEvent.click(title.closest('li')!);
+    fireEvent.click(screen.getByRole('button', { name: '拖动排序子任务：第一步：设计' }));
+    expect(check).not.toBeChecked();
+    fireEvent.click(check);
+    expect(check).toBeChecked();
+
     fireEvent.submit(screen.getByRole('textbox', { name: '待办标题' }).closest('form')!);
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
 
@@ -161,7 +170,7 @@ describe('QuickAddTask default priority and due date controls', () => {
     expect(saved[0].subtasks).toHaveLength(2);
     expect(saved[0].subtasks!.map((item) => ({ title: item.title, completed: item.completed, order: item.order }))).toEqual([
       { title: '第三步：验证', completed: false, order: 0 },
-      { title: '第一步：设计', completed: false, order: 1 },
+      { title: '第一步：设计', completed: true, order: 1 },
     ]);
   });
 

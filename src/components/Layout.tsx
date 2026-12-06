@@ -155,7 +155,7 @@ export default function Layout() {
     return (
       <>
         <ZenMode onClose={handleCloseApp} />
-        <CloseConfirmDialog isOpen={showCloseConfirm} onConfirm={confirmClose} onCancel={cancelClose} />
+        <CloseConfirmDialog zenWindow isOpen={showCloseConfirm} onConfirm={confirmClose} onCancel={cancelClose} />
       </>
     );
   }

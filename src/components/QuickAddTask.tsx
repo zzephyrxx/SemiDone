@@ -2,11 +2,11 @@ import { tAppError } from '../i18n/runtime';
 import { formatShortDateTime, useI18n } from '../i18n';
 import { isMacOS } from '../platform/runtime';
 import React, { useCallback, useId, useState, useRef, useEffect } from 'react';
-import { Plus, X, Calendar, Flag, Type, AlignLeft, Paperclip, Repeat, ListTodo, Circle, GripVertical } from '../ui/icons';
+import { Plus, X, Calendar, Flag, Type, AlignLeft, Paperclip, Repeat, ListTodo, CheckCircle, Circle, GripVertical } from '../ui/icons';
 import { useTaskStore } from '../store/taskStore';
 import { useSettingsStore } from '../store/settingsStore';
 import type { Priority, CreateTaskRequest, Attachment, RecurrenceRule, Subtask } from '../types';
-import { createSubtaskItem, normalizeSubtasks, reindexSubtasks } from '../utils/subtasks';
+import { createSubtaskItem, normalizeSubtasks, reindexSubtasks, toggleSubtaskAndReorder } from '../utils/subtasks';
 import { getPriorityBadgeClass, getPriorityLabel } from '../utils/priorityStyles';
 import { useSubtaskDragReorder } from '../hooks/useSubtaskDragReorder';
 import { toast } from 'sonner';
@@ -226,6 +226,8 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
 
   const {
     draggingId: draggingSubtaskId,
+    dragStyle: subtaskDragStyle,
+    reducedMotion: reducedSubtaskMotion,
     setRowRef: setSubtaskRowRef,
     setHandleRef: setSubtaskHandleRef,
     handlePointerDown: handleSubtaskPointerDown,
@@ -426,21 +428,22 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
                           key={item.id}
                           ref={setSubtaskRowRef(item.id)}
                           data-dragging={isDragging ? 'true' : undefined}
+                          data-reduced-motion={isDragging && reducedSubtaskMotion ? 'true' : undefined}
                           data-drop-target={dropPos ?? undefined}
-                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm border transition-colors ${
-                            isDragging
-                              ? 'border-primary/60 bg-accent/40 opacity-75'
-                              : 'border-transparent bg-muted/60'
-                          } ${
-                            dropPos === 'before'
-                              ? 'border-t-2 border-t-primary'
-                              : dropPos === 'after'
-                                ? 'border-b-2 border-b-primary'
-                                : ''
-                          }`}
+                          style={isDragging ? subtaskDragStyle : undefined}
+                          className="subtask-reorder-row flex items-center gap-2 rounded-lg border border-transparent bg-muted/60 px-2.5 py-1.5 text-sm transition-colors"
                         >
-                          <Circle className="w-3.5 h-3.5 flex-shrink-0 text-muted-foreground" />
-                          <span className="quick-add-subtask-title min-w-0 flex-1 truncate text-foreground">
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={item.completed}
+                            aria-label={t(item.completed ? 'subtasks.uncheckAria' : 'subtasks.checkAria', { title: item.title })}
+                            onClick={() => setSubtasks(prev => toggleSubtaskAndReorder(prev, item.id))}
+                            className={`-m-0.5 shrink-0 rounded-full p-0.5 transition-colors ${item.completed ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground hover:text-primary'}`}
+                          >
+                            {item.completed ? <CheckCircle className="w-3.5 h-3.5" /> : <Circle className="w-3.5 h-3.5" />}
+                          </button>
+                          <span className={`quick-add-subtask-title min-w-0 flex-1 truncate ${item.completed ? 'text-muted-foreground line-through' : 'text-foreground'}`}>
                             {item.title}
                           </span>
                           <div className="flex flex-shrink-0 items-center gap-0.5">

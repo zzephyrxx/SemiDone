@@ -1,7 +1,7 @@
 import { useI18n } from '../i18n';
 import { useState, useRef, useEffect } from 'react';
-import { ArrowUpDown, ArrowUp, ArrowDown } from '../ui/icons';
-import { useTaskStore } from '../store/taskStore';
+import { ArrowUpDown, ArrowUp, ArrowDown, RotateCcw } from '../ui/icons';
+import { DEFAULT_TASK_SORT, useTaskStore } from '../store/taskStore';
 import type { TaskFilter as TaskFilterType, SortField } from '../types';
 import { useShallow } from 'zustand/react/shallow';
 
@@ -13,6 +13,8 @@ export default function TaskFilter() {
   })));
   const [showSortMenu, setShowSortMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const sortButtonRef = useRef<HTMLButtonElement>(null);
+  const isDefaultSort = sortConfig.field === DEFAULT_TASK_SORT.field && sortConfig.order === DEFAULT_TASK_SORT.order;
 
   // 点击外部关闭菜单
   useEffect(() => {
@@ -117,6 +119,7 @@ export default function TaskFilter() {
         {/* 排序按钮 */}
         <div className="relative" ref={menuRef}>
           <button
+            ref={sortButtonRef}
             onClick={() => setShowSortMenu(!showSortMenu)}
             aria-expanded={showSortMenu}
             className="flex items-center space-x-1.5 px-2 py-1 rounded-lg text-xs font-medium transition-all duration-200 text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -132,7 +135,23 @@ export default function TaskFilter() {
           {/* 排序下拉菜单 */}
           {showSortMenu && (
             <div className="absolute top-full right-0 mt-1 p-2 bg-background border border-border rounded-lg shadow-xl z-[9999] min-w-[160px]">
-              <div className="text-xs font-medium text-muted-foreground mb-2 px-2">{t('taskFilter.sortBy')}</div>
+              <div className="mb-1 flex items-center justify-between gap-2 pl-2 text-xs font-medium text-muted-foreground">
+                <span>{t('taskFilter.sortBy')}</span>
+                <button
+                  type="button"
+                  aria-label={t('taskFilter.resetSort')}
+                  title={t('taskFilter.resetSort')}
+                  disabled={isDefaultSort}
+                  onClick={() => {
+                    setSortConfig(DEFAULT_TASK_SORT);
+                    setShowSortMenu(false);
+                    sortButtonRef.current?.focus();
+                  }}
+                  className="grid size-6 place-items-center rounded-md transition-colors enabled:hover:bg-muted enabled:hover:text-foreground disabled:opacity-35"
+                >
+                  <RotateCcw className="size-3.5" />
+                </button>
+              </div>
               {sortOptions.map((option) => (
                 <button
                   key={option.field}

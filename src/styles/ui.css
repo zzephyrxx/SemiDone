@@ -64,8 +64,45 @@ html.dark[data-liquid-glass-dialogs='true'] .ui-overlay.ui-overlay--popover,
 html[data-theme='dark'][data-liquid-glass-dialogs='true'] .ui-overlay.ui-overlay--popover { background: transparent !important; }
 .ui-overlay--anchored .ui-overlay-dialog.ui-overlay-dialog--priority { width: max-content; min-width: 112px; max-width: 164px; }
 .ui-overlay-dialog.ui-overlay-dialog--priority > .ui-surface { border-radius: 12px; box-shadow: 0 8px 24px hsl(var(--foreground) / .12); }
-.ui-overlay--anchored .ui-overlay-dialog.ui-overlay-dialog--subtasks { width: min(276px, calc(100vw - 32px)); max-width: 300px; }
+.subtask-popover-size,
+.ui-overlay--anchored .ui-overlay-dialog--subtasks {
+  --subtask-popover-width: 276px;
+  --subtask-popover-limit: min(100%, var(--subtask-popover-width), var(--anchored-available-width, 100%));
+  width: max-content;
+  min-width: min(calc(var(--subtask-popover-width) * .65), var(--subtask-popover-limit));
+  max-width: var(--subtask-popover-limit);
+}
+.ui-overlay-dialog--subtasks { color: hsl(var(--foreground)); }
 .ui-overlay-dialog.ui-overlay-dialog--subtasks > .ui-surface { border-radius: 14px; box-shadow: 0 8px 24px hsl(var(--foreground) / .14); }
+.subtask-popover-title { overflow-wrap: anywhere; }
+.subtask-popover-progress,
+.subtask-popover-item button:not(:disabled):hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+
+.subtask-reorder-row { position: relative; }
+.subtask-reorder-row[data-dragging='true'] {
+  z-index: 2;
+  border-color: hsl(var(--primary) / .75);
+  background: hsl(var(--card));
+  box-shadow: 0 8px 20px hsl(var(--foreground) / .16);
+  transform: translateY(var(--subtask-drag-y, 0px)) scale(1.015);
+  transition: none;
+}
+.subtask-reorder-row[data-dragging='true'][data-reduced-motion='true'] {
+  transform: translateY(var(--subtask-drag-y, 0px));
+}
+.subtask-reorder-row[data-drop-target]::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  inset-inline: 0;
+  height: 5px;
+  border: 1px dashed hsl(var(--primary));
+  border-radius: 4px;
+  background: hsl(var(--card));
+  pointer-events: none;
+}
+.subtask-reorder-row[data-drop-target='before']::after { bottom: 100%; }
+.subtask-reorder-row[data-drop-target='after']::after { top: 100%; }
 .ui-overlay-dialog.ui-overlay-dialog--recurrence { max-width: 340px; overflow-y: auto; }
 .ui-overlay-dialog.ui-overlay-dialog--confirm { max-width: 400px; }
 .ui-overlay-dialog.ui-overlay-dialog--pomodoro { max-width: 248px; overflow-y: auto; }

@@ -14,6 +14,8 @@ import {
 } from '../utils/dueDate';
 import { toast } from 'sonner';
 
+export const DEFAULT_TASK_SORT: Readonly<SortConfig> = { field: 'createdAt', order: 'desc' };
+
 const completingTaskIds = new Set<string>();
 const OVERVIEW_COLLAPSED_KEY = 'semidone-overview-collapsed';
 
@@ -309,7 +311,7 @@ export const useTaskStore = create<TaskState>()(devtools(
       isAllComplete: false
     },
     editingTaskId: null,
-    sortConfig: { field: 'createdAt', order: 'desc' },
+    sortConfig: DEFAULT_TASK_SORT,
     statsBarCollapsed: readOverviewCollapsed(),
     clockTick: 0,
 

@@ -131,6 +131,7 @@ export const zhCNMessages = {
   'taskFilter.countSummary': '{label} · {count} 个待办',
   'taskFilter.sort': '排序',
   'taskFilter.sortBy': '排序方式',
+  'taskFilter.resetSort': '重置为默认排序',
   'taskFilter.sortDueDate': '截止时间',
   'taskFilter.sortPriority': '优先级',
   'taskFilter.sortCreatedAt': '创建时间',

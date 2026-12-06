@@ -66,6 +66,11 @@ export default function ZenMode({ onClose }: Props) {
     setActiveSubtaskTaskId(current => current === taskId ? null : taskId);
   }
 
+  const openAppearance = () => {
+    setActiveSubtaskTaskId(null);
+    setShowAppearance(true);
+  };
+
   useEffect(() => {
     if (activeSubtaskTaskId && (!activeSubtaskTask || getSubtaskProgress(activeSubtaskTask.subtasks).total === 0)) {
       setActiveSubtaskTaskId(null);
@@ -76,8 +81,12 @@ export default function ZenMode({ onClose }: Props) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || activeSubtaskTaskId || document.querySelector('[aria-modal="true"]')) return;
-      if (showAppearance) {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
+      if (activeSubtaskTaskId) {
+        event.preventDefault();
+        setActiveSubtaskTaskId(null);
+        subtaskAnchorRef.current?.focus({ preventScroll: true });
+      } else if (showAppearance) {
         setShowAppearance(false);
         appearanceButton.current?.focus();
       } else { void setZenMode({ active: false }); }
@@ -162,11 +171,14 @@ export default function ZenMode({ onClose }: Props) {
       };
     }),
   }, showAppearance || Boolean(activeSubtaskTask), (event) => {
-    if (event.action === 'settings') setShowAppearance(true);
+    if (event.action === 'settings') openAppearance();
     else if (event.action === 'pin') void toggleIsPinned();
     else if (event.action === 'exit') void setZenMode({ active: false });
     else if (event.action === 'close') onClose();
-    else if (event.action === 'subtasks' && event.taskId) toggleSubtaskPopover(event.taskId);
+    else if (event.action === 'subtasks' && event.taskId) {
+      subtaskButtonsRef.current.get(event.taskId)?.scrollIntoView?.({ block: 'nearest' });
+      toggleSubtaskPopover(event.taskId);
+    }
     else if (event.action === 'task') {
       const index = displayedTasks.findIndex(task => task.id === event.taskId);
       if (index >= 0 && !completion && useTaskStore.getState().tasks.some(task => task.id === event.taskId && isZenTaskAvailable(task))) {
@@ -184,7 +196,7 @@ export default function ZenMode({ onClose }: Props) {
         <div className="zen-toolbar-actions">
           <button type="button" ref={appearanceButton} title={t('zen.appearance')} aria-label={t('zen.appearance')}
             aria-expanded={showAppearance} aria-controls="zen-appearance-panel"
-            onClick={() => setShowAppearance((show) => !show)}><ZenToolbarIcon name="settings" /></button>
+            onClick={() => showAppearance ? setShowAppearance(false) : openAppearance()}><ZenToolbarIcon name="settings" /></button>
           <button type="button" className="zen-icon-only" title={settings.isPinned ? t('nav.unpinWindow') : t('nav.pinWindow')}
             aria-label={settings.isPinned ? t('nav.unpinWindow') : t('nav.pinWindow')} aria-pressed={settings.isPinned}
             onClick={() => void toggleIsPinned()}><ZenToolbarIcon name={settings.isPinned ? 'pin' : 'pinOff'} /></button>
@@ -195,7 +207,7 @@ export default function ZenMode({ onClose }: Props) {
       </header>
       </>}
       {showAppearance && (
-        <Surface role="dialog" htmlRole="region" id="zen-appearance-panel" aria-label={t('zen.appearance')} className="zen-appearance-panel">
+        <Surface role="dialog" material="solid" htmlRole="region" id="zen-appearance-panel" aria-label={t('zen.appearance')} className="zen-appearance-panel">
           <div className="zen-appearance-heading" onMouseDown={startWindowDragging}><h2>{t('zen.appearance')}</h2>
             <button type="button" aria-label={t('zen.closeAppearance')} onClick={() => {
               setShowAppearance(false);
@@ -265,30 +277,28 @@ export default function ZenMode({ onClose }: Props) {
                       </button>
                     )}
                   </div>
+                  {activeSubtaskTaskId === task.id && subtaskProgress.total > 0 && (
+                    <SubtaskPopover
+                      open
+                      inline
+                      onClose={() => setActiveSubtaskTaskId(null)}
+                      anchor={subtaskAnchorRef}
+                      id={subtaskPopoverId}
+                      taskId={task.id}
+                      taskTitle={task.title}
+                      subtasks={task.subtasks}
+                      readOnly={task.completed || current !== null}
+                      onUpdateSubtasks={async (nextSubtasks) => {
+                        const result = await updateTask(task.id, { subtasks: normalizeSubtasks(nextSubtasks) });
+                        return result !== false;
+                      }}
+                    />
+                  )}
                 </li>
               );
             })}
           </ul>}
       </main>}
-      {activeSubtaskTask && (
-        <SubtaskPopover
-          open={Boolean(activeSubtaskTask)}
-          onClose={() => setActiveSubtaskTaskId(null)}
-          anchor={subtaskAnchorRef}
-          returnFocus={subtaskAnchorRef}
-          id={subtaskPopoverId}
-          taskId={activeSubtaskTask.id}
-          taskTitle={activeSubtaskTask.title}
-          subtasks={activeSubtaskTask.subtasks}
-          readOnly={activeSubtaskTask.completed || completion?.task.id === activeSubtaskTask.id}
-          onUpdateSubtasks={async (nextSubtasks) => {
-            const result = await updateTask(activeSubtaskTask.id, {
-              subtasks: normalizeSubtasks(nextSubtasks),
-            });
-            return result !== false;
-          }}
-        />
-      )}
     </div>
   );
 }

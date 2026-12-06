@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, Link, Outlet, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TaskDetail from './TaskDetail';
@@ -147,6 +147,11 @@ describe('TaskDetail subtasks read mode', () => {
 
     // Checking "实现数据模型" moves it to the tail
     expect(screen.getByTestId('task-subtasks-progress-badge')).toHaveTextContent('1/3');
+    const title = screen.getByText('实现数据模型');
+    fireEvent.click(title);
+    fireEvent.click(title.closest('li')!);
+    fireEvent.click(screen.getByRole('button', { name: '拖动排序子任务：实现数据模型' }));
+    expect(updateTask).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('checkbox', { name: '完成子任务：实现数据模型' }));
 
     await waitFor(() => expect(updateTask).toHaveBeenCalledTimes(1));
@@ -183,7 +188,10 @@ describe('TaskDetail subtasks read mode', () => {
       } as DOMRect);
     });
 
-    const firstHandle = screen.getByRole('button', { name: '拖动排序子任务：历史完成项' });
+    const firstHandle = screen.getByRole<HTMLButtonElement>('button', { name: '拖动排序子任务：历史完成项' });
+    firstHandle.setPointerCapture = vi.fn();
+    firstHandle.hasPointerCapture = vi.fn(() => true);
+    firstHandle.releasePointerCapture = vi.fn();
     expect(firstHandle.querySelectorAll('circle')).toHaveLength(6);
     const thirdHandle = screen.getByRole('button', { name: '拖动排序子任务：实现数据模型' });
     fireEvent.pointerDown(thirdHandle, { button: 0, pointerId: 2, clientY: 100 });
@@ -191,12 +199,22 @@ describe('TaskDetail subtasks read mode', () => {
     expect(updateTask).toHaveBeenCalledTimes(2);
 
     fireEvent.pointerDown(firstHandle, { button: 0, pointerId: 1, clientY: 20 });
+    expect(firstHandle.setPointerCapture).toHaveBeenCalledWith(1);
     fireEvent.pointerDown(thirdHandle, { button: 0, pointerId: 2, clientY: 100 });
     fireEvent(window, new PointerEvent('pointermove', { pointerId: 2, clientY: 10 }));
     fireEvent(window, new PointerEvent('pointerup', { pointerId: 2, clientY: 10 }));
     expect(updateTask).toHaveBeenCalledTimes(2);
+    expect(listItems[0]).toHaveStyle('--subtask-drag-y: 0px');
     fireEvent(window, new PointerEvent('pointermove', { pointerId: 1, clientY: 110 }));
-    fireEvent(window, new PointerEvent('pointerup', { pointerId: 1, clientY: 110 }));
+    expect(listItems[0]).toHaveAttribute('data-dragging', 'true');
+    expect(listItems[0]).toHaveAttribute('data-reduced-motion', 'true');
+    expect(listItems[0]).toHaveStyle('--subtask-drag-y: 90px');
+    expect(listItems[2]).toHaveAttribute('data-drop-target', 'after');
+    fireEvent(window, new PointerEvent('pointermove', { pointerId: 1, clientY: 70 }));
+    expect(listItems[1]).toHaveAttribute('data-drop-target', 'after');
+    expect(listItems[2]).not.toHaveAttribute('data-drop-target');
+    fireEvent(window, new PointerEvent('pointermove', { pointerId: 1, clientY: 110 }));
+    fireEvent(window, new PointerEvent('pointerup', { pointerId: 1, clientY: 70 }));
 
     await waitFor(() => expect(updateTask).toHaveBeenCalledTimes(3));
     expect(updateTask.mock.calls[2][1].subtasks.map((s: { id: string; order: number }) => [s.id, s.order])).toEqual([
@@ -204,6 +222,18 @@ describe('TaskDetail subtasks read mode', () => {
       ['sub-1', 1],
       ['sub-3', 2],
     ]);
+    expect(listItems[0]).not.toHaveAttribute('data-dragging');
+    expect(listItems[2]).not.toHaveAttribute('data-drop-target');
+    expect(firstHandle.releasePointerCapture).toHaveBeenCalledExactlyOnceWith(1);
+
+    fireEvent.pointerDown(firstHandle, { button: 0, pointerId: 3, clientY: 0 });
+    fireEvent(window, new PointerEvent('pointermove', { pointerId: 3, clientY: 70 }));
+    expect(listItems[0]).toHaveStyle('--subtask-drag-y: 70px');
+    act(() => useTaskStore.setState({ tasks: [taskWithSubtasks] }));
+    expect(listItems[0]).not.toHaveAttribute('data-dragging');
+    expect(firstHandle.releasePointerCapture).toHaveBeenLastCalledWith(3);
+    fireEvent(window, new PointerEvent('pointerup', { pointerId: 3, clientY: 70 }));
+    expect(updateTask).toHaveBeenCalledTimes(3);
   });
 
   it('keeps completed tasks strictly read-only without drag handles or interactive checkboxes', () => {
