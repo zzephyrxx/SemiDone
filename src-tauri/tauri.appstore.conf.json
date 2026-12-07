@@ -9,7 +9,11 @@
       "minimumSystemVersion": "26.0",
       "signingIdentity": null,
       "entitlements": "appstore/Entitlements.plist",
-      "infoPlist": "appstore/Info.plist"
+      "infoPlist": "appstore/Info.plist",
+      "files": {
+        "Resources/en.lproj/InfoPlist.strings": "macos/en.lproj/InfoPlist.strings",
+        "Resources/zh.lproj/InfoPlist.strings": "macos/zh.lproj/InfoPlist.strings"
+      }
     }
   },
   "app": {
@@ -42,6 +46,7 @@
             "core:path:default",
             "core:event:default",
             "core:window:default",
+            "core:window:allow-set-title",
             "core:window:allow-set-always-on-top",
             "core:window:allow-set-size",
             "core:window:allow-set-size-constraints",
@@ -58,7 +63,13 @@
               "identifier": "opener:allow-open-url",
               "allow": [
                 {
-                  "url": "https://zzephyrxx.github.io/"
+                  "url": "https://github.com/zzephyrxx/SemiDone/releases/*"
+                },
+                {
+                  "url": "https://semidone.zephyrxx.top"
+                },
+                {
+                  "url": "https://semidone.zephyrxx.top/*"
                 }
               ]
             },

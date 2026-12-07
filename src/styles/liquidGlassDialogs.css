@@ -48,7 +48,6 @@ html[data-theme='light'][data-liquid-glass-dialogs='true'] .liquid-glass-modal-s
   --foreground: 222 47% 11%;
   --card-foreground: 222 47% 11%;
   --muted-foreground: 215 25% 27%;
-  --transparent-muted-foreground: 215 25% 27%;
   color: #0f172a;
 }
 
@@ -91,6 +90,25 @@ html[data-theme='dark'][data-liquid-glass-dialogs='true'] .liquid-glass-modal-su
   background:
     radial-gradient(circle at 14% 5%, rgba(255, 255, 255, 0.18), transparent 35%),
     linear-gradient(145deg, hsl(var(--card) / 0.64), hsl(var(--card) / 0.3)) !important;
+}
+
+/* Windows-only frosted modal glass surfaces with crisp blur (macOS untouched).
+   Uses CSS variables so preview/dialog Surfaces still respond to Standard vs Extreme presets. */
+html[data-platform='windows'][data-liquid-glass-dialogs='true'] .liquid-glass-modal-surface {
+  background:
+    radial-gradient(circle at 14% 5%, rgba(255, 255, 255, var(--glass-highlight, 0.52)), transparent 34%),
+    linear-gradient(145deg, hsl(var(--card) / var(--glass-fill-top, 0.80)), hsl(var(--card) / var(--glass-fill-bottom, 0.66))) !important;
+  -webkit-backdrop-filter: blur(var(--win-glass-blur, 26px)) saturate(var(--win-glass-saturate, 135%)) contrast(var(--win-glass-contrast, 1)) brightness(var(--win-glass-brightness, 1)) !important;
+  backdrop-filter: blur(var(--win-glass-blur, 26px)) saturate(var(--win-glass-saturate, 135%)) contrast(var(--win-glass-contrast, 1)) brightness(var(--win-glass-brightness, 1)) !important;
+}
+
+html[data-platform='windows'].dark[data-liquid-glass-dialogs='true'] .liquid-glass-modal-surface,
+html[data-platform='windows'][data-theme='dark'][data-liquid-glass-dialogs='true'] .liquid-glass-modal-surface {
+  background:
+    radial-gradient(circle at 14% 5%, rgba(255, 255, 255, var(--glass-highlight, 0.14)), transparent 35%),
+    linear-gradient(145deg, hsl(var(--card) / var(--glass-fill-top, 0.78)), hsl(var(--card) / var(--glass-fill-bottom, 0.64))) !important;
+  -webkit-backdrop-filter: blur(var(--win-glass-blur, 26px)) saturate(var(--win-glass-saturate, 135%)) contrast(var(--win-glass-contrast, 1)) brightness(var(--win-glass-brightness, 1)) !important;
+  backdrop-filter: blur(var(--win-glass-blur, 26px)) saturate(var(--win-glass-saturate, 135%)) contrast(var(--win-glass-contrast, 1)) brightness(var(--win-glass-brightness, 1)) !important;
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

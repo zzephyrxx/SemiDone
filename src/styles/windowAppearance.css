@@ -38,32 +38,150 @@ html[data-distribution='app-store'][data-window-shape='floating'] :is(body, #roo
 .ui-overlay-dialog--date .number-input > input { width: 100%; padding: 3px 4px; }
 .ui-overlay-dialog--date .number-input svg { width: 12px; height: 12px; }
 
-html[data-window-transition='leaving'] :is(.workspace-shell, .workspace-bar, .zen-mode, .floating-ball-shell) {
-  animation: window-mode-leave var(--window-mode-out, 80ms) ease-out both !important;
-  transform-origin: top left;
+html:not([data-ui-motion='false'])[data-window-transition='leaving'] :is(.workspace-shell, .workspace-bar, .zen-mode, .floating-ball-shell) {
+  animation: window-mode-leave var(--window-mode-out, 110ms) cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  transform-origin: top center;
+  will-change: transform, opacity;
 }
-html[data-window-transition='switching'] :is(.workspace-shell, .workspace-bar, .zen-mode, .floating-ball-shell) { opacity: 0 !important; }
-html[data-window-transition='entering'] :is(.workspace-shell, .workspace-bar, .zen-mode, .floating-ball-shell) {
-  animation: window-mode-enter var(--window-mode-in, 100ms) ease-out both !important;
-  transform-origin: top left;
+html:not([data-ui-motion='false'])[data-window-transition='leaving'][data-window-collapse='floating'] :is(.workspace-shell, .zen-mode) {
+  animation-name: window-floating-leave !important;
+  transform-origin: center;
 }
-html[data-window-transition='entering'][data-window-expansion='floating'] :is(.workspace-shell, .zen-mode) {
+html:not([data-ui-motion='false'])[data-window-transition='leaving'][data-window-collapse='bar'] :is(.workspace-shell, .zen-mode) {
+  animation-name: window-bar-leave !important;
+  transform-origin: top center;
+}
+html:not([data-ui-motion='false'])[data-window-transition='leaving'][data-window-expansion='floating'] .floating-ball-shell {
+  animation-name: window-floating-shrink !important;
+  transform-origin: center;
+}
+html:not([data-ui-motion='false'])[data-window-transition='leaving'][data-window-expansion='bar'] .workspace-bar {
+  animation-name: window-bar-leave !important;
+  transform-origin: top center;
+}
+html[data-window-transition='switching'] :is(.workspace-shell, .workspace-bar, .zen-mode, .floating-ball-shell) {
+  opacity: 0 !important;
+}
+html:not([data-ui-motion='false'])[data-window-transition='entering'] :is(.workspace-shell, .workspace-bar, .zen-mode, .floating-ball-shell) {
+  animation: window-mode-enter var(--window-mode-in, 160ms) cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  transform-origin: top center;
+  will-change: transform, opacity;
+}
+html:not([data-ui-motion='false'])[data-window-transition='entering'][data-window-expansion='floating'] :is(.workspace-shell, .zen-mode) {
   animation-name: window-floating-expand !important;
+  transform-origin: center;
 }
-html[data-window-transition='entering'][data-window-expansion='bar'] :is(.workspace-shell, .zen-mode) {
+html:not([data-ui-motion='false'])[data-window-transition='entering'][data-window-expansion='bar'] :is(.workspace-shell, .zen-mode) {
   animation-name: window-bar-expand !important;
+  transform-origin: top center;
 }
-@keyframes window-mode-leave { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(.985); } }
-@keyframes window-mode-enter { from { opacity: 0; transform: scale(.985); } to { opacity: 1; transform: scale(1); } }
+html:not([data-ui-motion='false'])[data-window-transition='entering'][data-window-collapse='floating'] .floating-ball-shell {
+  animation-name: window-floating-enter !important;
+  transform-origin: center;
+}
+html:not([data-ui-motion='false'])[data-window-transition='entering'][data-window-collapse='bar'] .workspace-bar {
+  animation-name: window-bar-enter !important;
+  transform-origin: top center;
+}
+@keyframes window-mode-leave {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.98); }
+}
+@keyframes window-floating-leave {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.96); }
+}
+@keyframes window-bar-leave {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes window-floating-shrink {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.92); }
+}
+@keyframes window-mode-enter {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
 @keyframes window-floating-expand {
-  from { opacity: .15; transform: scale(.92); filter: blur(7px); }
-  to { opacity: 1; transform: scale(1); filter: blur(0); }
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
 }
 @keyframes window-bar-expand {
-  from { clip-path: inset(0 0 calc(100% - var(--window-expand-start-height, 60px)) 0); opacity: .85; transform: translateY(-3px); }
-  to { clip-path: inset(0); opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(-6px) scaleY(0.985); }
+  to { opacity: 1; transform: translateY(0) scaleY(1); }
 }
-html[data-ui-motion='false'] :is(.workspace-shell, .workspace-bar, .zen-mode, .floating-ball-shell) { animation: none !important; }
+@keyframes window-floating-enter {
+  from { opacity: 0; transform: scale(0.88); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes window-bar-enter {
+  from { opacity: 0; transform: translateY(-5px) scaleY(0.96); }
+  to { opacity: 1; transform: translateY(0) scaleY(1); }
+}
+html[data-ui-motion='false'] :is(.workspace-shell, .workspace-bar, .zen-mode, .floating-ball-shell) {
+  animation: none !important;
+  will-change: auto !important;
+}
+
+/* FloatingBall WebGL overlay crossfade (static Logo renders on frame 1 without blocking). */
+html[data-ui-motion='true'] .floating-ball-static-logo,
+html[data-ui-motion='true'] .floating-ball-logo {
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* Rotating quote vertical roller-lock animation (overrides macosRefresh global motion reset). */
+.rotating-quote {
+  position: relative;
+  display: block;
+  min-width: 0;
+  flex: 1;
+  height: 1.45em;
+  line-height: 1.45;
+  overflow: hidden;
+  margin: 0;
+}
+.rotating-quote--left { text-align: left; }
+.rotating-quote--right { text-align: right; }
+.rotating-quote-item {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rotating-quote-item--leaving,
+.rotating-quote-item--entering {
+  position: absolute;
+  inset: 0;
+  will-change: transform, opacity;
+}
+.rotating-quote-item--leaving {
+  pointer-events: none;
+  animation: rotating-quote-out 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.rotating-quote-item--entering {
+  animation: rotating-quote-in 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+html[data-ui-motion='true'] .rotating-quote-item--leaving {
+  animation: rotating-quote-out 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+html[data-ui-motion='true'] .rotating-quote-item--entering {
+  animation: rotating-quote-in 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+html[data-ui-motion='false'] .rotating-quote-item {
+  animation: none !important;
+  will-change: auto !important;
+}
+@keyframes rotating-quote-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-100%); }
+}
+@keyframes rotating-quote-in {
+  from { opacity: 0; transform: translateY(100%); }
+  to { opacity: 1; transform: translateY(0); }
+}
 
 /* Detail fields grow with their labels but retain a usable click target. */
 .task-detail-field-row { flex-wrap: wrap; }

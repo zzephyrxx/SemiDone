@@ -1,3 +1,6 @@
+import { getResolvedLanguage } from '../i18n/runtime';
+import type { ResolvedLanguage } from '../types';
+
 // 励志名言数据
 
 // 通用励志名言（适合深色、明亮主题）
@@ -148,13 +151,45 @@ export const girlQuotes = [
   "真诚且热烈，温柔且上进 🔥",
 ];
 
-// 根据主题获取名言
-export const getQuotesByTheme = (theme: string): string[] => {
-  return theme === 'pink' ? girlQuotes : generalQuotes;
-};
+// Short excerpts from public-domain editions. Keep source titles beside the text
+// so the compact quote roller can display the quotation alone.
+const englishGeneralQuotes = [
+  'Our life is frittered away by detail.', // Henry David Thoreau, Walden
+  'Nothing can bring you peace but yourself.', // Ralph Waldo Emerson, Self-Reliance
+  'If there is no struggle, there is no progress.', // Frederick Douglass, West India Emancipation speech
+  'Well done is better than well said.', // Benjamin Franklin, Poor Richard's Almanack
+  'Nothing great was ever achieved without enthusiasm.', // Ralph Waldo Emerson, Circles
+  'Forever is composed of Nows', // Emily Dickinson, Further Poems, XXV (Franklin 690)
+  'Nothing will come of nothing.', // William Shakespeare, King Lear
+  'To thine own self be true.', // William Shakespeare, Hamlet
+  'No man is an island, entire of itself.', // John Donne, Devotions upon Emergent Occasions
+  'If a thing is not good for the hive, it is not good for the bee.', // Marcus Aurelius, Meditations, VI.54 (Long)
+  'No great thing is created suddenly.', // Epictetus, Discourses, I.15 (Long)
+  'We suffer more often in imagination than in reality.', // Seneca, Moral Letters, 13 (Gummere)
+  'Lost time is never found again.', // Benjamin Franklin, The Way to Wealth
+];
 
-// 获取随机名言
-export const getRandomQuote = (theme: string): string => {
-  const quotes = getQuotesByTheme(theme);
+const englishPinkQuotes = [
+  'I am no bird; and no net ensnares me.', // Charlotte Brontë, Jane Eyre
+  'There is no charm equal to tenderness of heart.', // Jane Austen, Emma
+  'I’m not afraid of storms, for I’m learning how to sail my ship.', // Louisa May Alcott, Little Women
+  'Tomorrow is a new day with no mistakes in it yet.', // L. M. Montgomery, Anne of Green Gables
+  'The best way out is always through.', // Robert Frost, A Servant to Servants
+  'There is no frigate like a book.', // Emily Dickinson, poem 1286 (Franklin numbering)
+  'For a dreamer is one who can only find his way by moonlight.', // Oscar Wilde, The Critic as Artist
+  'Hope is the thing with feathers.', // Emily Dickinson, poem 314 (Franklin numbering)
+  'The world is so full of a number of things.', // Robert Louis Stevenson, Happy Thought
+  'A thing of beauty is a joy for ever.', // John Keats, Endymion
+  'To love oneself is the beginning of a lifelong romance.', // Oscar Wilde, An Ideal Husband, Act III
+  'Is not this a true autumn day?', // George Eliot, letter to Maria Lewis, 1 October 1841
+];
+
+export function getQuotesByTheme(theme: string, language: ResolvedLanguage = getResolvedLanguage()): string[] {
+  if (language === 'en-US') return theme === 'pink' ? englishPinkQuotes : englishGeneralQuotes;
+  return theme === 'pink' ? girlQuotes : generalQuotes;
+}
+
+export function getRandomQuote(theme: string, language = getResolvedLanguage()): string {
+  const quotes = getQuotesByTheme(theme, language);
   return quotes[Math.floor(Math.random() * quotes.length)];
-};
+}

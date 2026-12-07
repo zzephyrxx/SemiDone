@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "SemiDone";
+"CFBundleName" = "SemiDone";
+"NSLocalNetworkUsageDescription" = "SemiDone uses the local network to discover and sync tasks with your paired devices.";

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StartupTip from './StartupTip';
 import { useSettingsStore } from '../store/settingsStore';
 
-const WELCOME_STORAGE_KEY = 'welcome_shown_7.0.0';
+const WELCOME_STORAGE_KEY = 'welcome_shown_8.0.0';
 
 function renderWelcome() {
   render(<StartupTip />);
@@ -15,7 +15,7 @@ function renderWelcome() {
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
-  useSettingsStore.setState(state => ({ settings: { ...state.settings, collapseMode: 'expanded', zenMode: { ...state.settings.zenMode!, active: false } } }));
+  useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'zh-CN', collapseMode: 'expanded', zenMode: { ...state.settings.zenMode!, active: false } } }));
 });
 
 afterEach(() => {
@@ -39,17 +39,39 @@ describe('StartupTip welcome dialog', () => {
     expect(dialog.querySelectorAll('.liquid-glass-modal-surface')).toHaveLength(0);
     expect(screen.queryByTestId('welcome-header-curve')).not.toBeInTheDocument();
 
-    expect(screen.getByText('V7.0.0 · 2026.11')).toBeVisible();
-    expect(screen.getByText('V7.0.0 更新内容')).toBeVisible();
+    expect(screen.getByText('V8.0.0')).toBeVisible();
+    expect(screen.queryByText(/2026\.12/)).not.toBeInTheDocument();
+    expect(screen.getByText('V8.0.0 更新内容')).toBeVisible();
     expect(screen.queryByText(/5\.0.*主要更新/)).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '少一点忙乱，多一点从容。' })).toBeVisible();
-    expect(screen.getAllByRole('listitem')).toHaveLength(4);
-    expect(screen.getByRole('heading', { name: '把计划理清，让行动更轻松' })).toBeVisible();
-    expect(screen.getByRole('heading', { name: '需要时在眼前，专注时退到一旁' })).toBeVisible();
-    expect(screen.getByRole('heading', { name: '看见时间，也记得休息' })).toBeVisible();
-    expect(screen.getByRole('heading', { name: '熟悉的日常，焕新的模样' })).toBeVisible();
-    expect(screen.getByLabelText('数据与使用提示')).toHaveTextContent('待办保存在本机');
+    expect(screen.getByRole('heading', { name: '步步轻巧，处处顺手。' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '新增内容' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '体验优化' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '修复与调整' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '待办同步（目前仅局域网）' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '新增子任务功能' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '支持中英双语' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '自定义字体' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '丰富快捷编辑方式' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '设置页视觉减负' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Windows 液态玻璃效果优化' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '顺滑过渡与编辑防误丢' })).toBeVisible();
+    expect(screen.getByText('修复逾期判断逻辑')).toBeVisible();
+    expect(screen.getByText('移除透明模式')).toBeVisible();
+    expect(screen.getByText('优化页面显示细节')).toBeVisible();
+    expect(screen.getByText('修复了其他若干已知问题。')).toBeVisible();
+    expect(screen.getAllByRole('listitem')).toHaveLength(12);
+    expect(dialog.querySelectorAll('.release-features p, .release-intro p, .release-fix-desc')).toHaveLength(0);
     expect(screen.getByRole('button', { name: '开始体验' })).toBeVisible();
+  });
+
+  it('updates the release highlights when the language changes', () => {
+    renderWelcome();
+    act(() => useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'en-US' } })));
+    expect(screen.getByText('V8.0.0')).toBeVisible();
+    expect(screen.queryByText(/December 2026/)).not.toBeInTheDocument();
+    const groups = screen.getByLabelText('Release highlights');
+    expect(groups.innerHTML).not.toMatch(/\p{Script=Han}/u);
+    expect(screen.getAllByRole('listitem')).toHaveLength(12);
   });
 
   it('remembers the choice when starting with “本版本不再显示” selected', () => {
@@ -78,10 +100,11 @@ describe('StartupTip welcome dialog', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('shows 7.0.0 even when previous versions were suppressed', () => {
+  it('shows 8.0.0 even when previous versions were suppressed', () => {
     localStorage.setItem('welcome_shown_5.2.0', 'true');
     localStorage.setItem('welcome_shown_6.0', 'true');
     localStorage.setItem('welcome_shown_6.1.0', 'true');
+    localStorage.setItem('welcome_shown_7.0.0', 'true');
     renderWelcome();
 
     expect(screen.getByRole('dialog', { name: '欢迎使用 SemiDone' })).toBeVisible();

@@ -75,7 +75,7 @@ it('selects and saves a due date in a separate dialog without stretching the car
   fireEvent.change(within(picker).getByRole('spinbutton', { name: '小时' }), { target: { value: '16' } });
   fireEvent.change(within(picker).getByRole('spinbutton', { name: '分钟' }), { target: { value: '45' } });
   fireEvent.click(within(picker).getByText('时间'));
-  expect(editor.querySelector('input[aria-label="待办标题"]')).toBeVisible();
+  expect(editor.querySelector('textarea[aria-label="待办标题"]')).toBeVisible();
   fireEvent.click(within(picker).getByRole('button', { name: '确定' }));
   expect(trigger).toHaveFocus();
   fireEvent.click(trigger);
@@ -84,4 +84,67 @@ it('selects and saves a due date in a separate dialog without stretching the car
   fireEvent.click(screen.getByRole('button', { name: '保存更改' }));
   const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   await waitFor(() => expect(updateTask).toHaveBeenCalledWith(task.id, expect.objectContaining({ dueDate: `${day}T16:45` })));
+});
+
+it('uses an autosizing multiline title editor that submits on Enter and provides a resize handle on description', async () => {
+  const task: Task = {
+    id: 'inline-autosize',
+    title: '这是一条非常长的待办标题用于在卡片编辑态验证自适应多行高度显示效果',
+    description: '第一行描述\n第二行描述',
+    completed: false,
+    priority: 'medium',
+    createdAt: '',
+    updatedAt: '',
+  };
+  const updateTask = vi.spyOn(useTaskStore.getState(), 'updateTask').mockResolvedValue(undefined);
+  useTaskStore.setState({ editingTaskId: null });
+  render(<MemoryRouter><TaskItem task={task} /></MemoryRouter>);
+
+  fireEvent.click(screen.getByRole('button', { name: '编辑待办' }));
+  const titleEditor = screen.getByRole('textbox', { name: '待办标题' });
+  expect(titleEditor.tagName).toBe('TEXTAREA');
+  expect(titleEditor).toHaveAttribute('rows', '1');
+  expect(screen.getByRole('separator', { name: '拖动调整待办描述高度' })).toBeVisible();
+
+  fireEvent.change(titleEditor, { target: { value: '更新后的标题\n带换行粘贴' } });
+  expect(titleEditor).toHaveValue('更新后的标题 带换行粘贴');
+
+  fireEvent.keyDown(titleEditor, { key: 'Enter' });
+  await waitFor(() =>
+    expect(updateTask).toHaveBeenCalledWith(
+      task.id,
+      expect.objectContaining({ title: '更新后的标题 带换行粘贴' }),
+    ),
+  );
+});
+
+it('keeps single-line card summary while preserving raw newlines in tooltip title and enforces 500 chars in inline edit', () => {
+  const rawDescription = '第一行内容\n第二行 **保留原样**\n第三行';
+  const task: Task = {
+    id: 'multiline-card',
+    title: '多行描述待办',
+    description: rawDescription,
+    completed: false,
+    priority: 'medium',
+    createdAt: '',
+    updatedAt: '',
+  };
+  useTaskStore.setState({ editingTaskId: null });
+  const view = render(<MemoryRouter><TaskItem task={task} /></MemoryRouter>);
+
+  const summary = view.container.querySelector('.task-card-description')!;
+  expect(summary).toHaveTextContent('第一行内容 第二行 **保留原样** 第三行');
+  // Tooltip title must preserve raw newlines for TooltipLayer (white-space: pre-wrap)
+  expect(summary).toHaveAttribute('title', rawDescription);
+
+  // Delete confirmation dialog renders raw plain description
+  fireEvent.click(screen.getByRole('button', { name: '删除待办' }));
+  const dialog = screen.getByRole('alertdialog', { name: '确认删除' });
+  expect(dialog).toHaveTextContent('第一行内容');
+  expect(dialog).toHaveTextContent('第二行 **保留原样**');
+  fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+
+  // Inline editor limits description to 500 characters
+  fireEvent.click(screen.getByRole('button', { name: '编辑待办' }));
+  expect(screen.getByRole('textbox', { name: '待办描述' })).toHaveAttribute('maxLength', '500');
 });

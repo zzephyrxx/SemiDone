@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { X, User, Camera, Edit3 } from '../ui/icons';
 import { useSettingsStore } from '../store/settingsStore';
@@ -6,6 +7,7 @@ import { Overlay } from '../ui/Overlay';
 interface UserProfileModalProps { isOpen: boolean; onClose: () => void }
 
 export default function UserProfileModal({ isOpen, onClose }: UserProfileModalProps) {
+  const { t } = useI18n();
   const { settings, updateSettings } = useSettingsStore();
   // Retain the existing JSON field so saved personal text survives this rename.
   const [username, setUsername] = useState(settings.username || '');
@@ -38,35 +40,35 @@ export default function UserProfileModal({ isOpen, onClose }: UserProfileModalPr
     reader.onload = () => setAvatar(reader.result as string);
     reader.readAsDataURL(file);
   };
-  return <Overlay label="我的信息" open={isOpen} onClose={close} dialogClassName="user-profile-dialog">
+  return <Overlay label={t('profile.title')} open={isOpen} onClose={close} dialogClassName="user-profile-dialog">
     <div className="p-4">
       <div className="mb-5 flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">我的信息</h2>
-        <button type="button" onClick={close} disabled={isLoading} aria-label="关闭我的信息"
+        <h2 className="text-lg font-semibold text-foreground">{t('profile.title')}</h2>
+        <button type="button" onClick={close} disabled={isLoading} aria-label={t('profile.closeAria')}
           className="dialog-close-button text-muted-foreground hover:bg-accent"><X size={20} /></button>
       </div>
       <div className="mb-5 flex flex-col items-center">
         <div className="relative">
-          {avatar ? <img src={avatar} alt="我的头像" className="h-20 w-20 rounded-full object-cover" />
+          {avatar ? <img src={avatar} alt={t('profile.avatarAlt')} className="h-20 w-20 rounded-full object-cover" />
             : <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary/10"><User size={40} className="text-primary" /></div>}
           <label className="profile-avatar-change absolute -bottom-1 -right-1 cursor-pointer bg-primary text-primary-foreground hover:bg-primary/80">
-            <Camera size={17} /><input type="file" aria-label="更换头像" accept="image/*" onChange={changeAvatar} className="sr-only" disabled={isLoading} />
+            <Camera size={17} /><input type="file" aria-label={t('profile.changeAvatarAria')} accept="image/*" onChange={changeAvatar} className="sr-only" disabled={isLoading} />
           </label>
         </div>
       </div>
       <div className="mb-5">
-        <label htmlFor="profile-username" className="mb-2 block text-center text-sm font-medium text-foreground">用户名</label>
+        <label htmlFor="profile-username" className="mb-2 block text-center text-sm font-medium text-foreground">{t('profile.usernameLabel')}</label>
         <div className="profile-username-row">
           <input ref={usernameInput} id="profile-username" type="text" value={username} readOnly={!editing} disabled={isLoading}
-            onChange={event => setUsername(event.target.value)} maxLength={60} placeholder="请输入用户名"
+            onChange={event => setUsername(event.target.value)} maxLength={60} placeholder={t('profile.usernamePlaceholder')}
             className="profile-username-input min-w-0 flex-1 border border-border bg-background px-3 py-2 text-center text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30" />
-          <button type="button" className="profile-edit-button text-primary hover:bg-accent" aria-label={editing ? '完成用户名编辑' : '编辑用户名'}
+          <button type="button" className="profile-edit-button text-primary hover:bg-accent" aria-label={editing ? t('profile.doneEditingUsernameAria') : t('profile.editUsernameAria')}
             aria-pressed={editing} disabled={isLoading} onClick={() => setEditing(!editing)}><Edit3 size={18} /></button>
         </div>
       </div>
       <div className="profile-actions flex gap-2">
-        <button type="button" onClick={close} disabled={isLoading} className="flex-1 border border-border px-3 py-2 text-sm text-foreground hover:bg-accent">取消</button>
-        <button type="button" onClick={() => void save()} disabled={isLoading} className="flex-1 bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary/90 disabled:opacity-50">{isLoading ? '保存中…' : '保存'}</button>
+        <button type="button" onClick={close} disabled={isLoading} className="flex-1 border border-border px-3 py-2 text-sm text-foreground hover:bg-accent">{t('common.cancel')}</button>
+        <button type="button" onClick={() => void save()} disabled={isLoading} className="flex-1 bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary/90 disabled:opacity-50">{isLoading ? t('common.savingEllipsis') : t('common.save')}</button>
       </div>
     </div>
   </Overlay>;

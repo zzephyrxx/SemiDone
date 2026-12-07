@@ -1,7 +1,7 @@
 import { ChevronsDownUpIcon } from './vendor/chevrons-down-up';
 import { FolderLockIcon } from './vendor/folder-lock';
-import { PinGlyph, PinOffGlyph, TrashGlyph, ImageGlyph, FlagGlyph, TrophyGlyph, TypeGlyph, QrGlyph, CircleGlyph, InfoGlyph, PowerGlyph, SquareDashedGlyph, EyeDashedGlyph, PanelBottomCloseGlyph, DropletsGlyph, DatabaseGlyph, ChevronsUpGlyph, ChevronsDownGlyph, CircleArrowCollapseGlyph } from './supplemental';
-import { useEffect, useRef, type CSSProperties, type ComponentType, type SVGProps } from 'react';
+import { PinGlyph, PinOffGlyph, TrashGlyph, ImageGlyph, FlagGlyph, TrophyGlyph, TypeGlyph, QrGlyph, CircleGlyph, InfoGlyph, PowerGlyph, SquareDashedGlyph, EyeDashedGlyph, PanelBottomCloseGlyph, DropletsGlyph, DatabaseGlyph, ChevronsUpGlyph, ChevronsDownGlyph, CircleArrowCollapseGlyph, GripVerticalGlyph, PaintbrushGlyph, CloudGlyph, GlobeGlyph } from './supplemental';
+import { useEffect, useRef, type CSSProperties, type ComponentType, type HTMLAttributes, type Ref, type SVGProps } from 'react';
 import { useSettingsStore } from '../../store/settingsStore';
 import { BadgeAlertIcon } from './vendor/badge-alert';
 import { AlignLeftIcon } from './vendor/align-left';
@@ -19,28 +19,21 @@ import { ChevronDownIcon } from './vendor/chevron-down';
 import { ChevronLeftIcon } from './vendor/chevron-left';
 import { ChevronRightIcon } from './vendor/chevron-right';
 import { ChevronUpIcon } from './vendor/chevron-up';
-import { CircleDashedIcon } from './vendor/circle-dashed';
 import { ClipboardCheckIcon } from './vendor/clipboard-check';
 import { ClockIcon } from './vendor/clock';
 import { SquarePenIcon } from './vendor/square-pen';
 import { ExternalLinkIcon } from './vendor/external-link';
 import { DownloadIcon } from './vendor/download';
 import { FileTextIcon } from './vendor/file-text';
-import { BookmarkIcon } from './vendor/bookmark';
 import { FolderOpenIcon } from './vendor/folder-open';
 import { HeartIcon } from './vendor/heart';
-import { ScanFaceIcon } from './vendor/scan-face';
-import { CircleHelpIcon } from './vendor/circle-help';
 import { LoaderCircleIcon } from './vendor/loader-circle';
 import { MoonIcon } from './vendor/moon';
 import { PaletteIcon } from './vendor/palette';
 import { AttachFileIcon } from './vendor/attach-file';
 import { PauseIcon } from './vendor/pause';
-import { BookmarkMinusIcon } from './vendor/bookmark-minus';
 import { PlayIcon } from './vendor/play';
 import { PlusIcon } from './vendor/plus';
-import { LogoutIcon } from './vendor/logout';
-import { ScanTextIcon } from './vendor/scan-text';
 import { RefreshCWIcon } from './vendor/refresh-cw';
 import { RocketIcon } from './vendor/rocket';
 import { RotateCCWIcon } from './vendor/rotate-ccw';
@@ -51,14 +44,14 @@ import { SlidersHorizontalIcon } from './vendor/sliders-horizontal';
 import { SparklesIcon } from './vendor/sparkles';
 import { SunIcon } from './vendor/sun';
 import { TimerIcon } from './vendor/timer';
-import { DeleteIcon } from './vendor/delete';
 import { TrendingUpIcon } from './vendor/trending-up';
 import { UploadIcon } from './vendor/upload';
 import { UserIcon } from './vendor/user';
 import { XIcon } from './vendor/x';
 interface IconHandle { startAnimation: () => void; stopAnimation: () => void }
 type IconProps = Omit<SVGProps<SVGSVGElement>, 'ref'> & { size?: number | string };
-function animated(Raw: ComponentType<any>, name: string) {
+type RawIconComponent = ComponentType<{ ref?: Ref<IconHandle>; size?: number }>;
+function animated(Raw: RawIconComponent, name: string) {
   return function AnimatedIcon({ size, className = '', strokeWidth = 1.8, style, ...props }: IconProps) {
     const host = useRef<HTMLSpanElement>(null);
     const controls = useRef<IconHandle>(null);
@@ -67,7 +60,7 @@ function animated(Raw: ComponentType<any>, name: string) {
       if (!enabled) return;
       const icon = host.current;
       const inNavigation = icon?.closest('.workspace-nav, .settings-index');
-      const settingsIcon = icon?.closest('.settings-page') && ['palette', 'rocket', 'eye-dashed', 'circle', 'droplets', 'sparkles', 'sliders-horizontal', 'database', 'folder-lock', 'panel-bottom-close', 'folder-open', 'download'].includes(name);
+      const settingsIcon = icon?.closest('.settings-page') && ['palette', 'paintbrush', 'cloud', 'globe', 'chart-line', 'rocket', 'eye-dashed', 'circle', 'droplets', 'sparkles', 'sliders-horizontal', 'database', 'folder-lock', 'panel-bottom-close', 'folder-open', 'download'].includes(name);
       if (!inNavigation && !settingsIcon) return;
       const target = icon?.closest('button, a, [role="button"]') ?? icon;
       const start = () => controls.current?.startAnimation();
@@ -83,7 +76,7 @@ function animated(Raw: ComponentType<any>, name: string) {
         target?.removeEventListener('focusout', stop);
       };
     }, [enabled]);
-    return <span ref={host} {...props as any} aria-hidden="true" data-animated-icon={name}
+    return <span ref={host} {...(props as unknown as HTMLAttributes<HTMLSpanElement>)} aria-hidden="true" data-animated-icon={name}
       className={`animated-icon ${className}`} style={{ width: size, height: size, '--icon-stroke': strokeWidth, ...style } as CSSProperties}>
       {/* Remount at the resting pose when disabled: stopAnimation() itself
           animates back in upstream icons and can leave a visible transition. */}
@@ -124,6 +117,7 @@ export const FileText = animated(FileTextIcon, 'file-text');
 export const Flag = animated(FlagGlyph, 'flag');
 export const Folder = animated(FolderOpenIcon, 'folder-open');
 export const FolderOpen = animated(FolderOpenIcon, 'folder-open');
+export const Globe = animated(GlobeGlyph, 'globe');
 export const Heart = animated(HeartIcon, 'heart');
 export const ImageIcon = animated(ImageGlyph, 'imageicon');
 export const Info = animated(InfoGlyph, 'info');
@@ -132,6 +126,8 @@ export const LoaderCircle = animated(LoaderCircleIcon, 'loader-circle');
 export const Minimize2 = animated(PanelBottomCloseGlyph, 'panel-bottom-close');
 export const Moon = animated(MoonIcon, 'moon');
 export const Palette = animated(PaletteIcon, 'palette');
+export const Paintbrush = animated(PaintbrushGlyph, 'paintbrush');
+export const Cloud = animated(CloudGlyph, 'cloud');
 export const Paperclip = animated(AttachFileIcon, 'attach-file');
 export const Pause = animated(PauseIcon, 'pause');
 export const Pin = animated(PinGlyph, 'pin');
@@ -166,3 +162,4 @@ export const ChevronsUp = animated(ChevronsUpGlyph, 'chevrons-up');
 export const ChevronsDown = animated(ChevronsDownGlyph, 'chevrons-down');
 export const CircleArrowCollapse = animated(CircleArrowCollapseGlyph, 'circle-arrow-collapse');
 export const FolderLock = animated(FolderLockIcon, 'folder-lock');
+export const GripVertical = animated(GripVerticalGlyph, 'grip-vertical');

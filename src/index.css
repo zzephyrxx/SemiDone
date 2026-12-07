@@ -56,6 +56,13 @@ body,
   user-select: text !important;
 }
 
+/* 详情页只读态允许拖选复制待办标题与描述。 */
+#root .task-detail-selectable,
+#root .task-detail-selectable * {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+
 #root img,
 #root svg,
 #root a {
@@ -102,67 +109,6 @@ body {
   transition: background-color 0.3s ease, color 0.3s ease;
 }
 
-/* 透明模式 - 窗口透明效果 */
-:root {
-  --window-opacity: 1;
-}
-
-/* 透明模式下的背景 */
-body.transparent-mode {
-  background-color: transparent !important;
-  /* 透明背景会随桌面内容变化，使用更亮的弱化文字并保留深色描边。 */
-  --transparent-muted-foreground: 214 32% 82%;
-  --muted-foreground: var(--transparent-muted-foreground);
-}
-
-body.transparent-mode .text-muted-foreground,
-body.transparent-mode .text-gray-500,
-body.transparent-mode .text-gray-600,
-body.transparent-mode .text-gray-700 {
-  color: hsl(var(--transparent-muted-foreground)) !important;
-  text-shadow: 0 1px 2px hsl(var(--background) / 0.95);
-}
-
-body.transparent-mode input::placeholder,
-body.transparent-mode textarea::placeholder {
-  color: hsl(var(--transparent-muted-foreground) / 0.88) !important;
-  opacity: 1;
-  text-shadow: 0 1px 2px hsl(var(--background) / 0.95);
-}
-
-body.transparent-mode #root {
-  background-color: transparent !important;
-}
-
-body.transparent-mode .h-screen {
-  background-color: hsla(var(--background) / var(--window-opacity)) !important;
-}
-
-body.transparent-mode .bg-background {
-  background-color: hsla(var(--background) / var(--window-opacity)) !important;
-}
-
-body.transparent-mode .bg-card {
-  background-color: hsla(var(--card) / var(--window-opacity)) !important;
-}
-
-body.transparent-mode .card {
-  background-color: hsla(var(--card) / var(--window-opacity)) !important;
-  backdrop-filter: blur(1px);
-}
-
-/* 标题栏透明 */
-body.transparent-mode .titlebar {
-  background-color: hsla(var(--background) / var(--window-opacity)) !important;
-  border-bottom-color: hsla(var(--border) / var(--window-opacity)) !important;
-  backdrop-filter: blur(1px);
-}
-
-/* 内容区域透明 */
-body.transparent-mode .overflow-y-auto {
-  background-color: hsla(var(--background) / var(--window-opacity)) !important;
-}
-
 /* 滚动条样式 - 通用（浅色主题） */
 ::-webkit-scrollbar {
   width: 6px;
@@ -203,6 +149,11 @@ body.transparent-mode .overflow-y-auto {
   background-color: rgba(255, 255, 255, 0.5);
 }
 
+::-webkit-scrollbar-corner,
+::-webkit-resizer {
+  background-color: transparent;
+}
+
 /* 深色主题日期/时间输入框图标修复 */
 .dark input[type="date"]::-webkit-calendar-picker-indicator,
 .dark input[type="time"]::-webkit-calendar-picker-indicator,
@@ -216,25 +167,6 @@ input[type="date"],
 input[type="time"],
 input[type="datetime-local"] {
   cursor: pointer;
-}
-
-/* 移除透明模式下可能出现的白边 */
-body.transparent-mode * {
-  border-color: hsla(var(--border) / var(--window-opacity));
-}
-
-/* 透明模式下弹窗蒙版 - 增强可读性；公告弹窗可显式选择不使用蒙版 */
-body.transparent-mode .fixed.inset-0:not([data-no-overlay]):not([data-liquid-glass-overlay]) {
-  background-color: rgba(0, 0, 0, 0.7) !important;
-  backdrop-filter: blur(4px);
-}
-
-/* 透明模式下弹窗内容 - 不透明背景 */
-body.transparent-mode .fixed.inset-0:not([data-liquid-glass-overlay]) > div,
-body.transparent-mode [role="dialog"]:not([data-liquid-glass-dialog]),
-body.transparent-mode [role="alertdialog"] {
-  background-color: hsl(var(--card)) !important;
-  backdrop-filter: none;
 }
 
 /* 主题切换动画 */
@@ -523,14 +455,22 @@ body.transparent-mode [role="alertdialog"] {
 }
 
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+  --font-task: var(--font-ui);
+  --font-numeric: var(--font-ui);
+  --font-zen: var(--font-ui);
+  font-family: var(--font-ui), "Apple Color Emoji", "Segoe UI Emoji";
   line-height: 1.5;
   font-weight: 400;
 
-  font-synthesis: none;
+  font-synthesis: weight;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--font-ui), "Apple Color Emoji", "Segoe UI Emoji";
 }
 
 /* Pink Theme - 适度粉色主题 */
@@ -866,6 +806,11 @@ body.transparent-mode [role="alertdialog"] {
   background-color: rgba(249, 115, 22, 0.1) !important;
 }
 
+.dark .bg-yellow-50,
+.dark .bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.12) !important;
+}
+
 /* 深色主题下的边框色 */
 .dark .border-blue-200 {
   border-color: rgba(59, 130, 246, 0.3) !important;
@@ -887,6 +832,11 @@ body.transparent-mode [role="alertdialog"] {
   border-color: rgba(249, 115, 22, 0.3) !important;
 }
 
+.dark .border-yellow-200,
+.dark .border-amber-200 {
+  border-color: rgba(245, 158, 11, 0.3) !important;
+}
+
 /* 深色主题下的文字颜色优化 */
 .dark .text-blue-600 {
   color: rgb(96, 165, 250) !important;
@@ -906,6 +856,11 @@ body.transparent-mode [role="alertdialog"] {
 
 .dark .text-orange-600 {
   color: rgb(251, 146, 60) !important;
+}
+
+.dark .text-yellow-700,
+.dark .text-amber-700 {
+  color: rgb(252, 211, 77) !important;
 }
 
 /* 新建待办弹窗滚动条美化 - 仅在溢出时显示 */

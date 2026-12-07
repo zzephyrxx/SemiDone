@@ -1,3 +1,6 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { toast } from 'sonner';
+import { getResolvedLanguage, t } from '../i18n/runtime';
 import { create } from 'zustand';
 import type { 
   UsageRecord, 
@@ -9,8 +12,10 @@ import type {
 import {
   clearPersistedUsageData,
   loadPersistedUsageData,
+  savePersistedPomodoro,
   savePersistedUsageData,
 } from '../services/usagePersistence';
+import { useSettingsStore } from './settingsStore';
 
 interface UsageStore {
   // 使用时长数据
@@ -79,8 +84,17 @@ function getPersistedData(state: UsageStore): UsagePersistedData {
   };
 }
 
+function isUsageTrackingAllowed(): boolean {
+  return useSettingsStore.getState().settings.usageTrackingEnabled !== false;
+}
+
 function persistUsageState(state: UsageStore): void {
-  void savePersistedUsageData(getPersistedData(state));
+  if (!state.isUsageDataLoaded || !useSettingsStore.getState().settingsLoaded || !isUsageTrackingAllowed()) return;
+  void savePersistedUsageData(getPersistedData(state), isUsageTrackingAllowed);
+}
+
+function persistPomodoro(pomodoro: PomodoroState): void {
+  if (useSettingsStore.getState().settingsLoaded) void savePersistedPomodoro(pomodoro);
 }
 
 const MINUTE_MS = 60_000;
@@ -174,6 +188,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
   dailyStartDate: null,
 
   startTracking: () => {
+    if (!isUsageTrackingAllowed()) return;
     if (get().isTrackingEnabled) return;
 
     const now = Date.now();
@@ -201,14 +216,15 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
 
   stopTracking: () => {
     const state = get();
+    const trackingAllowed = isUsageTrackingAllowed();
 
-    // 先把最后一个完整分钟计入统计，再结束本次会话。
-    if (state.isTrackingEnabled) state.calculateStats();
-    
-    if (state.currentSession && state.isTrackingEnabled) {
+    // 仅在仍允许使用记录时落盘最后一段完整分钟；关闭统计开关时立即停止且禁止写盘。
+    if (trackingAllowed && state.isTrackingEnabled) state.calculateStats();
+
+    if (trackingAllowed && state.currentSession && state.isTrackingEnabled) {
       const now = Date.now();
       const duration = Math.floor((now - state.sessionStartTime) / (1000 * 60));
-      
+
       if (duration >= 1) { // 至少使用1分钟才记录
         const completedSession: UsageRecord = {
           ...state.currentSession,
@@ -239,10 +255,13 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
       currentSession: null,
       sessionStartTime: 0
     });
-    persistUsageState(get());
+    if (trackingAllowed) {
+      persistUsageState(get());
+    }
   },
 
   saveCurrentSession: () => {
+    if (!isUsageTrackingAllowed()) return;
     const state = get();
     if (state.currentSession) {
       const existingRecords = [...state.usageRecords];
@@ -265,28 +284,30 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
 
     usageLoadPromise = (async () => {
       try {
-        const persisted = await loadPersistedUsageData(DEFAULT_POMODORO);
+        const initialPomodoro = get().pomodoro;
+        const persisted = await loadPersistedUsageData(DEFAULT_POMODORO, undefined,
+          () => useSettingsStore.getState().settingsLoaded && isUsageTrackingAllowed());
+        if (get().isUsageDataLoaded) return;
         const thirtyDaysAgo = new Date();
         thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
         const cutoffTime = thirtyDaysAgo.getTime();
         const recentRecords = persisted.usageRecords.filter(r => r.startTime >= cutoffTime);
-        const shouldResumePomodoro = persisted.pomodoro.isActive;
+        const pomodoroChanged = get().pomodoro !== initialPomodoro;
+        const shouldResumePomodoro = !pomodoroChanged && persisted.pomodoro.isActive;
 
         set({
           usageRecords: recentRecords,
           weeklyUsage: persisted.weeklyUsage,
           monthlyUsage: persisted.monthlyUsage,
           isUsageDataLoaded: true,
-          pomodoro: shouldResumePomodoro
-            ? { ...persisted.pomodoro, isActive: false }
-            : persisted.pomodoro,
+          pomodoro: pomodoroChanged ? get().pomodoro : { ...persisted.pomodoro, isActive: false },
         });
 
         // 不恢复旧版 dailyStartTime；它是造成跨天、离线时间被累计的根源。
         get().calculateStats();
         if (shouldResumePomodoro) get().startPomodoro();
       } catch (error) {
-        console.error('加载使用数据失败:', error);
+        console.error('Failed to load usage data:', error);
       } finally {
         usageLoadPromise = null;
       }
@@ -304,8 +325,10 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
     } = get();
     const now = Date.now();
     const today = getLocalDate(now);
+    const trackingAllowed = isUsageTrackingAllowed();
+    const shouldAdvanceSession = trackingAllowed && isTrackingEnabled;
     const dailyUsage = mergeSanitizedUsage(weeklyUsage, monthlyUsage, now);
-    const nextSessionStartTime = isTrackingEnabled
+    const nextSessionStartTime = shouldAdvanceSession
       ? addElapsedMinutes(dailyUsage, sessionStartTime, now)
       : sessionStartTime;
     
@@ -397,8 +420,8 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
       const totalMinutes = dayRecords.reduce((sum, r) => sum + r.duration, 0);
       
       if (dayRecords.length > 0) {
-        const firstUse = new Date(Math.min(...dayRecords.map(r => r.startTime))).toLocaleTimeString('zh-CN', { hour12: false });
-        const lastUse = new Date(Math.max(...dayRecords.map(r => r.endTime))).toLocaleTimeString('zh-CN', { hour12: false });
+        const firstUse = new Date(Math.min(...dayRecords.map(r => r.startTime))).toLocaleTimeString(getResolvedLanguage(), { hour: 'numeric', minute: '2-digit' });
+        const lastUse = new Date(Math.max(...dayRecords.map(r => r.endTime))).toLocaleTimeString(getResolvedLanguage(), { hour: 'numeric', minute: '2-digit' });
         
         result.push({
           date: dateStr,
@@ -430,14 +453,13 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
     // 开始或继续
     const newPomodoroState = { ...pomodoro, isActive: true };
     set({ pomodoro: newPomodoroState });
-    
-    persistUsageState(get());
+    persistPomodoro(newPomodoroState);
 
     const interval = setInterval(() => {
       const currentState = get();
       const { pomodoro: currentPomodoro } = currentState;
       
-      if (currentPomodoro.timeLeft <= 0) {
+      if (currentPomodoro.timeLeft <= 1) {
         // 时间到，切换模式
         currentState.switchPomodoroMode();
         return;
@@ -450,7 +472,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
       
       set({ pomodoro: updatedPomodoro });
       
-      if (updatedPomodoro.timeLeft % 5 === 0) persistUsageState(get());
+      if (updatedPomodoro.timeLeft % 5 === 0) persistPomodoro(updatedPomodoro);
     }, 1000);
 
     set({ pomodoroInterval: interval });
@@ -462,7 +484,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
     const pausedPomodoro = { ...pomodoro, isActive: false };
     set({ pomodoro: pausedPomodoro });
     
-    persistUsageState(get());
+    persistPomodoro(pausedPomodoro);
 
     if (pomodoroInterval) {
       clearInterval(pomodoroInterval);
@@ -488,7 +510,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
 
     set({ pomodoro: resetState });
     
-    persistUsageState(get());
+    persistPomodoro(resetState);
   },
 
   switchPomodoroMode: () => {
@@ -520,7 +542,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
 
     const newPomodoroState = {
       ...pomodoro,
-      isActive: true,
+      isActive: false,
       currentMode: newMode,
       timeLeft: newTimeLeft,
       cycle: newCycle
@@ -528,10 +550,18 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
 
     set({ pomodoro: newPomodoroState });
     
-    persistUsageState(get());
-
     // 继续下一阶段
     get().startPomodoro();
+
+    const { notifications, collapseMode } = useSettingsStore.getState().settings;
+    if (notifications) {
+      const title = t('pomodoro.title');
+      const body = t(pomodoro.currentMode === 'work' ? 'pomodoro.focusComplete' : 'pomodoro.breakComplete');
+      toast.info(body);
+      if (isTauri() && typeof document !== 'undefined' && (collapseMode !== 'expanded' || !document.hasFocus())) {
+        void invoke('notify_pomodoro', { title, body }).catch(error => console.warn('Pomodoro notification failed:', error));
+      }
+    }
   },
 
   updatePomodoroSettings: (settings) => {
@@ -545,7 +575,7 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
 
     set({ pomodoro: newPomodoro });
     
-    persistUsageState(get());
+    persistPomodoro(newPomodoro);
   },
 
   formatTime: (seconds: number): string => {
@@ -555,17 +585,12 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
   },
 
   formatMinutes: (minutes: number): string => {
-    if (minutes < 60) {
-      return `${minutes} 分钟`;
-    } else {
-      const hours = Math.floor(minutes / 60);
-      const remainingMinutes = minutes % 60;
-      if (remainingMinutes === 0) {
-        return `${hours} 小时`;
-      } else {
-        return `${hours} 小时 ${remainingMinutes} 分钟`;
-      }
-    }
+    if (minutes < 60) return t('usage.minuteDuration', { minutes });
+    const hours = Math.floor(minutes / 60);
+    const remaining = minutes % 60;
+    return remaining === 0
+      ? t('usage.hourDuration', { hours })
+      : t('usage.hourMinuteDuration', { hours, minutes: remaining });
   },
 
   clearAllData: () => {
@@ -606,21 +631,45 @@ export const useUsageStore = create<UsageStore>((set, get) => ({
   }
 }));
 
+async function resumeUsageTracking() {
+  const canResume = () => useSettingsStore.getState().settingsLoaded
+    && isUsageTrackingAllowed()
+    && (typeof document === 'undefined' || !document.hidden);
+  if (!canResume()) return;
+  await useUsageStore.getState().loadUsageData();
+  if (canResume() && useUsageStore.getState().isUsageDataLoaded) {
+    useUsageStore.getState().startTracking();
+  }
+}
+
+// 响应设置中「使用统计」开关变化与初始设置加载完成
+useSettingsStore.subscribe((state, prevState) => {
+  const enabled = state.settings.usageTrackingEnabled !== false;
+  const prevEnabled = prevState.settings.usageTrackingEnabled !== false;
+  const justLoaded = !prevState.settingsLoaded && state.settingsLoaded;
+
+  if (!enabled) {
+    if (prevEnabled || justLoaded || useUsageStore.getState().isTrackingEnabled) {
+      useUsageStore.getState().stopTracking();
+    }
+    return;
+  }
+
+  if (!prevEnabled || justLoaded) void resumeUsageTracking();
+});
+
 // 页面可见性变化处理
 if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
-    const store = useUsageStore.getState();
-    
-    if (document.hidden) {
-      // 页面隐藏，暂停追踪但不停止
-      if (store.isTrackingEnabled) {
-        // 记录隐藏时间，但继续会话
+    if (!isUsageTrackingAllowed()) {
+      if (useUsageStore.getState().isTrackingEnabled) {
+        useUsageStore.getState().stopTracking();
       }
-    } else {
-      // 页面显示，如果之前在追踪则继续
-      if (!store.isTrackingEnabled) {
-        store.startTracking();
-      }
+      return;
+    }
+
+    if (!document.hidden && !useUsageStore.getState().isTrackingEnabled) {
+      void resumeUsageTracking();
     }
   });
 
@@ -632,10 +681,8 @@ if (typeof window !== 'undefined') {
     }
   });
 
-  // 应用启动时自动开始追踪
-  window.addEventListener('load', async () => {
-    const store = useUsageStore.getState();
-    await store.loadUsageData();
-    useUsageStore.getState().startTracking();
+  // 应用启动时仅在设置已确认启用使用统计后自动开始追踪
+  window.addEventListener('load', () => {
+    void resumeUsageTracking();
   });
 }

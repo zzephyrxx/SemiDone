@@ -1,20 +1,77 @@
+import { formatLocalizedDate, formatLocalizedDateTime, formatShortDateTime, useI18n } from '../i18n';
 import { Surface } from '../ui/Surface';
-import React, { useState, useEffect, useId, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useCallback, useContext, useState, useEffect, useId, useRef } from 'react';
+import {
+  UNSAFE_DataRouterContext,
+  useBlocker,
+  useParams,
+  useNavigate,
+  type Blocker,
+} from 'react-router-dom';
+import { toast } from 'sonner';
 import { ArrowLeft, Edit3, Save, Trash2, Calendar, Flag, Type, AlignLeft, Clock, CheckCircle, Circle, Repeat, Clock12, Info } from '../ui/icons';
 import { useTaskStore } from '../store/taskStore';
+import { useSyncStore } from '../store/syncStore';
+import ConfirmDialog from '../components/ConfirmDialog';
 import DeleteConfirmDialog from '../components/DeleteConfirmDialog';
 import RecurrenceEditor from '../components/RecurrenceEditor';
 import DueDateDialog from '../components/DueDateDialog';
 import TaskAttachmentsSection from '../components/TaskAttachmentsSection';
-import type { Priority, UpdateTaskRequest, Attachment, RecurrenceRule } from '../types';
+import TaskSubtasksSection from '../components/TaskSubtasksSection';
+import AutosizeTextarea from '../components/AutosizeTextarea';
+import type { Task, Priority, UpdateTaskRequest, Attachment, RecurrenceRule, Subtask } from '../types';
 import { api } from '../api/tauri';
 import { formatRecurrenceText } from '../utils/recurrence';
+import { normalizeSubtasks, sortSubtasks } from '../utils/subtasks';
+import { hasTaskDetailChanges } from '../utils/taskDetailDirty';
+import { getPriorityBadgeClass, getPriorityLabel } from '../utils/priorityStyles';
+import { getTaskDueStatus, parseDueDate } from '../utils/dueDate';
+
+function NavigationBlockerBridge({
+  shouldBlockRef,
+  bypassBlockerRef,
+  onBlockerChange,
+}: {
+  shouldBlockRef: React.MutableRefObject<boolean>;
+  bypassBlockerRef: React.MutableRefObject<boolean>;
+  onBlockerChange: (blocker: Blocker | null) => void;
+}) {
+  const blocker = useBlocker(
+    useCallback(
+      ({ currentLocation, nextLocation }) => {
+        if (bypassBlockerRef.current || !shouldBlockRef.current) {
+          return false;
+        }
+        return (
+          currentLocation.pathname !== nextLocation.pathname ||
+          currentLocation.search !== nextLocation.search ||
+          currentLocation.hash !== nextLocation.hash
+        );
+      },
+      [bypassBlockerRef, shouldBlockRef],
+    ),
+  );
+
+  useEffect(() => {
+    onBlockerChange(blocker);
+  }, [blocker, onBlockerChange]);
+
+  useEffect(() => () => onBlockerChange(null), [onBlockerChange]);
+
+  return null;
+}
+
+type PendingLeaveAction = 'back' | 'cancel' | null;
 
 export default function TaskDetail() {
+  const { resolvedLanguage, t } = useI18n();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const dataRouterContext = useContext(UNSAFE_DataRouterContext);
   const { tasks, updateTask, deleteTask, toggleTaskComplete } = useTaskStore();
+  const remoteUpdateStamp = useSyncStore((state) => (id ? state.remoteTaskUpdates[id] : undefined));
+  const acknowledgeRemoteTaskUpdate = useSyncStore((state) => state.acknowledgeRemoteTaskUpdate);
+  const [hasRemoteConflict, setHasRemoteConflict] = useState(false);
 
   const [task, setTask] = useState(() => tasks.find(t => t.id === id));
   const [title, setTitle] = useState('');
@@ -23,16 +80,43 @@ export default function TaskDetail() {
   const [dueDate, setDueDate] = useState('');
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDiscarding, setIsDiscarding] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [pendingLeaveAction, setPendingLeaveAction] = useState<PendingLeaveAction>(null);
+  const [routeBlocker, setRouteBlocker] = useState<Blocker | null>(null);
   const datePickerId = useId();
   const dateButtonRef = useRef<HTMLButtonElement>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [originalAttachments, setOriginalAttachments] = useState<Attachment[]>([]); // 编辑前的附件列表
-  const [newlyAddedAttachments, setNewlyAddedAttachments] = useState<Attachment[]>([]); // 编辑时新上传的附件
+  const [newlyAddedAttachments, setNewlyAddedAttachments] = useState<Attachment[]>([]); // 编辑时New attachments
+  const newlyAddedAttachmentsRef = useRef<Attachment[]>([]);
+  const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [recurrence, setRecurrence] = useState<RecurrenceRule | undefined>(undefined);
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({}); // 预加载的图片预览
+
+  const isDirty = Boolean(
+    task &&
+      isEditing &&
+      hasTaskDetailChanges(task, {
+        title,
+        description,
+        priority,
+        dueDate,
+        recurrence,
+        attachments,
+        subtasks,
+      }),
+  );
+
+  const shouldBlockRef = useRef(false);
+  shouldBlockRef.current = isDirty;
+  const bypassBlockerRef = useRef(false);
+  const isEditingRef = useRef(isEditing);
+  isEditingRef.current = isEditing;
+  const currentTaskIdRef = useRef(task?.id);
+  currentTaskIdRef.current = task?.id;
 
   // 预加载所有图片附件
   useEffect(() => {
@@ -51,7 +135,7 @@ export default function TaskDetail() {
               return [att.id, url] as [string, string];
             }
           } catch (err) {
-            console.warn('[TaskDetail] 加载预览失败:', att.name, err);
+            console.warn('[TaskDetail] Failed to load preview:', att.name, err);
           }
         }
         // 降级：使用 data 字段
@@ -70,42 +154,126 @@ export default function TaskDetail() {
     loadAllPreviews();
   }, [task?.attachments]);
 
+  const cleanupNewlyAddedAttachments = useCallback(async () => {
+    const toDelete = newlyAddedAttachmentsRef.current;
+    if (toDelete.length === 0) return;
+    newlyAddedAttachmentsRef.current = [];
+    setNewlyAddedAttachments([]);
+
+    const seenPaths = new Set<string>();
+    for (const att of toDelete) {
+      if (att.path && !seenPaths.has(att.path)) {
+        seenPaths.add(att.path);
+        try {
+          await api.attachment.deleteAttachment(att.path);
+          console.log('[TaskDetail] Removing new attachment after canceling edits:', att.path);
+        } catch (e) {
+          console.warn('[TaskDetail] Failed to remove new attachment:', e);
+        }
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      const orphaned = newlyAddedAttachmentsRef.current;
+      if (orphaned.length === 0) return;
+      newlyAddedAttachmentsRef.current = [];
+      const seenPaths = new Set<string>();
+      for (const att of orphaned) {
+        if (att.path && !seenPaths.has(att.path)) {
+          seenPaths.add(att.path);
+          void api.attachment.deleteAttachment(att.path).catch((e) => {
+            console.warn('[TaskDetail] Failed to clean up temporary attachment:', e);
+          });
+        }
+      }
+    };
+  }, []);
+
   useEffect(() => {
     const foundTask = tasks.find(t => t.id === id);
     if (foundTask) {
+      const switchedTask = currentTaskIdRef.current !== foundTask.id;
       setTask(foundTask);
-      setTitle(foundTask.title);
-      setDescription(foundTask.description || '');
-      setPriority(foundTask.priority);
-      setDueDate(foundTask.dueDate || '');
-      setAttachments(foundTask.attachments || []);
-      setRecurrence(foundTask.recurrence);
+      if (switchedTask || !isEditingRef.current) {
+        setTitle(foundTask.title);
+        setDescription(foundTask.description || '');
+        setPriority(foundTask.priority);
+        setDueDate(foundTask.dueDate || '');
+        setAttachments(foundTask.attachments || []);
+        setSubtasks(sortSubtasks(foundTask.subtasks));
+        setRecurrence(foundTask.recurrence);
+        if (switchedTask) {
+          void cleanupNewlyAddedAttachments();
+          setIsEditing(false);
+          setHasRemoteConflict(false);
+          if (id) acknowledgeRemoteTaskUpdate(id);
+          setShowDatePicker(false);
+          setOriginalAttachments([]);
+          setNewlyAddedAttachments([]);
+          setPendingLeaveAction(null);
+          bypassBlockerRef.current = false;
+        }
+      }
     } else if (id) {
       // 待办不存在，返回首页
+      bypassBlockerRef.current = true;
       navigate('/');
     }
-  }, [id, tasks, navigate]);
+  }, [id, tasks, navigate, cleanupNewlyAddedAttachments, acknowledgeRemoteTaskUpdate]);
+
+  const resetDraftFromTask = useCallback((sourceTask: Task) => {
+    setTitle(sourceTask.title);
+    setDescription(sourceTask.description || '');
+    setPriority(sourceTask.priority);
+    setDueDate(sourceTask.dueDate || '');
+    setShowDatePicker(false);
+    setAttachments(sourceTask.attachments || []);
+    setOriginalAttachments([]);
+    newlyAddedAttachmentsRef.current = [];
+    setNewlyAddedAttachments([]);
+    setSubtasks(sortSubtasks(sourceTask.subtasks));
+    setRecurrence(sourceTask.recurrence);
+    setHasRemoteConflict(false);
+  }, []);
+
+  useEffect(() => {
+    if (!id || !remoteUpdateStamp) return;
+    const latestTask = tasks.find((item) => item.id === id);
+    if (!latestTask) return;
+    if (isEditingRef.current && shouldBlockRef.current) {
+      setHasRemoteConflict(true);
+    } else {
+      if (isEditingRef.current) {
+        resetDraftFromTask(latestTask);
+      }
+      setHasRemoteConflict(false);
+      acknowledgeRemoteTaskUpdate(id);
+    }
+  }, [id, remoteUpdateStamp, tasks, resetDraftFromTask, acknowledgeRemoteTaskUpdate]);
 
   if (!task) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
           <div className="text-6xl mb-4">🔍</div>
-          <div className="text-lg text-muted-foreground mb-4">待办不存在</div>
+          <div className="text-lg text-muted-foreground mb-4">{t('task.notFound')}</div>
           <button
             onClick={() => navigate('/')}
             className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
           >
-            返回首页
+            {t('task.backHome')}
           </button>
         </div>
       </div>
     );
   }
 
-  const handleSave = async () => {
+  const handleSave = async (): Promise<boolean> => {
     if (!title.trim()) {
-      return;
+      toast.error(t('task.titleRequired'));
+      return false;
     }
 
     setIsSaving(true);
@@ -113,31 +281,20 @@ export default function TaskDetail() {
     console.log('[TaskDetail] handleSave - originalAttachments:', originalAttachments.length);
     console.log('[TaskDetail] handleSave - attachments (current):', attachments.length);
 
-    // 找出被删除的附件（原来有，现在没有了）
+    // 找出被删除的附件（原来有，或本次编辑期间新上传但又被移除的文件）
     const currentAttachmentIds = new Set(attachments.map(a => a.id));
-    const deletedAttachments = originalAttachments.filter(a => !currentAttachmentIds.has(a.id));
+    const removedCandidates = [...originalAttachments, ...newlyAddedAttachments];
+    const seenPaths = new Set<string>();
+    const deletedAttachments = removedCandidates.filter(a => {
+      if (currentAttachmentIds.has(a.id)) return false;
+      if (!a.path) return true;
+      if (seenPaths.has(a.path)) return false;
+      seenPaths.add(a.path);
+      return true;
+    });
     console.log('[TaskDetail] handleSave - deletedAttachments:', deletedAttachments.length, deletedAttachments.map(a => a.name));
 
-    // 删除被移除的附件文件
-    for (const att of deletedAttachments) {
-      if (att.path) {
-        try {
-          const { api } = await import('../api/tauri');
-          console.log('[TaskDetail] handleSave - deleting file:', att.path);
-          const response = await api.attachment.deleteAttachment(att.path);
-          if (response.success) {
-            console.log('[TaskDetail] 已删除附件文件:', att.path);
-          } else {
-            console.warn('[TaskDetail] 删除附件文件失败:', response.error);
-          }
-        } catch (e) {
-          console.warn('[TaskDetail] 删除附件异常:', e);
-        }
-      } else {
-        console.log('[TaskDetail] 删除附件无 path，跳过文件删除:', att.name);
-      }
-    }
-
+    const normalizedSubtasks = normalizeSubtasks(subtasks);
     const request: UpdateTaskRequest = {
       title: title.trim(),
       description: description.trim() || undefined,
@@ -145,24 +302,143 @@ export default function TaskDetail() {
       dueDate: dueDate || undefined,
       clearDueDate: !dueDate && Boolean(task.dueDate),
       attachments: attachments, // 始终传递，即使是空数组也会清空附件
+      subtasks: normalizedSubtasks, // 始终传递，确保删除最后一个子任务能持久化清空
       recurrence,
     };
 
     console.log('[TaskDetail] handleSave - request.attachments:', request.attachments?.length);
 
     try {
-      await updateTask(task.id, request);
+      const result = await updateTask(task.id, request);
+      if (result === false) {
+        return false;
+      }
+
+      // 仅在持久化成功后再清理被移除的附件文件，避免保存失败时误删仍在引用的文件
+      for (const att of deletedAttachments) {
+        if (att.path) {
+          try {
+            console.log('[TaskDetail] handleSave - deleting file:', att.path);
+            const response = await api.attachment.deleteAttachment(att.path);
+            if (response.success) {
+              console.log('[TaskDetail] Removed attachment file:', att.path);
+            } else {
+              console.warn('[TaskDetail] Failed to remove attachment file:', response.error);
+            }
+          } catch (e) {
+            console.warn('[TaskDetail] Failed to delete attachment:', e);
+          }
+        } else {
+          console.log('[TaskDetail] Skipped removing attachment with no path:', att.name);
+        }
+      }
+
       setIsEditing(false);
+      setHasRemoteConflict(false);
+      if (id) acknowledgeRemoteTaskUpdate(id);
       setShowDatePicker(false);
       // 清空原始附件列表和新上传列表
       setOriginalAttachments([]);
+      newlyAddedAttachmentsRef.current = [];
       setNewlyAddedAttachments([]);
+      return true;
     } catch (error) {
       console.error('Update task error:', error);
+      return false;
     } finally {
       setIsSaving(false);
     }
   };
+
+  const closeUnsavedDialog = () => {
+    if (isSaving || isDiscarding) return;
+    setPendingLeaveAction(null);
+    if (routeBlocker?.state === 'blocked') {
+      routeBlocker.reset?.();
+    }
+  };
+
+  const handleBack = async () => {
+    if (isEditing && isDirty) {
+      setPendingLeaveAction('back');
+      return;
+    }
+    if (isEditing) {
+      await cleanupNewlyAddedAttachments();
+      resetDraftFromTask(task);
+      setIsEditing(false);
+      setHasRemoteConflict(false);
+      if (id) acknowledgeRemoteTaskUpdate(id);
+    }
+    shouldBlockRef.current = false;
+    bypassBlockerRef.current = true;
+    navigate('/');
+  };
+
+  const handleCancelEdit = async () => {
+    if (isDirty) {
+      setPendingLeaveAction('cancel');
+      return;
+    }
+    await cleanupNewlyAddedAttachments();
+    resetDraftFromTask(task);
+    setIsEditing(false);
+  };
+
+  const handleDiscardAndLeave = async () => {
+    if (isSaving || isDiscarding) return;
+    setIsDiscarding(true);
+    try {
+      await cleanupNewlyAddedAttachments();
+      resetDraftFromTask(task);
+      setIsEditing(false);
+      setHasRemoteConflict(false);
+      if (id) acknowledgeRemoteTaskUpdate(id);
+      shouldBlockRef.current = false;
+      const action = pendingLeaveAction;
+      setPendingLeaveAction(null);
+
+      if (routeBlocker?.state === 'blocked') {
+        bypassBlockerRef.current = true;
+        routeBlocker.proceed?.();
+      } else if (action === 'back') {
+        bypassBlockerRef.current = true;
+        navigate('/');
+      }
+    } finally {
+      setIsDiscarding(false);
+    }
+  };
+
+  const handleSaveAndLeave = async () => {
+    if (isSaving || isDiscarding) return;
+    if (!title.trim()) {
+      toast.error(t('task.titleRequired'));
+      closeUnsavedDialog();
+      document.getElementById('task-detail-title')?.focus();
+      return;
+    }
+
+    const saved = await handleSave();
+    if (!saved) {
+      closeUnsavedDialog();
+      return;
+    }
+
+    shouldBlockRef.current = false;
+    const action = pendingLeaveAction;
+    setPendingLeaveAction(null);
+
+    if (routeBlocker?.state === 'blocked') {
+      bypassBlockerRef.current = true;
+      routeBlocker.proceed?.();
+    } else if (action === 'back') {
+      bypassBlockerRef.current = true;
+      navigate('/');
+    }
+  };
+
+  const showUnsavedDialog = pendingLeaveAction !== null || routeBlocker?.state === 'blocked';
 
   const handleDeleteConfirm = async () => {
     setIsDeleting(true);
@@ -185,58 +461,25 @@ export default function TaskDetail() {
     }
   };
 
-  const getPriorityColor = (p: Priority) => {
-    switch (p) {
-      case 'high':
-        return 'border-red-200 bg-red-50 text-red-700';
-      case 'medium':
-        return 'border-yellow-200 bg-yellow-50 text-yellow-700';
-      case 'low':
-        return 'border-green-200 bg-green-50 text-green-700';
-      default:
-        return 'border-gray-200 bg-gray-50 text-gray-700';
+  const handleQuickUpdateSubtasks = async (nextSubtasks: Subtask[]): Promise<boolean> => {
+    const normalized = normalizeSubtasks(nextSubtasks);
+    try {
+      const result = await updateTask(task.id, { subtasks: normalized });
+      return result !== false;
+    } catch (error) {
+      console.error('Update subtasks error:', error);
+      toast.error(t('task.updateSubtasksFailed'));
+      return false;
     }
   };
 
-  const getPriorityLabel = (p: Priority) => {
-    switch (p) {
-      case 'high':
-        return '高优先级';
-      case 'medium':
-        return '中优先级';
-      case 'low':
-        return '低优先级';
-      default:
-        return '中优先级';
-    }
-  };
-
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffTime = date.getTime() - now.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    
-    if (diffDays < 0) {
-      return `已逾期 ${Math.abs(diffDays)} 天`;
-    } else if (diffDays === 0) {
-      return '今天到期';
-    } else if (diffDays === 1) {
-      return '明天到期';
-    } else {
-      return `${diffDays} 天后到期`;
-    }
-  };
+  const formatDate = (dateString: string) => getTaskDueStatus(dateString).label;
 
   const getDateColor = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffTime = date.getTime() - now.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    
-    if (diffDays < 0) {
+    const { tone } = getTaskDueStatus(dateString);
+    if (tone === 'overdue') {
       return 'text-red-600';
-    } else if (diffDays === 0) {
+    } else if (tone === 'today') {
       return 'text-orange-600';
     } else {
       return 'text-muted-foreground';
@@ -245,64 +488,47 @@ export default function TaskDetail() {
 
   return (
     <div className="task-detail-page container mx-auto px-4 py-4 max-w-4xl">
+      {dataRouterContext && (
+        <NavigationBlockerBridge
+          shouldBlockRef={shouldBlockRef}
+          bypassBlockerRef={bypassBlockerRef}
+          onBlockerChange={setRouteBlocker}
+        />
+      )}
       {/* 头部导航 */}
       <div className="flex items-center justify-between mb-4">
         <button
-          onClick={() => navigate('/')}
+          onClick={() => void handleBack()}
           className="flex items-center space-x-2 text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft className="w-5 h-5" />
-          <span>返回</span>
+          <span>{t('common.back')}</span>
         </button>
         
         <div className="flex items-center gap-2">
           {isEditing ? (
             <>
               <button
-                onClick={async () => {
-                  // 删除编辑时新上传的附件
-                  for (const att of newlyAddedAttachments) {
-                    if (att.path) {
-                      try {
-                        const { api } = await import('../api/tauri');
-                        await api.attachment.deleteAttachment(att.path);
-                        console.log('[TaskDetail] 取消编辑，删除新上传的文件:', att.path);
-                      } catch (e) {
-                        console.warn('[TaskDetail] 删除新上传文件失败:', e);
-                      }
-                    }
-                  }
-                  setIsEditing(false);
-                  // 重置表单
-                  setTitle(task.title);
-                  setDescription(task.description || '');
-                  setPriority(task.priority);
-                  setDueDate(task.dueDate || '');
-                  setShowDatePicker(false);
-                  setAttachments(task.attachments || []);
-                  setOriginalAttachments([]); // 清空原始附件列表
-                  setNewlyAddedAttachments([]); // 清空新上传列表
-                  setRecurrence(task.recurrence);
-                }}
+                onClick={() => void handleCancelEdit()}
                 className="px-4 py-2 text-muted-foreground hover:text-foreground transition-colors"
               >
-                取消
+                {t('common.cancel')}
               </button>
               
               <button
-                onClick={handleSave}
+                onClick={() => void handleSave()}
                 disabled={!title.trim() || isSaving}
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center space-x-2"
               >
                 {isSaving ? (
                   <>
                     <div className="w-4 h-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin"></div>
-                    <span>保存中...</span>
+                    <span>{t('common.saving')}</span>
                   </>
                 ) : (
                   <>
                     <Save className="w-4 h-4" />
-                    <span>保存</span>
+                    <span>{t('common.save')}</span>
                   </>
                 )}
               </button>
@@ -312,11 +538,15 @@ export default function TaskDetail() {
               <button
                 onClick={() => {
                   // 保存编辑前的附件列表
+                  bypassBlockerRef.current = false;
                   setOriginalAttachments(task.attachments || []);
+                  newlyAddedAttachmentsRef.current = [];
+                  setNewlyAddedAttachments([]);
+                  setSubtasks(sortSubtasks(task.subtasks));
                   setIsEditing(true);
                 }}
-                aria-label="编辑待办"
-                title="编辑待办"
+                aria-label={t('task.editTask')}
+                title={t('task.editTask')}
                 className="task-detail-icon-button text-primary"
               >
                 <Edit3 className="w-4 h-4" aria-hidden="true" />
@@ -325,9 +555,9 @@ export default function TaskDetail() {
               <button
                 onClick={() => setShowDeleteDialog(true)}
                 disabled={isDeleting}
-                aria-label={isDeleting ? '正在删除待办' : '删除待办'}
+                aria-label={isDeleting ? t('task.deletingTask') : t('task.deleteTask')}
                 aria-busy={isDeleting}
-                title="删除待办"
+                title={t('task.deleteTask')}
                 className="task-detail-icon-button task-detail-icon-button--danger disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isDeleting ? (
@@ -341,6 +571,37 @@ export default function TaskDetail() {
         </div>
       </div>
 
+      {hasRemoteConflict && isEditing && (
+        <div
+          role="status"
+          className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-foreground"
+        >
+          <span className="font-medium">{t('sync.remoteConflict.message')}</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                resetDraftFromTask(task);
+                if (id) acknowledgeRemoteTaskUpdate(id);
+              }}
+              className="rounded-lg bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              {t('sync.remoteConflict.loadLatest')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setHasRemoteConflict(false);
+                if (id) acknowledgeRemoteTaskUpdate(id);
+              }}
+              className="rounded-lg border border-border/70 bg-background/80 px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+            >
+              {t('sync.remoteConflict.keepLocal')}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 待办详情：两栏布局 */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* 左侧主内容区域 */}
@@ -349,21 +610,23 @@ export default function TaskDetail() {
           <div>
             <label htmlFor="task-detail-title" className="block text-sm font-medium text-muted-foreground mb-2 flex items-center">
               <Type className="w-4 h-4 mr-2" />
-              待办标题
+              {t('task.titleLabel')}
             </label>
             {isEditing ? (
-              <textarea
+              <AutosizeTextarea
                 id="task-detail-title"
-                rows={2}
+                rows={1}
                 wrap="soft"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-xl font-semibold resize-y"
-                placeholder="输入待办标题..."
+                maxHeight={240}
+                resetKey={`${task.id}:${isEditing}`}
+                className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-xl font-semibold"
+                placeholder={t('task.titlePlaceholder')}
                 maxLength={100}
               />
             ) : (
-              <h1 className={`task-detail-text text-xl font-semibold ${task.completed ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
+              <h1 className={`task-detail-text task-detail-title task-detail-selectable text-xl font-semibold ${task.completed ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
                 {task.title}
               </h1>
             )}
@@ -373,27 +636,46 @@ export default function TaskDetail() {
           <div>
             <label htmlFor="task-detail-description" className="block text-sm font-medium text-muted-foreground mb-2 flex items-center">
               <AlignLeft className="w-4 h-4 mr-2" />
-              待办描述
+              {t('task.descriptionLabel')}
             </label>
             {isEditing ? (
-              <textarea
-                id="task-detail-description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                wrap="soft"
-                className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground resize-y min-h-16 max-h-[40vh]"
-                placeholder="添加待办描述..."
-                rows={task.description?.trim() ? 3 : 2}
-                maxLength={500}
-              />
+              <div>
+                <AutosizeTextarea
+                  id="task-detail-description"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  wrap="soft"
+                  resizable
+                  minHeight={64}
+                  resetKey={`${task.id}:${isEditing}`}
+                  resizeHandleLabel={t('task.resizeDescriptionLabel')}
+                  className="task-detail-text w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground min-h-16 max-h-[40vh]"
+                  placeholder={t('task.descriptionPlaceholder')}
+                  rows={task.description?.trim() ? 3 : 2}
+                  maxLength={500}
+                />
+                <div className="mt-1 text-xs text-muted-foreground text-right">
+                  {description.length}/500
+                </div>
+              </div>
             ) : (
-              <div className="task-detail-text task-detail-description text-foreground whitespace-pre-wrap" data-empty={!task.description?.trim()}>
+              <div className="task-detail-text task-detail-description task-detail-selectable text-foreground whitespace-pre-wrap" data-empty={!task.description?.trim()}>
                 {task.description?.trim() ? task.description : (
-                  <span className="text-muted-foreground italic">暂无描述</span>
+                  <span className="text-muted-foreground italic">{t('task.noDescription')}</span>
                 )}
               </div>
             )}
           </div>
+
+          <TaskSubtasksSection
+            taskId={task.id}
+            taskCompleted={task.completed}
+            taskSubtasks={task.subtasks}
+            editingSubtasks={subtasks}
+            isEditing={isEditing}
+            onEditingSubtasksChange={setSubtasks}
+            onQuickUpdateSubtasks={handleQuickUpdateSubtasks}
+          />
 
           <TaskAttachmentsSection
             taskId={task.id}
@@ -403,8 +685,12 @@ export default function TaskDetail() {
             isEditing={isEditing}
             onAttachmentsChange={setAttachments}
             onFilesAdded={(newFiles) => {
-              console.log('[TaskDetail] 新上传的附件:', newFiles.map(file => file.path || file.name));
-              setNewlyAddedAttachments(previous => [...previous, ...newFiles]);
+              console.log('[TaskDetail] New attachments:', newFiles.map(file => file.path || file.name));
+              setNewlyAddedAttachments(previous => {
+                const next = [...previous, ...newFiles];
+                newlyAddedAttachmentsRef.current = next;
+                return next;
+              });
             }}
           />
         </Surface>
@@ -413,13 +699,13 @@ export default function TaskDetail() {
         <div className="lg:col-span-1 space-y-3">
           {/* 详情模块 */}
           <Surface className="bg-card border border-border rounded-lg p-3 space-y-3">
-            <h3 className="task-detail-section-heading flex items-center gap-2 font-semibold text-foreground"><Info className="h-4 w-4 text-muted-foreground" />详情</h3>
+            <h3 className="task-detail-section-heading flex items-center gap-2 font-semibold text-foreground"><Info className="h-4 w-4 text-muted-foreground" />{t('task.detailsHeading')}</h3>
             
             {/* 优先级 */}
             <div className="flex items-center justify-between">
               <div className="flex items-center text-sm text-foreground">
                 <Flag className="w-4 h-4 mr-2 text-muted-foreground" />
-                <span>优先级</span>
+                <span>{t('task.priorityLabel')}</span>
               </div>
               {isEditing ? (
                 <div className="flex space-x-1 w-3/5">
@@ -428,14 +714,14 @@ export default function TaskDetail() {
                       key={p}
                       type="button"
                       onClick={() => setPriority(p)}
-                      className={`flex-1 px-2 py-1 rounded-md border text-xs font-medium transition-colors ${priority === p ? getPriorityColor(p) : 'border-border bg-background text-muted-foreground hover:bg-muted'}`}>
-                      {getPriorityLabel(p).charAt(0)}
+                      className={`flex-1 px-2 py-1 rounded-md border text-xs font-medium transition-colors ${priority === p ? getPriorityBadgeClass(p) : 'border-border bg-background text-muted-foreground hover:bg-muted'}`}>
+                      {getPriorityLabel(p, 'short')}
                     </button>
                   ))}
                 </div>
               ) : (
-                <div className={`inline-flex px-3 py-1 rounded-full border text-sm font-medium ${getPriorityColor(task.priority)}`}>
-                  {getPriorityLabel(task.priority)}
+                <div className={`inline-flex px-3 py-1 rounded-full border text-sm font-medium ${getPriorityBadgeClass(task.priority)}`}>
+                  {getPriorityLabel(task.priority, 'full')}
                 </div>
               )}
             </div>
@@ -444,14 +730,14 @@ export default function TaskDetail() {
             <div className="task-detail-due-row task-detail-field-row flex items-center justify-between gap-3">
               <div className="flex shrink-0 items-center text-sm text-foreground">
                 <Calendar className="w-4 h-4 mr-2 text-muted-foreground" />
-                <span>截止日期</span>
+                <span>{t('task.dueDateLabel')}</span>
               </div>
               {isEditing ? (
                 <div className="task-detail-field-control">
                   <button
                     type="button"
                     ref={dateButtonRef}
-                    aria-label="设置截止日期"
+                    aria-label={t('task.setDueDate')}
                     aria-haspopup="dialog"
                     aria-expanded={showDatePicker}
                     aria-controls={showDatePicker ? datePickerId : undefined}
@@ -459,9 +745,9 @@ export default function TaskDetail() {
                     className="task-detail-date-trigger task-detail-field-trigger px-3 py-2 text-sm bg-background border border-border rounded-lg hover:bg-muted text-right"
                   >
                     {dueDate ? (() => {
-                      const date = new Date(dueDate);
-                      return isNaN(date.getTime()) ? '设置日期' : date.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-                    })() : '设置日期'}
+                      const date = parseDueDate(dueDate)?.date ?? new Date(dueDate);
+                      return isNaN(date.getTime()) ? t('task.setDate') : formatShortDateTime(date, resolvedLanguage);
+                    })() : t('task.setDate')}
                   </button>
                   
                   <DueDateDialog open={showDatePicker} id={datePickerId} value={dueDate} returnFocus={dateButtonRef}
@@ -473,7 +759,7 @@ export default function TaskDetail() {
                 <div className="text-right">
                   {task.dueDate ? (
                     <div className="space-y-0.5">
-                      <div className="text-sm font-medium text-foreground">{new Date(task.dueDate).toLocaleDateString()}</div>
+                      <div className="text-sm font-medium text-foreground">{formatLocalizedDate(parseDueDate(task.dueDate)?.date ?? new Date(task.dueDate), resolvedLanguage)}</div>
                       {!task.completed && (
                         <div className={`text-sm ${getDateColor(task.dueDate)}`}>
                           {formatDate(task.dueDate)}
@@ -481,7 +767,7 @@ export default function TaskDetail() {
                       )}
                     </div>
                   ) : (
-                    <span className="text-sm text-muted-foreground italic">未设置</span>
+                    <span className="text-sm text-muted-foreground italic">{t('task.dueNotSet')}</span>
                   )}
                 </div>
               )}
@@ -491,7 +777,7 @@ export default function TaskDetail() {
             <div className="task-detail-field-row flex items-center justify-between gap-3">
               <div className="flex items-center text-sm text-foreground">
                 <Repeat className="w-4 h-4 mr-2 text-muted-foreground" />
-                <span>重复</span>
+                <span>{t('task.repeatLabel')}</span>
               </div>
               {isEditing ? (
                 <div className="task-detail-field-control">
@@ -508,7 +794,7 @@ export default function TaskDetail() {
                       {formatRecurrenceText(task.recurrence)}
                     </span>
                   ) : (
-                    <span className="text-sm text-muted-foreground italic">不重复</span>
+                    <span className="text-sm text-muted-foreground italic">{t('task.noRepeat')}</span>
                   )}
                 </div>
               )}
@@ -518,13 +804,13 @@ export default function TaskDetail() {
             <div className="flex items-center justify-between">
               <div className="flex items-center text-sm text-foreground">
                 <Clock className="w-4 h-4 mr-2 text-muted-foreground" />
-                <span>创建时间</span>
+                <span>{t('task.createdAtLabel')}</span>
               </div>
               <div className="text-sm text-muted-foreground">
                 {task.createdAt ? (() => {
                   const date = new Date(task.createdAt);
-                  return isNaN(date.getTime()) ? '日期格式错误' : date.toLocaleString();
-                })() : '未知'}
+                  return isNaN(date.getTime()) ? t('task.invalidDate') : formatLocalizedDateTime(date, resolvedLanguage);
+                })() : t('common.unknown')}
               </div>
             </div>
 
@@ -533,12 +819,12 @@ export default function TaskDetail() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center text-sm text-foreground">
                   <Clock12 className="w-4 h-4 mr-2 text-muted-foreground" />
-                  <span>更新时间</span>
+                  <span>{t('task.updatedAtLabel')}</span>
                 </div>
                 <div className="text-sm text-muted-foreground">
                   {(() => {
                     const date = new Date(task.updatedAt);
-                    return isNaN(date.getTime()) ? '日期格式错误' : date.toLocaleString();
+                    return isNaN(date.getTime()) ? t('task.invalidDate') : formatLocalizedDateTime(date, resolvedLanguage);
                   })()}
                 </div>
               </div>
@@ -547,7 +833,7 @@ export default function TaskDetail() {
 
           {/* 状态模块 - 移到下面 */}
           <Surface className="bg-card border border-border rounded-lg p-3">
-            <label className="block text-sm font-medium text-muted-foreground mb-3">状态</label>
+            <label className="block text-sm font-medium text-muted-foreground mb-3">{t('task.statusLabel')}</label>
             <button
               onClick={handleToggleComplete}
               className={`w-full flex items-center justify-center space-x-2 px-3 py-2 rounded-lg transition-colors font-medium text-sm ${
@@ -557,11 +843,41 @@ export default function TaskDetail() {
               }`}
             >
               {task.completed ? <CheckCircle className="w-4 h-4" /> : <Circle className="w-4 h-4" />}
-              <span>{task.completed ? '已完成' : '标记为完成'}</span>
+              <span>{task.completed ? t('task.completedStatus') : t('task.markAsComplete')}</span>
             </button>
           </Surface>
         </div>
       </div>
+
+      {/* Unsaved Changes Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={showUnsavedDialog}
+        title={t('task.unsavedTitle')}
+        description={t('task.unsavedDescription')}
+        onClose={closeUnsavedDialog}
+        actions={[
+          {
+            label: t('task.continueEditing'),
+            variant: 'secondary',
+            onClick: closeUnsavedDialog,
+            disabled: isSaving || isDiscarding,
+          },
+          {
+            label: t('task.discardChanges'),
+            variant: 'danger',
+            onClick: () => void handleDiscardAndLeave(),
+            disabled: isSaving,
+            loading: isDiscarding,
+          },
+          {
+            label: t('task.saveAndLeave'),
+            variant: 'primary',
+            onClick: () => void handleSaveAndLeave(),
+            disabled: isDiscarding,
+            loading: isSaving,
+          },
+        ]}
+      />
 
       {/* Delete Confirmation Dialog */}
       <DeleteConfirmDialog

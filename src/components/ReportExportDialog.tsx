@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import React, { useState } from 'react';
 import { Calendar, FileDown, Clock, X, CheckCircle } from '../ui/icons';
 import { useTaskStore } from '../store/taskStore';
@@ -8,6 +9,7 @@ import {
   getMonthRange,
   type ReportOptions 
 } from '../utils/reportGenerator';
+import { toLocalDateKey } from '../utils/dueDate';
 import { isTauri } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeTextFile } from '@tauri-apps/plugin-fs';
@@ -21,6 +23,7 @@ interface ReportExportDialogProps {
 }
 
 export default function ReportExportDialog({ isOpen, onClose }: ReportExportDialogProps) {
+  const { resolvedLanguage, t } = useI18n();
   const { tasks } = useTaskStore();
   const [reportType, setReportType] = useState<'week' | 'month'>('week');
   const [customRange, setCustomRange] = useState(false);
@@ -43,7 +46,7 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
       let dateRange;
       if (customRange) {
         if (!startDate || !endDate) {
-          toast.error('请选择完整的时间范围');
+          toast.error(t('dialog.reportSelectRangeError'));
           return;
         }
         dateRange = {
@@ -62,13 +65,12 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
       };
 
       // 分析数据并生成报告
-      const reportData = analyzeTasksForReport(tasks, reportOptions);
-      const markdownContent = generateReportMarkdown(reportData, reportOptions);
+      const reportData = analyzeTasksForReport(tasks, reportOptions, resolvedLanguage);
+      const markdownContent = generateReportMarkdown(reportData, reportOptions, resolvedLanguage);
 
       // 生成文件名和内容
-      const formatDate = (date: Date) => date.toISOString().slice(0, 10);
-      const periodText = reportType === 'week' ? '周报' : '月报';
-      const fileName = `事半SemiDone_${periodText}_${formatDate(dateRange.start)}_${formatDate(dateRange.end)}.md`;
+      const periodText = t(reportType === 'week' ? 'dialog.reportPeriodWeek' : 'dialog.reportPeriodMonth');
+      const fileName = `${t('dialog.reportFilePrefix')}_${periodText}_${toLocalDateKey(dateRange.start)}_${toLocalDateKey(dateRange.end)}.md`;
 
       if (isTauri()) {
         const filePath = await save({
@@ -102,8 +104,8 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
       }
       setTimeout(() => onClose(), 300);
     } catch (error) {
-      console.error('导出报告失败:', error);
-      toast.error('导出失败，请重试');
+      console.error('Report export failed:', error);
+      toast.error(t('dialog.reportExportFailed'));
     } finally {
       setExporting(false);
     }
@@ -121,7 +123,7 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
       ...options
     };
 
-    return analyzeTasksForReport(tasks, reportOptions);
+    return analyzeTasksForReport(tasks, reportOptions, resolvedLanguage);
   };
 
   const previewStats = getPreviewStats();
@@ -137,11 +139,11 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
         <div className="flex items-center justify-between p-6 border-b border-border">
           <div className="flex items-center gap-2">
             <FileDown className="w-5 h-5 text-primary" />
-            <h2 id="report-export-title" className="text-xl font-semibold text-foreground">导出周/月报</h2>
+            <h2 id="report-export-title" className="text-xl font-semibold text-foreground">{t('dialog.reportTitle')}</h2>
           </div>
           <button
             onClick={onClose}
-            aria-label="关闭记录导出弹窗"
+            aria-label={t('dialog.reportCloseAria')}
             className="dialog-close-button hover:bg-accent"
           >
             <X className="w-5 h-5" />
@@ -151,7 +153,7 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
         <div className="p-6 space-y-6">
           {/* 报告类型选择 */}
           <div>
-            <label className="block text-sm font-medium text-foreground mb-3">报告类型</label>
+            <label className="block text-sm font-medium text-foreground mb-3">{t('dialog.reportTypeLabel')}</label>
             <div className="grid grid-cols-2 gap-3">
               <button
                 onClick={() => setReportType('week')}
@@ -162,7 +164,7 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
                 }`}
               >
                 <Calendar className="w-4 h-4" />
-                <span className="font-medium">周报</span>
+                <span className="font-medium">{t('dialog.reportWeekly')}</span>
               </button>
               <button
                 onClick={() => setReportType('month')}
@@ -173,7 +175,7 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
                 }`}
               >
                 <Clock className="w-4 h-4" />
-                <span className="font-medium">月报</span>
+                <span className="font-medium">{t('dialog.reportMonthly')}</span>
               </button>
             </div>
           </div>
@@ -181,7 +183,7 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
           {/* 时间范围设置 */}
           <div>
             <div className="flex items-center justify-between mb-3">
-              <label className="text-sm font-medium text-foreground">时间范围</label>
+              <label className="text-sm font-medium text-foreground">{t('dialog.reportRangeLabel')}</label>
               <label className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
@@ -189,25 +191,27 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
                   onChange={(e) => setCustomRange(e.target.checked)}
                   className="rounded border-border"
                 />
-                自定义范围
+                {t('dialog.reportCustomRange')}
               </label>
             </div>
             
             {customRange ? (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-muted-foreground mb-1">开始日期</label>
+                  <label className="block text-xs text-muted-foreground mb-1">{t('dialog.reportStartDate')}</label>
                   <input
                     type="date"
+                    aria-label={t('dialog.reportStartDate')}
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
                     className="w-full p-2 border border-border rounded-lg bg-background"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-muted-foreground mb-1">结束日期</label>
+                  <label className="block text-xs text-muted-foreground mb-1">{t('dialog.reportEndDate')}</label>
                   <input
                     type="date"
+                    aria-label={t('dialog.reportEndDate')}
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
                     className="w-full p-2 border border-border rounded-lg bg-background"
@@ -217,8 +221,8 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
             ) : (
               <div className="p-3 bg-accent/50 rounded-lg text-sm text-muted-foreground">
                 {reportType === 'week' 
-                  ? `本周 (${getWeekRange().start.toLocaleDateString('zh-CN')} - ${getWeekRange().end.toLocaleDateString('zh-CN')})` 
-                  : `本月 (${getMonthRange().start.toLocaleDateString('zh-CN')} - ${getMonthRange().end.toLocaleDateString('zh-CN')})`
+                  ? t('dialog.reportThisWeek', { start: getWeekRange().start.toLocaleDateString(resolvedLanguage), end: getWeekRange().end.toLocaleDateString(resolvedLanguage) })
+                  : t('dialog.reportThisMonth', { start: getMonthRange().start.toLocaleDateString(resolvedLanguage), end: getMonthRange().end.toLocaleDateString(resolvedLanguage) })
                 }
               </div>
             )}
@@ -226,7 +230,7 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
 
           {/* 内容选项 */}
           <div>
-            <label className="block text-sm font-medium text-foreground mb-3">包含内容</label>
+            <label className="block text-sm font-medium text-foreground mb-3">{t('dialog.reportIncludeLabel')}</label>
             <div className="space-y-2">
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -236,7 +240,7 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
                   className="rounded border-border"
                 />
                 <CheckCircle className="w-4 h-4 text-green-500" />
-                已完成任务
+                {t('dialog.reportIncludeCompleted')}
               </label>
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -246,7 +250,7 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
                   className="rounded border-border"
                 />
                 <Clock className="w-4 h-4 text-blue-500" />
-                待完成任务
+                {t('dialog.reportIncludePending')}
               </label>
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -256,7 +260,7 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
                   className="rounded border-border"
                 />
                 <X className="w-4 h-4 text-red-500" />
-                逾期任务
+                {t('dialog.reportIncludeOverdue')}
               </label>
             </div>
           </div>
@@ -265,25 +269,25 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
           <div className="bg-accent/30 rounded-lg p-4">
             <h3 className="text-sm font-medium text-foreground mb-3 flex items-center gap-2">
               <FileDown className="w-4 h-4" />
-              报告预览
+              {t('dialog.reportPreviewTitle')}
             </h3>
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div className="flex justify-between">
-                <span className="text-muted-foreground">总任务数:</span>
+                <span className="text-muted-foreground">{t('dialog.reportTotalTasks')}</span>
                 <span className="font-medium">{previewStats.summary.totalTasks}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">完成率:</span>
+                <span className="text-muted-foreground">{t('dialog.reportCompletionRate')}</span>
                 <span className="font-medium text-green-600">
                   {(previewStats.summary.completionRate * 100).toFixed(1)}%
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">已完成:</span>
+                <span className="text-muted-foreground">{t('dialog.reportCompleted')}</span>
                 <span className="font-medium text-green-600">{previewStats.summary.completedTasks}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">逾期任务:</span>
+                <span className="text-muted-foreground">{t('dialog.reportOverdue')}</span>
                 <span className="font-medium text-red-600">{previewStats.summary.overdueTasks}</span>
               </div>
             </div>
@@ -295,7 +299,7 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
             onClick={onClose}
             className="px-4 py-2 text-muted-foreground hover:text-foreground transition-colors"
           >
-            取消
+            {t('common.cancel')}
           </button>
           <button
             onClick={handleExport}
@@ -303,7 +307,7 @@ export default function ReportExportDialog({ isOpen, onClose }: ReportExportDial
             className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             <FileDown className="w-4 h-4" />
-            {exporting ? '导出中...' : '导出报告'}
+            {exporting ? t('common.exporting') : t('dialog.reportExportBtn')}
           </button>
         </div>
       </Surface>

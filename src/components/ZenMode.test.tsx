@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api/tauri';
 import { useSettingsStore } from '../store/settingsStore';
@@ -11,6 +11,7 @@ import type { Task } from '../types';
 import { DEFAULT_ZEN_MODE_SETTINGS } from '../utils/zenModeSettings';
 import ZenMode from './ZenMode';
 import { normalizeGlassPresetSettings } from '../utils/liquidGlassSettings';
+import * as nativeZen from './useNativeZenPanel';
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
@@ -25,7 +26,7 @@ beforeEach(async () => {
   localStorage.clear();
   await api.settings.updateSettings(useSettingsStore.getState().settings);
   useSettingsStore.setState((state) => ({ settings: {
-    ...state.settings, theme: 'dark', animationsEnabled: true, zenMode: { ...DEFAULT_ZEN_MODE_SETTINGS, enabled: true, active: true },
+    ...state.settings, language: 'zh-CN', theme: 'dark', animationsEnabled: true, zenMode: { ...DEFAULT_ZEN_MODE_SETTINGS, enabled: true, active: true },
   } }));
   useTaskStore.setState({
     tasks: [], filter: 'completed', searchQuery: '不匹配的搜索', loading: false,
@@ -38,6 +39,43 @@ beforeEach(async () => {
 afterEach(() => { cleanup(); document.getElementById('zen-typography-styles')?.remove(); document.getElementById('zen-panel-material-css')?.remove(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('Zen mode', () => {
+  it('switches the native Zen panel to the shared subtask popover and restores it after Escape', async () => {
+    const panel = vi.spyOn(nativeZen, 'useNativeZenPanel');
+    localStorage.setItem('windows-todo-tasks', JSON.stringify([{
+      ...pending,
+      subtasks: [{ id: 'check', title: '核对图表', completed: false, order: 0 }],
+    }]));
+    render(<ZenMode onClose={vi.fn()} />);
+    await screen.findByRole('button', { name: /0\/1/ });
+    const [state, paused, onAction] = panel.mock.lastCall!;
+    expect(paused).toBe(false);
+    expect(state.tasks[0].subtasks).toMatchObject({ caption: '0/1' });
+
+    act(() => onAction({ action: 'subtasks', taskId: pending.id }));
+    const subtask = screen.getByRole('checkbox', { name: '完成子任务：核对图表' });
+    expect(panel.mock.lastCall?.[1]).toBe(true);
+    fireEvent.keyDown(subtask, { key: 'Escape' });
+    expect(panel.mock.lastCall?.[1]).toBe(false);
+    expect(useSettingsStore.getState().settings.zenMode?.active).toBe(true);
+  });
+
+  it('hot-switches the toolbar, recurring marker, subtask capsule, and empty state to English', async () => {
+    localStorage.setItem('windows-todo-tasks', JSON.stringify([{
+      ...pending, title: 'Review results', recurrence: { type: 'day', interval: 1 },
+      subtasks: [{ id: 'check', title: 'Check the chart', completed: true, order: 0 }],
+    }]));
+    const view = render(<ZenMode onClose={vi.fn()} />);
+    await screen.findByText('Review results');
+    act(() => useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'en-US' } })));
+    expect(screen.getByText('SemiDone')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Return to full mode' })).toHaveAttribute('title', 'Exit Zen Mode (Esc)');
+    expect(screen.getByRole('checkbox', { name: 'Complete: Review results' })).toBeVisible();
+    expect(screen.getByRole('img', { name: 'Recurring task' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Subtasks 1/1' })).toHaveAttribute('title', 'Subtasks completed: 1/1');
+    expect(view.container.innerHTML).not.toMatch(/\p{Script=Han}/u);
+    act(() => useTaskStore.setState({ tasks: [] }));
+    expect(screen.getByText('No pending tasks')).toBeVisible();
+  });
   it('orders by creation newest first independently of full-mode sorting and marks recurring titles', async () => {
     useTaskStore.setState({ sortConfig: { field: 'priority', order: 'asc' } });
     localStorage.setItem('windows-todo-tasks', JSON.stringify([
@@ -63,7 +101,7 @@ describe('Zen mode', () => {
     expect(saved.filter(task => task.completed)).toHaveLength(1);
     expect(saved.filter(task => !task.completed && task.recurrence)).toHaveLength(1);
   });
-  it('adapts its configuration panel to glass live without changing the transparent task window', async () => {
+  it('keeps its configuration panel solid across glass settings while preserving the transparent task window', async () => {
     const css = document.createElement('style'); css.id = 'zen-panel-material-css';
     css.textContent = ['zenMode.css', 'workspace.css', 'ui.css', 'liquidGlassSurfaces.css'].map(file => readFileSync(resolve('src/styles', file), 'utf8')).join('\n');
     document.head.append(css);
@@ -76,15 +114,10 @@ describe('Zen mode', () => {
     for (const preset of ['standard', 'extreme'] as const) {
       for (const enabled of [true, false, true]) {
         act(() => useSettingsStore.setState(state => ({ settings: { ...state.settings, liquidGlass: normalizeGlassPresetSettings({ preset, enabled }) } })));
-        expect(panel).toHaveAttribute('data-material', enabled ? 'glass' : 'solid');
-        const filter = (panel as HTMLElement).style.getPropertyValue('--surface-filter');
-        if (enabled) {
-          expect(panel).toHaveAttribute('data-glass-renderer', 'rdev');
-          expect(panel.querySelector('.glass__warp')).toBeInTheDocument();
-        } else {
-          expect(filter).toBe('none');
-          expect(getComputedStyle(panel).getPropertyValue('backdrop-filter')).toBe('none');
-        }
+        expect(panel).toHaveAttribute('data-material', 'solid');
+        expect(panel).not.toHaveAttribute('data-glass-renderer');
+        expect(panel.querySelector('.rdev-glass-layer')).not.toBeInTheDocument();
+        expect(getComputedStyle(panel).getPropertyValue('backdrop-filter')).toBe('none');
         expect(getComputedStyle(panel).position).toBe('absolute');
         expect(getComputedStyle(panel).overflow).toBe('hidden');
         expect(getComputedStyle(panel.querySelector('.zen-appearance-scroll')!).overflowY).toBe('auto');
@@ -95,6 +128,55 @@ describe('Zen mode', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: '收起配置' }));
     expect(screen.getByRole('button', { name: 'Zen 模式配置' })).toHaveFocus();
+  });
+  it('expands a long final-row popover inside the Zen scroller and closes on outside click or window blur', async () => {
+    useSettingsStore.setState(state => ({ settings: {
+      ...state.settings, liquidGlass: normalizeGlassPresetSettings({ preset: 'extreme', enabled: true }),
+    } }));
+    localStorage.setItem('windows-todo-tasks', JSON.stringify([
+      pending,
+      {
+        ...pending, id: 'last', title: '最后一项', createdAt: '2026-10-19T08:00:00Z',
+        subtasks: Array.from({ length: 20 }, (_, order) => ({
+          id: String(order), title: `子步骤 ${order + 1}`, order, completed: false,
+        })),
+      },
+    ]));
+    const css = document.createElement('style'); css.id = 'zen-panel-material-css';
+    css.textContent = ['zenMode.css', 'ui.css', 'liquidGlassSurfaces.css'].map(file => readFileSync(resolve('src/styles', file), 'utf8')).join('\n');
+    document.head.append(css);
+    render(<ZenMode onClose={vi.fn()} />);
+    const pill = await screen.findByRole('button', { name: /0\/20/ });
+    const list = screen.getByRole('main');
+    fireEvent.click(pill);
+    const dialog = screen.getByRole('dialog', { name: '最后一项 子任务' });
+    const surface = dialog.querySelector('.ui-surface')!;
+    expect(list).not.toContainElement(dialog);
+    expect(pill.closest('li')).not.toContainElement(dialog);
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(surface).toHaveAttribute('data-material', 'solid');
+    expect(dialog.querySelector('.rdev-glass-layer')).not.toBeInTheDocument();
+    expect(getComputedStyle(surface).getPropertyValue('backdrop-filter')).toBe('none');
+    expect(getComputedStyle(dialog).position).toBe('fixed');
+    const subtaskList = within(dialog).getByRole('list');
+    expect(subtaskList).toHaveClass('max-h-60');
+    expect(subtaskList).toHaveClass('overflow-y-auto');
+    fireEvent.scroll(subtaskList, { target: { scrollTop: 200 } });
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByText('子步骤 20')).toBeVisible();
+    fireEvent.click(within(dialog).getByText('子步骤 20'));
+    expect(within(dialog).getByRole('checkbox', { name: '完成子任务：子步骤 20' })).not.toBeChecked();
+
+    fireEvent.click(dialog.parentElement!);
+    expect(dialog).not.toBeInTheDocument();
+    fireEvent.click(pill);
+    expect(screen.getByRole('dialog', { name: '最后一项 子任务' })).toBeInTheDocument();
+    fireEvent.scroll(list, { target: { scrollTop: 120 } });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(pill);
+    fireEvent(window, new Event('blur'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(pill).toHaveAttribute('aria-expanded', 'false');
   });
   it('shows all pending titles independently of full-mode filters and persists completion', async () => {
     render(<ZenMode onClose={vi.fn()} />);
@@ -240,8 +322,78 @@ describe('Zen mode', () => {
       expect(getComputedStyle(preview)[property]).toBe(getComputedStyle(actual)[property]);
     }
     expect(document.querySelector('.zen-preview .zen-task-toggle svg rect')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
+    fireEvent.click(screen.getByRole('button', { name: '重置' }));
     await waitFor(() => expect(useSettingsStore.getState().settings.zenMode)
-      .toMatchObject({ active: true, enabled: true, fontSize: 15 }));
+      .toMatchObject({ active: true, enabled: true, fontSize: 15, rowOpacity: 8 }));
+  });
+
+  it('opens subtask popover from enlarged Zen subtask pill without extra icon, reorders on toggle, and Esc closes only popover without exiting Zen', async () => {
+    localStorage.setItem('windows-todo-tasks', JSON.stringify([
+      {
+        ...pending,
+        id: 'with-sub',
+        title: '带子任务条目',
+        createdAt: '2026-10-21T08:00:00Z',
+        subtasks: [
+          { id: 's1', title: '子步骤 1', completed: false, order: 0 },
+          { id: 's2', title: '子步骤 2', completed: false, order: 1 },
+          { id: 's3', title: '子步骤 3', completed: true, order: 2 },
+        ],
+      },
+      {
+        ...pending,
+        id: 'all-sub-done',
+        title: '子任务全完成条目',
+        createdAt: '2026-10-20T09:00:00Z',
+        subtasks: [{ id: 's4', title: '子步骤 4', completed: true, order: 0 }],
+      },
+      { ...pending, id: 'plain', title: '无子任务条目', createdAt: '2026-10-19T08:00:00Z' },
+    ]));
+
+    const view = render(<ZenMode onClose={vi.fn()} />);
+    await screen.findByText('带子任务条目');
+
+    const badges = view.container.querySelectorAll('.zen-task-subtasks');
+    expect(badges).toHaveLength(2);
+    expect(badges[0].tagName).toBe('BUTTON');
+    expect(badges[0]).toHaveTextContent('1/3');
+    expect(badges[0].querySelector('svg')).toBeNull(); // No extra icon inside Zen pill
+    expect(badges[0]).not.toHaveClass('is-complete');
+    expect(badges[1]).toHaveTextContent('1/1');
+    expect(badges[1]).toHaveClass('is-complete');
+    expect(screen.queryByText('子步骤 1')).not.toBeInTheDocument();
+
+    // Open popover by clicking the Zen subtask pill
+    fireEvent.click(badges[0]);
+    const dialog = screen.getByRole('dialog', { name: '带子任务条目 子任务' });
+    expect(dialog).toBeVisible();
+
+    // Checking "子步骤 1" moves it to the end and persists
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '完成子任务：子步骤 1' }));
+    await waitFor(async () => {
+      const saved = (await api.tasks.getTasks()).data!.find((t) => t.id === 'with-sub');
+      expect(saved?.subtasks?.map((s) => [s.id, s.completed, s.order])).toEqual([
+        ['s2', false, 0],
+        ['s3', true, 1],
+        ['s1', true, 2],
+      ]);
+    });
+    expect(badges[0]).toHaveTextContent('2/3');
+
+    // Unchecking "子步骤 3" moves it to the top and persists
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '取消完成子任务：子步骤 3' }));
+    await waitFor(async () => {
+      const saved = (await api.tasks.getTasks()).data!.find((t) => t.id === 'with-sub');
+      expect(saved?.subtasks?.map((s) => [s.id, s.completed, s.order])).toEqual([
+        ['s3', false, 0],
+        ['s2', false, 1],
+        ['s1', true, 2],
+      ]);
+    });
+
+    // Pressing Esc closes only the subtask popover and keeps Zen mode active
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: '带子任务条目 子任务' })).not.toBeInTheDocument();
+    expect(useSettingsStore.getState().settings.zenMode?.active).toBe(true);
   });
 });

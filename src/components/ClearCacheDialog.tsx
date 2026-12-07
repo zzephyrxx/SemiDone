@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import React, { useState } from 'react';
 import { X, AlertTriangle, Trash2 } from '../ui/icons';
 import { useDialogMotion } from '../ui/useDialogMotion';
@@ -10,15 +11,16 @@ interface ClearCacheDialogProps {
 }
 
 export default function ClearCacheDialog({ isOpen, onClose, onConfirm }: ClearCacheDialogProps) {
+  const { t } = useI18n();
   const [confirmText, setConfirmText] = useState('');
   const [isClearing, setIsClearing] = useState(false);
-  const CONFIRM_PHRASE = '确认清除所有记录';
+  const confirmPhrase = t('dialog.clearPhrase');
 
   const { root, present } = useDialogMotion(isOpen);
   if (!present) return null;
 
   const handleConfirm = async () => {
-    if (confirmText !== CONFIRM_PHRASE) return;
+    if (confirmText !== confirmPhrase) return;
     
     setIsClearing(true);
     try {
@@ -39,7 +41,7 @@ export default function ClearCacheDialog({ isOpen, onClose, onConfirm }: ClearCa
     }
   };
 
-  const isConfirmValid = confirmText === CONFIRM_PHRASE;
+  const isConfirmValid = confirmText === confirmPhrase;
 
   return (
     <div ref={root} className="fixed inset-0 z-50">
@@ -64,12 +66,12 @@ export default function ClearCacheDialog({ isOpen, onClose, onConfirm }: ClearCa
               <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
                 <AlertTriangle className="w-5 h-5 text-red-600" />
               </div>
-              <h2 id="clear-cache-title" className="text-xl font-semibold text-foreground">清除缓存</h2>
+              <h2 id="clear-cache-title" className="text-xl font-semibold text-foreground">{t('dialog.clearTitle')}</h2>
             </div>
             <button
               onClick={handleClose}
               disabled={isClearing}
-              aria-label="关闭数据清除弹窗"
+              aria-label={t('dialog.clearCloseAria')}
               className="dialog-close-button text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-50"
             >
               <X className="w-5 h-5" />
@@ -84,10 +86,10 @@ export default function ClearCacheDialog({ isOpen, onClose, onConfirm }: ClearCa
                 <AlertTriangle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
                 <div className="flex-1">
                   <h3 className="text-sm font-semibold text-red-900 mb-1">
-                    危险操作警告
+                    {t('dialog.clearWarningTitle')}
                   </h3>
                   <p className="text-sm text-red-800">
-                    此操作将<strong>永久删除</strong>所有待办待办、设置和数据，且<strong>无法恢复</strong>！
+                    {t('dialog.clearWarningLead')}<strong>{t('dialog.clearWarningPermanent')}</strong>{t('dialog.clearWarningMiddle')}<strong>{t('dialog.clearWarningIrreversible')}</strong>{t('dialog.clearWarningEnd')}
                   </p>
                 </div>
               </div>
@@ -96,28 +98,28 @@ export default function ClearCacheDialog({ isOpen, onClose, onConfirm }: ClearCa
             {/* Confirmation Input */}
             <div>
               <label className="block text-sm font-medium text-foreground mb-2">
-                请输入以下内容以确认操作：
+                {t('dialog.clearInputLabel')}
               </label>
               <div className="mb-2 px-3 py-2 bg-yellow-50 border border-yellow-200 rounded text-sm font-medium text-yellow-900 text-center">
-                {CONFIRM_PHRASE}
+                {confirmPhrase}
               </div>
               <input
                 type="text"
                 value={confirmText}
                 onChange={(e) => setConfirmText(e.target.value)}
-                placeholder="在此输入确认文字"
+                placeholder={t('dialog.clearPlaceholder')}
                 disabled={isClearing}
                 className="w-full px-3 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent text-foreground placeholder-muted-foreground disabled:opacity-50"
                 autoFocus
               />
               {confirmText && !isConfirmValid && (
                 <p className="text-xs text-red-600 mt-1">
-                  输入内容不匹配，请检查
+                  {t('dialog.clearMismatch')}
                 </p>
               )}
               {isConfirmValid && (
                 <p className="text-xs text-green-600 mt-1">
-                  ✓ 确认文字正确
+                  {t('dialog.clearMatched')}
                 </p>
               )}
             </div>
@@ -130,7 +132,7 @@ export default function ClearCacheDialog({ isOpen, onClose, onConfirm }: ClearCa
               disabled={isClearing}
               className="px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors disabled:opacity-50"
             >
-              取消
+              {t('common.cancel')}
             </button>
             <button
               onClick={handleConfirm}
@@ -140,12 +142,12 @@ export default function ClearCacheDialog({ isOpen, onClose, onConfirm }: ClearCa
               {isClearing ? (
                 <>
                   <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                  <span>清除中...</span>
+                  <span>{t('dialog.clearClearing')}</span>
                 </>
               ) : (
                 <>
                   <Trash2 className="w-4 h-4" />
-                  <span>确认清除</span>
+                  <span>{t('dialog.clearConfirm')}</span>
                 </>
               )}
             </button>

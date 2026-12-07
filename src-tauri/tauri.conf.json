@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "identifier": "com.tauri.windows-todo",
   "productName": "事半·SemiDone",
-  "version": "7.0.0",
+  "version": "8.0.0",
   "build": {
     "beforeDevCommand": "vite",
     "beforeBuildCommand": "npm run build",
@@ -33,6 +33,7 @@
             "core:path:default",
             "core:event:default",
             "core:window:default",
+            "core:window:allow-set-title",
             "core:window:allow-set-always-on-top",
             "core:window:allow-set-size",
             "core:window:allow-set-size-constraints",
@@ -58,7 +59,10 @@
                   "url": "https://github.com/zzephyrxx/SemiDone/releases/*"
                 },
                 {
-                  "url": "https://zzephyrxx.github.io/"
+                  "url": "https://semidone.zephyrxx.top"
+                },
+                {
+                  "url": "https://semidone.zephyrxx.top/*"
                 }
               ]
             },

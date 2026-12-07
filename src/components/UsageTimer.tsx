@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import NumberInput from './NumberInput';
 import { Surface } from '../ui/Surface';
 import React, { useEffect, useRef, useState } from 'react';
@@ -7,9 +8,14 @@ import { Overlay } from '../ui/Overlay';
 
 interface UsageTimerProps {
   onShowDetails?: () => void;
+  usageTrackingEnabled?: boolean;
 }
 
-export default function UsageTimer({ onShowDetails }: UsageTimerProps) {
+export default function UsageTimer({
+  onShowDetails,
+  usageTrackingEnabled = true,
+}: UsageTimerProps) {
+  const { t } = useI18n();
   const {
     stats,
     pomodoro,
@@ -25,7 +31,7 @@ export default function UsageTimer({ onShowDetails }: UsageTimerProps) {
   const settingsButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    loadUsageData();
+    void loadUsageData();
   }, [loadUsageData]);
 
   const getModeColor = () => {
@@ -37,30 +43,21 @@ export default function UsageTimer({ onShowDetails }: UsageTimerProps) {
     }
   };
 
-  const getModeText = () => {
-    switch (pomodoro.currentMode) {
-      case 'work': return '专注时间';
-      case 'break': return '短休息';
-      case 'longBreak': return '长休息';
-      default: return '待开始';
-    }
-  };
-
-
   return (
     <Surface className="usage-focus-card bg-background border border-border rounded-lg shadow-sm p-4">
       {/* 标题 */}
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
           <Timer className="w-5 h-5" />
-          番茄钟
+          {t('pomodoro.title')}
         </h2>
         
         {onShowDetails && (
           <button
             onClick={onShowDetails}
             className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-lg transition-colors"
-            title="查看详细统计"
+            title={t('usage.details')}
+            aria-label={t('usage.details')}
           >
             <BarChart3 className="w-4 h-4" />
           </button>
@@ -73,7 +70,7 @@ export default function UsageTimer({ onShowDetails }: UsageTimerProps) {
           <div className="pomodoro-display text-center">
             <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-medium border ${getModeColor()} mb-3`}>
               <Timer className="w-4 h-4" />
-              {getModeText()}
+              {t(`pomodoro.${pomodoro.currentMode}`)}
             </div>
             
             <div className="text-4xl font-mono font-bold text-foreground mb-2">
@@ -81,7 +78,7 @@ export default function UsageTimer({ onShowDetails }: UsageTimerProps) {
             </div>
             
             <div className="text-sm text-muted-foreground mb-4">
-              第 {pomodoro.cycle + 1} 个番茄钟
+              {t('pomodoro.cycle', { count: pomodoro.cycle + 1 })}
             </div>
 
             {/* 进度条 */}
@@ -112,12 +109,12 @@ export default function UsageTimer({ onShowDetails }: UsageTimerProps) {
               {pomodoro.isActive ? (
                 <>
                   <Pause className="w-4 h-4" />
-                  暂停
+                  {t('pomodoro.pause')}
                 </>
               ) : (
                 <>
                   <Play className="w-4 h-4" />
-                  开始
+                  {t('pomodoro.start')}
                 </>
               )}
             </button>
@@ -125,7 +122,8 @@ export default function UsageTimer({ onShowDetails }: UsageTimerProps) {
             <button
               onClick={resetPomodoro}
               className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-lg transition-colors"
-              title="重置"
+              title={t('common.reset')}
+              aria-label={t('common.reset')}
             >
               <RotateCcw className="w-4 h-4" />
             </button>
@@ -133,30 +131,32 @@ export default function UsageTimer({ onShowDetails }: UsageTimerProps) {
             <button
               ref={settingsButton}
               onClick={() => setShowSettings(!showSettings)}
-              aria-label="番茄钟设置"
+              aria-label={t('pomodoro.settings')}
               aria-haspopup="dialog"
               aria-expanded={showSettings}
               className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-lg transition-colors"
-              title="设置"
+              title={t('pomodoro.settings')}
             >
               <Settings className="w-4 h-4" />
             </button>
           </div>
 
           {/* 番茄钟统计 */}
-          <div className="pomodoro-summary grid grid-cols-2 gap-3 text-center text-sm">
+          <div className={`pomodoro-summary grid ${usageTrackingEnabled ? 'grid-cols-2' : 'grid-cols-1'} gap-3 text-center text-sm`}>
             <div className="p-2 bg-accent rounded-lg">
               <div className="font-semibold text-foreground">{pomodoro.cycle}</div>
-              <div className="text-muted-foreground">已完成</div>
+              <div className="text-muted-foreground">{t('pomodoro.completed')}</div>
             </div>
-            <div className="p-2 bg-accent rounded-lg">
-              <div className="font-semibold text-foreground">{formatMinutes(stats.today)}</div>
-              <div className="text-muted-foreground">今日专注</div>
-            </div>
+            {usageTrackingEnabled && (
+              <div className="p-2 bg-accent rounded-lg">
+                <div className="font-semibold text-foreground">{formatMinutes(stats.today)}</div>
+                <div className="text-muted-foreground">{t('pomodoro.focusToday')}</div>
+              </div>
+            )}
           </div>
         </div>
 
-      <Overlay label="番茄钟设置" open={showSettings} onClose={() => setShowSettings(false)} returnFocus={settingsButton}
+      <Overlay label={t('pomodoro.settings')} open={showSettings} onClose={() => setShowSettings(false)} returnFocus={settingsButton}
         dialogClassName="ui-overlay-dialog--pomodoro">
         <PomodoroSettings onClose={() => setShowSettings(false)} />
       </Overlay>
@@ -166,6 +166,7 @@ export default function UsageTimer({ onShowDetails }: UsageTimerProps) {
 
 // 番茄钟设置组件
 function PomodoroSettings({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
   const { pomodoro, updatePomodoroSettings } = useUsageStore();
   const [settings, setSettings] = useState({
     workDuration: pomodoro.workDuration,
@@ -182,10 +183,10 @@ function PomodoroSettings({ onClose }: { onClose: () => void }) {
   return (
     <div className="p-4">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="font-medium text-foreground">番茄钟设置</h3>
+        <h3 className="font-medium text-foreground">{t('pomodoro.settings')}</h3>
         <button
           onClick={onClose}
-          aria-label="关闭番茄钟设置"
+          aria-label={t('pomodoro.closeSettings')}
           className="dialog-close-button text-muted-foreground hover:text-foreground"
         >
           <X className="w-4 h-4" />
@@ -196,49 +197,49 @@ function PomodoroSettings({ onClose }: { onClose: () => void }) {
         <div className="pomodoro-settings-fields grid grid-cols-1 gap-3 [&>div]:min-w-0 [&_input]:min-w-0 [&_input]:w-full">
           <div>
             <label className="block text-sm font-medium text-foreground mb-1">
-              专注时长
+              {t('pomodoro.workDuration')}
             </label>
             <div className="flex items-center gap-2">
-              <NumberInput label="专注时长" min={1} max={60}
+              <NumberInput label={t('pomodoro.workDuration')} min={1} max={60}
                 value={settings.workDuration} onValueChange={value => setSettings({...settings, workDuration: Number(value)})}
                 className="flex-1" />
-              <span className="text-sm text-muted-foreground">分钟</span>
+              <span className="text-sm text-muted-foreground">{t('usage.minuteUnit')}</span>
             </div>
           </div>
 
           <div>
             <label className="block text-sm font-medium text-foreground mb-1">
-              短休息
+              {t('pomodoro.break')}
             </label>
             <div className="flex items-center gap-2">
-              <NumberInput label="短休息" min={1} max={30}
+              <NumberInput label={t('pomodoro.break')} min={1} max={30}
                 value={settings.breakDuration} onValueChange={value => setSettings({...settings, breakDuration: Number(value)})}
                 className="flex-1" />
-              <span className="text-sm text-muted-foreground">分钟</span>
+              <span className="text-sm text-muted-foreground">{t('usage.minuteUnit')}</span>
             </div>
           </div>
 
           <div>
             <label className="block text-sm font-medium text-foreground mb-1">
-              长休息
+              {t('pomodoro.longBreak')}
             </label>
             <div className="flex items-center gap-2">
-              <NumberInput label="长休息" min={1} max={60}
+              <NumberInput label={t('pomodoro.longBreak')} min={1} max={60}
                 value={settings.longBreakDuration} onValueChange={value => setSettings({...settings, longBreakDuration: Number(value)})}
                 className="flex-1" />
-              <span className="text-sm text-muted-foreground">分钟</span>
+              <span className="text-sm text-muted-foreground">{t('usage.minuteUnit')}</span>
             </div>
           </div>
 
           <div>
             <label className="block text-sm font-medium text-foreground mb-1">
-              长休息间隔
+              {t('pomodoro.longBreakInterval')}
             </label>
             <div className="flex items-center gap-2">
-              <NumberInput label="长休息间隔" min={2} max={10}
+              <NumberInput label={t('pomodoro.longBreakInterval')} min={2} max={10}
                 value={settings.cyclesBeforeLongBreak} onValueChange={value => setSettings({...settings, cyclesBeforeLongBreak: Number(value)})}
                 className="flex-1" />
-              <span className="text-sm text-muted-foreground">循环</span>
+              <span className="text-sm text-muted-foreground">{t('pomodoro.cycles')}</span>
             </div>
           </div>
         </div>
@@ -248,13 +249,13 @@ function PomodoroSettings({ onClose }: { onClose: () => void }) {
             onClick={onClose}
             className="px-3 py-1 text-sm text-muted-foreground hover:text-foreground"
           >
-            取消
+            {t('common.cancel')}
           </button>
           <button
             onClick={handleSave}
             className="px-3 py-1 text-sm bg-primary text-primary-foreground rounded hover:bg-primary/90"
           >
-            保存
+            {t('common.save')}
           </button>
         </div>
       </div>

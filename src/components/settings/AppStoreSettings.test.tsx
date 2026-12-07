@@ -7,6 +7,7 @@ vi.mock('../../platform/distribution', () => ({ isAppStore: true, privacyPolicyU
 import AboutSettingsSection from './AboutSettingsSection';
 import DataSettingsSection from './DataSettingsSection';
 import AppearanceSettingsSection from './AppearanceSettingsSection';
+import GeneralSettingsSection from './GeneralSettingsSection';
 import { useSettingsStore } from '../../store/settingsStore';
 
 afterEach(cleanup);
@@ -18,6 +19,7 @@ describe('App Store settings', () => {
     expect(check).not.toHaveBeenCalled();
     expect(screen.getByText('7.0.0')).toBeVisible();
     expect(screen.queryByText('作者')).not.toBeInTheDocument();
+    expect(screen.queryByText('官网')).not.toBeInTheDocument();
     expect(screen.queryByText('博客')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '打赏' })).not.toBeInTheDocument();
     expect(screen.queryByAltText('微信打赏码')).not.toBeInTheDocument();
@@ -30,8 +32,15 @@ describe('App Store settings', () => {
     const open = vi.fn();
     const change = vi.fn();
     const exportData = vi.fn();
-    render(<DataSettingsSection dataDir="/container/data" onOpenDirectory={open}
-      onChangeDirectory={change} onExport={exportData} onClear={vi.fn()} />);
+    render(
+      <DataSettingsSection
+        dataDir="/container/data"
+        onOpenDirectory={open}
+        onChangeDirectory={change}
+        onExport={exportData}
+        onClear={vi.fn()}
+      />,
+    );
     expect(screen.queryByRole('button', { name: '更改' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '打开数据目录' }));
     fireEvent.click(screen.getByRole('button', { name: '导出' }));
@@ -41,32 +50,65 @@ describe('App Store settings', () => {
   });
 
   it('keeps glass controls and floating mode without a transparent window switch', () => {
-    render(<AppearanceSettingsSection settings={useSettingsStore.getState().settings}
-      onThemeChange={vi.fn()} onLiquidGlassChange={vi.fn()} onToggleAutoStart={vi.fn()}
-      onTransparencyToggle={vi.fn()} onTransparencyLevelChange={vi.fn()} onToggleCapsuleMode={vi.fn()} />);
+    render(
+      <>
+        <GeneralSettingsSection
+          settings={useSettingsStore.getState().settings}
+          onToggleAutoStart={vi.fn()}
+          onToggleCapsuleMode={vi.fn()}
+        />
+        <AppearanceSettingsSection
+          settings={useSettingsStore.getState().settings}
+          onThemeChange={vi.fn()}
+          onLiquidGlassChange={vi.fn()}
+        />
+      </>,
+    );
     expect(screen.queryByRole('switch', { name: '透明模式' })).not.toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '液态玻璃' })).toBeVisible();
     expect(screen.getByRole('switch', { name: '悬浮球模式' })).toBeVisible();
   });
 
-  it('places the separate animation control before the floating mode switch', () => {
+  it('places the independent floating-ball animation control before the floating mode switch and keeps it enabled even when UI motion is off', () => {
     const change = vi.fn();
-    const settings = { ...useSettingsStore.getState().settings, useCapsuleMode: true, animationsEnabled: true, floatingBallAnimationEnabled: true };
-    const { rerender } = render(<AppearanceSettingsSection settings={settings}
-      onThemeChange={vi.fn()} onLiquidGlassChange={vi.fn()} onToggleAutoStart={vi.fn()}
-      onTransparencyToggle={vi.fn()} onTransparencyLevelChange={vi.fn()} onToggleCapsuleMode={vi.fn()}
-      onFloatingBallAnimationChange={change} />);
+    const settings = {
+      ...useSettingsStore.getState().settings,
+      useCapsuleMode: true,
+      animationsEnabled: true,
+      floatingBallAnimationEnabled: true,
+    };
+    const { rerender } = render(
+      <GeneralSettingsSection
+        settings={settings}
+        onToggleAutoStart={vi.fn()}
+        onToggleCapsuleMode={vi.fn()}
+        onFloatingBallAnimationChange={change}
+      />,
+    );
     const animation = screen.getByRole('button', { name: '悬浮球动效' });
-    expect(animation.compareDocumentPosition(screen.getByRole('switch', { name: '悬浮球模式' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      animation.compareDocumentPosition(screen.getByRole('switch', { name: '悬浮球模式' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     fireEvent.click(animation);
     expect(change).toHaveBeenCalledWith(false);
-    rerender(<AppearanceSettingsSection settings={{ ...settings, animationsEnabled: false }}
-      onThemeChange={vi.fn()} onLiquidGlassChange={vi.fn()} onToggleAutoStart={vi.fn()}
-      onTransparencyToggle={vi.fn()} onTransparencyLevelChange={vi.fn()} onToggleCapsuleMode={vi.fn()} />);
-    expect(screen.getByRole('button', { name: '悬浮球动效' })).toBeDisabled();
-    rerender(<AppearanceSettingsSection settings={{ ...settings, useCapsuleMode: false }}
-      onThemeChange={vi.fn()} onLiquidGlassChange={vi.fn()} onToggleAutoStart={vi.fn()}
-      onTransparencyToggle={vi.fn()} onTransparencyLevelChange={vi.fn()} onToggleCapsuleMode={vi.fn()} />);
+    rerender(
+      <GeneralSettingsSection
+        settings={{ ...settings, animationsEnabled: false }}
+        onToggleAutoStart={vi.fn()}
+        onToggleCapsuleMode={vi.fn()}
+        onFloatingBallAnimationChange={change}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '悬浮球动效' })).not.toBeDisabled();
+    expect(screen.queryByText(/动效需开启界面动效/)).not.toBeInTheDocument();
+    rerender(
+      <GeneralSettingsSection
+        settings={{ ...settings, useCapsuleMode: false }}
+        onToggleAutoStart={vi.fn()}
+        onToggleCapsuleMode={vi.fn()}
+      />,
+    );
     expect(screen.queryByRole('button', { name: '悬浮球动效' })).not.toBeInTheDocument();
   });
 });

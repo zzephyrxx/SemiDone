@@ -18,6 +18,7 @@ import {
   loadPersistedUsageData,
   normalizeUsageData,
   readLegacyUsageData,
+  savePersistedPomodoro,
   savePersistedUsageData,
 } from './usagePersistence';
 
@@ -156,11 +157,34 @@ describe('legacy usage migration', () => {
   it('keeps legacy keys when the canonical save fails', async () => {
     const storage = new MemoryStorage();
     storage.setItem('weekly_usage', JSON.stringify({ legacy: 10 }));
-    usageApiMocks.getUsageData.mockResolvedValue({ success: false, error: 'offline' });
+    usageApiMocks.getUsageData.mockResolvedValue({ success: true, data: null });
     usageApiMocks.saveUsageData.mockResolvedValue({ success: false, error: 'write failed' });
 
     await loadPersistedUsageData(defaultPomodoro, storage);
 
+    expect(storage.getItem('weekly_usage')).not.toBeNull();
+  });
+
+  it('leaves canonical usage untouched when its initial read fails', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem('weekly_usage', JSON.stringify({ '2026/7/20': 42 }));
+    usageApiMocks.getUsageData.mockResolvedValue({ success: false, error: 'read failed' });
+
+    await expect(loadPersistedUsageData(defaultPomodoro, storage)).rejects.toThrow('read failed');
+    expect(usageApiMocks.saveUsageData).not.toHaveBeenCalled();
+    expect(storage.getItem('weekly_usage')).not.toBeNull();
+  });
+
+  it('leaves legacy history in place if tracking is disabled while the read is pending', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem('weekly_usage', JSON.stringify({ '2026/7/20': 42 }));
+    usageApiMocks.getUsageData.mockResolvedValue({ success: true, data: null });
+    let enabled = true;
+    const load = loadPersistedUsageData(defaultPomodoro, storage, () => enabled);
+    enabled = false;
+
+    expect((await load).weeklyUsage).toEqual({ '2026/7/20': 42 });
+    expect(usageApiMocks.saveUsageData).not.toHaveBeenCalled();
     expect(storage.getItem('weekly_usage')).not.toBeNull();
   });
 
@@ -174,5 +198,21 @@ describe('legacy usage migration', () => {
     await expect(savePersistedUsageData(data)).resolves.toBe(true);
     await expect(clearPersistedUsageData(storage)).resolves.toBe(true);
     expect(storage.getItem('usage_records')).toBeNull();
+  });
+
+  it('serializes Pomodoro writes after pending usage writes', async () => {
+    const data = normalizeUsageData({ weeklyUsage: { '2026/7/20': 42 } }, defaultPomodoro);
+    let finishSave!: (value: unknown) => void;
+    usageApiMocks.saveUsageData.mockImplementationOnce(() => new Promise(resolve => { finishSave = resolve; }));
+    usageApiMocks.saveUsageData.mockResolvedValue({ success: true });
+    const savedUsage = savePersistedUsageData(data);
+    const pomodoro = { ...defaultPomodoro, timeLeft: 1200 };
+    const savedPomodoro = savePersistedPomodoro(pomodoro, new MemoryStorage());
+
+    await vi.waitFor(() => expect(usageApiMocks.saveUsageData).toHaveBeenCalledExactlyOnceWith(data));
+    finishSave({ success: true });
+    await expect(savedUsage).resolves.toBe(true);
+    await expect(savedPomodoro).resolves.toBe(true);
+    expect(usageApiMocks.saveUsageData).toHaveBeenLastCalledWith(expect.objectContaining({ pomodoro }), true);
   });
 });

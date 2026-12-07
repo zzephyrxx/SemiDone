@@ -7,12 +7,13 @@ import {
   format,
   isSameDay,
   isToday,
+  type Locale,
 } from 'date-fns';
-import { zhCN } from 'date-fns/locale';
+import { formatPickerYearMonth, getCalendarWeekdayHeaders, useI18n } from '../i18n';
 import { ChevronLeft, ChevronRight, CheckCircle2 } from '../ui/icons';
 import { Link } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
-import type { Task } from '../types';
+import type { ResolvedLanguage, Task } from '../types';
 import { useTaskStore } from '../store/taskStore';
 import {
   buildMonthCalendar,
@@ -24,27 +25,12 @@ import {
   type TaskCalendarView,
 } from '../utils/taskCalendar';
 
-const VIEW_OPTIONS: Array<{ value: TaskCalendarView; label: string }> = [
-  { value: 'week', label: '周' },
-  { value: 'month', label: '月' },
-];
-
-const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
-
-function periodLabel(view: TaskCalendarView, anchor: Date): string {
-  if (view === 'month') return format(anchor, 'yyyy年M月', { locale: zhCN });
+function periodLabel(
+  view: TaskCalendarView, anchor: Date, language: ResolvedLanguage, dayFormat: string, locale: Locale,
+): string {
+  if (view === 'month') return formatPickerYearMonth(anchor, language);
   const { start, end } = getPeriodBounds('week', anchor);
-  return `${format(start, 'M月d日')} - ${format(end, 'M月d日')}`;
-}
-
-function summaryLabel(view: TaskCalendarView): string {
-  if (view === 'week') return '本周完成';
-  return '本月完成';
-}
-
-function taskListLabel(view: TaskCalendarView): string {
-  if (view === 'week') return '本周完成任务';
-  return '本月完成任务';
+  return `${format(start, dayFormat, { locale })} - ${format(end, dayFormat, { locale })}`;
 }
 
 function changePeriod(view: TaskCalendarView, anchor: Date, direction: -1 | 1): Date {
@@ -80,6 +66,8 @@ interface TaskCalendarContentProps {
 }
 
 export function TaskCalendarContent({ tasks, initialAnchor = new Date() }: TaskCalendarContentProps) {
+  const { t, resolvedLanguage, dateLocale } = useI18n();
+  const dayFormat = t('date.monthDayPattern');
   const [view, setView] = useState<TaskCalendarView>(() => {
     try { return localStorage.getItem('semidone-calendar-view') === 'month' ? 'month' : 'week'; }
     catch { return 'week'; }
@@ -98,27 +86,27 @@ export function TaskCalendarContent({ tasks, initialAnchor = new Date() }: TaskC
 
   return (
     <div className="workspace-page calendar-page min-h-full bg-background text-foreground">
-      <h1 className="sr-only">任务日历</h1>
+      <h1 className="sr-only">{t('calendar.title')}</h1>
       <div className="mx-auto max-w-2xl space-y-3">
         <Surface as="section" className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
           <div className="flex items-start justify-between gap-4 border-b border-border px-4 py-4">
             <div>
-              <div className="calendar-view-switch mb-1 rounded-lg border border-border bg-muted/50" role="group" aria-label="日历视图">
-                {VIEW_OPTIONS.map(option => (
-                  <button key={option.value} type="button" aria-label={`${option.label}视图`} aria-pressed={view === option.value}
-                    onClick={() => setView(option.value)}
-                    className={`min-w-10 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${view === option.value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
-                    {option.label}
+              <div className="calendar-view-switch mb-1 rounded-lg border border-border bg-muted/50" role="group" aria-label={t('calendar.views')}>
+                {(['week', 'month'] as const).map(option => (
+                  <button key={option} type="button" aria-label={t(option === 'week' ? 'calendar.weekView' : 'calendar.monthView')} aria-pressed={view === option}
+                    onClick={() => setView(option)}
+                    className={`min-w-10 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${view === option ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+                    {t(option === 'week' ? 'calendar.week' : 'calendar.month')}
                   </button>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground">按完成日期回看每一步进展</p>
+              <p className="text-xs text-muted-foreground">{t('calendar.intro')}</p>
             </div>
             <div className="text-right">
-              <div className="text-xs font-medium text-muted-foreground">{summaryLabel(view)}</div>
-              <div className="font-mono text-3xl font-bold tabular-nums text-foreground">
+              <div className="text-xs font-medium text-muted-foreground">{t(view === 'week' ? 'calendar.completedWeek' : 'calendar.completedMonth')}</div>
+              <div className="calendar-numeric font-mono text-3xl font-bold tabular-nums text-foreground">
                 {completedTasks.length}
-                <span className="ml-1 text-xs font-medium text-muted-foreground">项</span>
+                <span className="ml-1 text-xs font-medium text-muted-foreground">{t('calendar.itemUnit', { count: completedTasks.length })}</span>
               </div>
             </div>
           </div>
@@ -126,7 +114,8 @@ export function TaskCalendarContent({ tasks, initialAnchor = new Date() }: TaskC
           <div className="flex items-center justify-between px-3 py-3">
             <button
               type="button"
-              aria-label="上一个周期"
+              aria-label={t(view === 'week' ? 'calendar.previousWeek' : 'calendar.previousMonth')}
+              title={t(view === 'week' ? 'calendar.previousWeek' : 'calendar.previousMonth')}
               onClick={() => setAnchor(current => changePeriod(view, current, -1))}
               className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
@@ -134,14 +123,17 @@ export function TaskCalendarContent({ tasks, initialAnchor = new Date() }: TaskC
             </button>
             <button
               type="button"
+              title={t('calendar.goToToday')}
+              aria-label={t('calendar.goToToday')}
               onClick={() => setAnchor(new Date())}
               className="rounded-lg px-3 py-1.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
             >
-              {periodLabel(view, anchor)}
+              {periodLabel(view, anchor, resolvedLanguage, dayFormat, dateLocale)}
             </button>
             <button
               type="button"
-              aria-label="下一个周期"
+              aria-label={t(view === 'week' ? 'calendar.nextWeek' : 'calendar.nextMonth')}
+              title={t(view === 'week' ? 'calendar.nextWeek' : 'calendar.nextMonth')}
               onClick={() => setAnchor(current => changePeriod(view, current, 1))}
               className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
@@ -150,7 +142,7 @@ export function TaskCalendarContent({ tasks, initialAnchor = new Date() }: TaskC
           </div>
 
           <div className="grid grid-cols-7 border-y border-border/70 bg-muted/30 px-2 py-2">
-            {WEEKDAY_LABELS.map(label => (
+            {getCalendarWeekdayHeaders(resolvedLanguage).map(label => (
               <div key={label} className="text-center text-[11px] font-semibold text-muted-foreground">
                 {label}
               </div>
@@ -160,11 +152,13 @@ export function TaskCalendarContent({ tasks, initialAnchor = new Date() }: TaskC
           <div className="grid grid-cols-7 gap-1.5 p-2">
             {cells.map(cell => {
               const density = cell.count / maximumCount;
+              const label = t('calendar.cellLabel', { date: format(cell.date, dayFormat, { locale: dateLocale }), count: cell.count });
               return (
                 <button
                   key={cell.key}
                   type="button"
-                  aria-label={`${format(cell.date, 'M月d日')}，完成${cell.count}项`}
+                  aria-label={label}
+                  title={label}
                   onClick={() => {
                     setAnchor(cell.date);
                   }}
@@ -172,11 +166,11 @@ export function TaskCalendarContent({ tasks, initialAnchor = new Date() }: TaskC
                     completionDensityClass(cell.count)
                   } ${!cell.inCurrentMonth ? 'opacity-35' : ''} ${isSameDay(cell.date, anchor) ? 'ring-2 ring-primary/50' : ''}`}
                 >
-                  <span className={`text-xs font-semibold ${isToday(cell.date) ? 'text-primary' : 'text-foreground'}`}>
-                    {format(cell.date, 'd', { locale: zhCN })}
+                  <span className={`calendar-day-number text-xs font-semibold tabular-nums ${isToday(cell.date) ? 'text-primary' : 'text-foreground'}`}>
+                    {format(cell.date, 'd', { locale: dateLocale })}
                   </span>
-                  <span className="mt-auto font-mono text-sm font-bold tabular-nums text-foreground">
-                    {cell.count > 0 ? `${cell.count}项` : '—'}
+                  <span className="calendar-numeric mt-auto font-mono text-sm font-bold tabular-nums text-foreground">
+                    {cell.count > 0 ? t('calendar.cellCount', { count: cell.count }) : '—'}
                   </span>
                   {cell.count > 0 && (
                     <span
@@ -192,12 +186,12 @@ export function TaskCalendarContent({ tasks, initialAnchor = new Date() }: TaskC
 
         <Surface as="section" className="rounded-2xl border border-border bg-card p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-foreground">{taskListLabel(view)}</h2>
-            <span className="text-xs text-muted-foreground">共 {completedTasks.length} 项</span>
+            <h2 className="text-sm font-bold text-foreground">{t(view === 'week' ? 'calendar.tasksWeek' : 'calendar.tasksMonth')}</h2>
+            <span className="text-xs text-muted-foreground">{t('calendar.total', { count: completedTasks.length })}</span>
           </div>
           {completedTasks.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-              这个周期还没有完成记录
+              {t('calendar.empty')}
             </div>
           ) : (
             <div className="space-y-2">
@@ -210,9 +204,9 @@ export function TaskCalendarContent({ tasks, initialAnchor = new Date() }: TaskC
                     className="flex items-center gap-3 rounded-xl border border-border/70 bg-background/60 px-3 py-2.5 transition-colors hover:border-primary/30 hover:bg-accent/60"
                   >
                     <CheckCircle2 className="h-4 w-4 flex-shrink-0 text-emerald-600" />
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{task.title}</span>
-                    <time className="flex-shrink-0 font-mono text-[11px] text-muted-foreground">
-                      {completedAt ? format(completedAt, 'M/d HH:mm') : ''}
+                    <span className="calendar-task-title min-w-0 flex-1 truncate text-sm font-medium text-foreground">{task.title}</span>
+                    <time className="calendar-numeric flex-shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+                      {completedAt ? format(completedAt, t('date.monthDayTimePattern'), { locale: dateLocale }) : ''}
                     </time>
                   </Link>
                 );

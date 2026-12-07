@@ -1,5 +1,5 @@
 import { accentTokens } from '../utils/accentColor';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isDesktopRuntime } from '../api/tauri';
 import { isMacOS } from '../platform/runtime';
@@ -8,6 +8,7 @@ import { useSettingsStore } from '../store/settingsStore';
 import type { LiquidGlassSettings } from '../types';
 import { glassOpticalMaps, type GlassGeometry } from '../ui/glassGeometry';
 import { normalizeFontScale } from '../utils/interfaceSettings';
+import { resolveFontCssVariables } from '../utils/fontConfig';
 import { useReducedMotion } from '../ui/motion';
 import {
   liquidGlassBlurLevelToPixels,
@@ -40,7 +41,7 @@ export default function LiquidGlassRuntime() {
   useEffect(() => {
     if (!isDesktopRuntime || !isMacOS) return;
     shadowQueue.current = shadowQueue.current.then(() => getCurrentWindow().setShadow(shadowEnabled))
-      .catch(error => { console.warn('设置窗口阴影失败:', error); });
+      .catch(error => { console.warn('Failed to set window shadow:', error); });
   }, [shadowEnabled]);
   const accentColor = useSettingsStore(state => state.settings.accentColor);
   const theme = useSettingsStore(state => state.settings.theme);
@@ -51,6 +52,8 @@ export default function LiquidGlassRuntime() {
     return () => { ['--primary', '--primary-foreground', '--ring', '--accent', '--accent-foreground'].forEach(key => root.style.removeProperty(key)); };
   }, [accentColor, theme]);
   const fontScale = useSettingsStore(state => normalizeFontScale(state.settings.fontScale));
+  const fontConfig = useSettingsStore(state => state.settings.fontConfig);
+  const fontCssVars = useMemo(() => resolveFontCssVariables(fontConfig), [fontConfig]);
   const shape = useSettingsStore(state => state.settings.collapseMode);
   const reduced = useReducedMotion();
   const settings = useSettingsStore((state) => state.settings.liquidGlass);
@@ -60,10 +63,24 @@ export default function LiquidGlassRuntime() {
 
   useEffect(() => {
     const root = document.documentElement;
+    for (const [key, value] of Object.entries(fontCssVars)) {
+      root.style.setProperty(key, value);
+    }
+    return () => {
+      for (const key of Object.keys(fontCssVars)) {
+        root.style.removeProperty(key);
+      }
+    };
+  }, [fontCssVars]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const isWin = !isMacOS && typeof navigator !== 'undefined' && (/Win/.test(navigator.platform) || /Windows/i.test(navigator.userAgent));
+    root.dataset.platform = isMacOS ? 'macos' : isWin ? 'windows' : 'other';
     root.style.setProperty('--ui-font-scale', String(fontScale / 100));
     root.dataset.uiMotion = String(!reduced);
     root.dataset.windowShape = shape;
-    return () => { root.style.removeProperty('--ui-font-scale'); delete root.dataset.uiMotion; delete root.dataset.windowShape; };
+    return () => { delete root.dataset.platform; root.style.removeProperty('--ui-font-scale'); delete root.dataset.uiMotion; delete root.dataset.windowShape; };
   }, [fontScale, reduced, shape]);
 
   useEffect(() => {

@@ -1,8 +1,61 @@
 use crate::models::{Priority, Settings, Task, TaskStats};
-use chrono::{Local, NaiveDate};
+use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, TimeZone};
 use serde_json;
 use std::fs;
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+pub fn replace_file_atomically(src: &Path, dst: &Path) -> std::io::Result<()> {
+    #[cfg(not(windows))]
+    {
+        fs::rename(src, dst)
+    }
+    #[cfg(windows)]
+    {
+        let mut last_err = None;
+        for attempt in 0..4 {
+            if dst.exists() {
+                let _ = fs::remove_file(dst);
+            }
+            match fs::rename(src, dst) {
+                Ok(()) => return Ok(()),
+                Err(err)
+                    if err.kind() == std::io::ErrorKind::PermissionDenied && attempt < 3 =>
+                {
+                    last_err = Some(err);
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Err(last_err.unwrap_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::Other, "atomic replace failed")
+        }))
+    }
+}
+
+pub fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(parent) = path.parent() {
+        if !parent.exists() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("data");
+    let tmp_path = path.with_file_name(format!(".{}.{}.tmp", file_name, uuid::Uuid::new_v4()));
+    {
+        let mut file = fs::File::create(&tmp_path)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+    }
+    if let Err(err) = replace_file_atomically(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err.into());
+    }
+    Ok(())
+}
 
 pub struct Storage {
     data_dir: PathBuf,
@@ -64,6 +117,17 @@ impl Storage {
 
     pub fn get_data_dir_path(&self) -> String {
         self.data_dir.to_string_lossy().to_string()
+    }
+
+    pub fn data_dir_pathbuf(&self) -> PathBuf {
+        self.data_dir.clone()
+    }
+
+    pub fn resolve_attachment_path(
+        &self,
+        relative: &str,
+    ) -> Result<PathBuf, Box<dyn std::error::Error>> {
+        self.resolve_attachment(relative)
     }
 
     pub fn set_data_dir(&mut self, path: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
@@ -234,7 +298,7 @@ impl Storage {
     pub fn save_tasks(&self, tasks: &[Task]) -> Result<(), Box<dyn std::error::Error>> {
         let file_path = self.get_tasks_file();
         let content = serde_json::to_string_pretty(tasks)?;
-        fs::write(file_path, content)?;
+        atomic_write_bytes(&file_path, content.as_bytes())?;
         Ok(())
     }
 
@@ -253,8 +317,23 @@ impl Storage {
         data: &serde_json::Value,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let content = serde_json::to_string_pretty(data)?;
-        fs::write(self.get_usage_file(), content)?;
+        atomic_write_bytes(&self.get_usage_file(), content.as_bytes())?;
         Ok(())
+    }
+
+    pub fn save_pomodoro_state(
+        &self,
+        fallback: &serde_json::Value,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let pomodoro = fallback.get("pomodoro").ok_or("Missing Pomodoro state")?;
+        let Some(mut existing) = self.load_usage_data()? else {
+            return self.save_usage_data(fallback);
+        };
+        existing
+            .as_object_mut()
+            .ok_or("Invalid saved usage data")?
+            .insert("pomodoro".into(), pomodoro.clone());
+        self.save_usage_data(&existing)
     }
 
     pub fn clear_usage_data(&self) -> Result<(), Box<dyn std::error::Error>> {
@@ -278,7 +357,6 @@ impl Storage {
         let mut settings: Settings = serde_json::from_str(&content)?;
         if cfg!(feature = "app-store") {
             settings.data_dir = None;
-            settings.transparent_enabled = false;
         }
 
         Ok(settings)
@@ -289,16 +367,15 @@ impl Storage {
         let mut settings = settings.clone();
         if cfg!(feature = "app-store") {
             settings.data_dir = None;
-            settings.transparent_enabled = false;
         }
         let content = serde_json::to_string_pretty(&settings)?;
-        fs::write(file_path, content)?;
+        atomic_write_bytes(&file_path, content.as_bytes())?;
         self.sync_bootstrap_settings()?;
         Ok(())
     }
 
     pub fn sync_bootstrap_settings(&self) -> Result<(), Box<dyn std::error::Error>> {
-        if cfg!(feature = "app-store") {
+        if cfg!(any(feature = "app-store", test)) {
             return Ok(());
         }
         let bootstrap_settings_file = Self::get_bootstrap_settings_file()?;
@@ -320,56 +397,36 @@ impl Storage {
         bootstrap_settings.data_dir = Some(self.data_dir.to_string_lossy().replace('\\', "/"));
 
         let content = serde_json::to_string_pretty(&bootstrap_settings)?;
-        fs::write(bootstrap_settings_file, content)?;
+        atomic_write_bytes(&bootstrap_settings_file, content.as_bytes())?;
         Ok(())
     }
 
     pub fn get_task_stats(&self, tasks: &[Task]) -> TaskStats {
+        self.get_task_stats_at(tasks, Local::now())
+    }
+
+    pub(crate) fn get_task_stats_at(&self, tasks: &[Task], now: DateTime<Local>) -> TaskStats {
         let total = tasks.len();
         let completed = tasks.iter().filter(|t| t.completed).count();
         let pending = total - completed;
 
-        let today = Local::now().date_naive();
+        let today = now.date_naive();
+        let mut overdue = 0;
+        let mut today_count = 0;
 
-        let overdue = tasks
-            .iter()
-            .filter(|t| {
-                if t.completed || t.due_date.is_none() {
-                    return false;
+        for task in tasks {
+            if task.completed {
+                continue;
+            }
+            if let Some(due_local) = task.due_date.as_deref().and_then(parse_due_date_local) {
+                if due_local < now {
+                    overdue += 1;
                 }
-                if let Ok(due) =
-                    NaiveDate::parse_from_str(&t.due_date.as_ref().unwrap(), "%Y-%m-%dT%H:%M:%S%.f")
-                {
-                    return due < today;
+                if due_local.date_naive() == today {
+                    today_count += 1;
                 }
-                if let Ok(due) =
-                    NaiveDate::parse_from_str(&t.due_date.as_ref().unwrap()[..10], "%Y-%m-%d")
-                {
-                    return due < today;
-                }
-                false
-            })
-            .count();
-
-        let today_count = tasks
-            .iter()
-            .filter(|t| {
-                if t.completed || t.due_date.is_none() {
-                    return false;
-                }
-                if let Ok(due) =
-                    NaiveDate::parse_from_str(&t.due_date.as_ref().unwrap(), "%Y-%m-%dT%H:%M:%S%.f")
-                {
-                    return due == today;
-                }
-                if let Ok(due) =
-                    NaiveDate::parse_from_str(&t.due_date.as_ref().unwrap()[..10], "%Y-%m-%d")
-                {
-                    return due == today;
-                }
-                false
-            })
-            .count();
+            }
+        }
 
         let high_priority = tasks
             .iter()
@@ -444,6 +501,9 @@ impl Storage {
             if let Some(attachments) = &updates.attachments {
                 task.attachments = Some(attachments.clone());
             }
+            if let Some(subtasks) = &updates.subtasks {
+                task.subtasks = crate::models::normalize_subtasks(subtasks);
+            }
             if updates.clear_recurrence {
                 task.recurrence = None;
             } else if let Some(recurrence) = &updates.recurrence {
@@ -514,7 +574,15 @@ mod tests {
             .expect("save usage data");
         let loaded = storage.load_usage_data().expect("load usage data");
 
-        assert_eq!(loaded, Some(usage_data));
+        assert_eq!(loaded, Some(usage_data.clone()));
+
+        let pomodoro = json!({ "isActive": true, "timeLeft": 1200 });
+        storage
+            .save_pomodoro_state(&json!({ "weeklyUsage": {}, "pomodoro": pomodoro }))
+            .expect("save only the Pomodoro state");
+        let mut expected = usage_data;
+        expected["pomodoro"] = pomodoro;
+        assert_eq!(storage.load_usage_data().unwrap(), Some(expected));
         std::fs::remove_dir_all(data_dir).expect("remove test data directory");
     }
 
@@ -648,6 +716,223 @@ mod tests {
         assert_eq!(reloaded[0].title, "仅修改标题");
         std::fs::remove_dir_all(data_dir).expect("remove test data directory");
     }
+
+    #[test]
+    fn legacy_tasks_without_subtasks_deserialize_and_subtasks_crud_and_clear_survive_reload() {
+        let data_dir =
+            std::env::temp_dir().join(format!("semidone-subtasks-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&data_dir).expect("create test data directory");
+        let storage = Storage {
+            data_dir: data_dir.clone(),
+        };
+
+        // 1. Legacy tasks.json without subtasks key deserializes cleanly
+        let legacy_json = json!([{
+            "id": "legacy-1",
+            "title": "旧版任务",
+            "description": "无子任务字段",
+            "completed": false,
+            "priority": "medium",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z"
+        }]);
+        std::fs::write(
+            storage.get_tasks_file(),
+            serde_json::to_string_pretty(&legacy_json).unwrap(),
+        )
+        .unwrap();
+        let loaded_legacy = storage.load_tasks().expect("load legacy tasks");
+        assert_eq!(loaded_legacy.len(), 1);
+        assert!(loaded_legacy[0].subtasks.is_none());
+
+        // 2. Create task with subtasks: strips blank titles, trims text, normalizes sequential order
+        let created_request: crate::models::CreateTaskRequest = serde_json::from_value(json!({
+            "title": "带子任务的待办",
+            "priority": "high",
+            "subtasks": [
+                { "id": "sub-1", "title": "  第一步  ", "completed": false, "order": 9 },
+                { "id": "sub-blank", "title": "   ", "completed": false, "order": 10 },
+                { "id": "sub-2", "title": "第二步", "completed": true, "order": 3 }
+            ]
+        }))
+        .expect("deserialize create request");
+        let created = storage
+            .add_task(
+                Task::new(
+                    created_request.title,
+                    created_request.description,
+                    created_request.priority.as_deref().map(crate::models::Priority::from_string),
+                    created_request.due_date,
+                    created_request.attachments,
+                    created_request.recurrence,
+                    false,
+                    None,
+                )
+                .with_subtasks(created_request.subtasks),
+            )
+            .expect("create task with subtasks");
+        let created_subtasks = created.subtasks.as_ref().expect("subtasks should exist");
+        assert_eq!(created_subtasks.len(), 2);
+        assert_eq!(created_subtasks[0].id, "sub-1");
+        assert_eq!(created_subtasks[0].title, "第一步");
+        assert_eq!(created_subtasks[0].order, 0);
+        assert!(!created_subtasks[0].completed);
+        assert_eq!(created_subtasks[1].id, "sub-2");
+        assert_eq!(created_subtasks[1].title, "第二步");
+        assert_eq!(created_subtasks[1].order, 1);
+        assert!(created_subtasks[1].completed);
+
+        // 3. Omitting subtasks in UpdateTaskRequest preserves existing subtasks
+        let title_only: UpdateTaskRequest =
+            serde_json::from_value(json!({ "title": "仅修改标题保留子任务" })).unwrap();
+        let kept = storage.update_task(&created.id, &title_only).unwrap().unwrap();
+        assert_eq!(kept.subtasks.as_ref().map(Vec::len), Some(2));
+
+        // 4. Updating subtasks persists reordered/updated items
+        let updated_req: UpdateTaskRequest = serde_json::from_value(json!({
+            "subtasks": [
+                { "id": "sub-2", "title": "第二步（已提前）", "completed": true, "order": 5 },
+                { "id": "sub-1", "title": "第一步", "completed": true, "order": 8 }
+            ]
+        }))
+        .unwrap();
+        let updated = storage.update_task(&created.id, &updated_req).unwrap().unwrap();
+        let updated_subtasks = updated.subtasks.as_ref().unwrap();
+        assert_eq!(updated_subtasks[0].id, "sub-2");
+        assert_eq!(updated_subtasks[0].order, 0);
+        assert_eq!(updated_subtasks[1].id, "sub-1");
+        assert_eq!(updated_subtasks[1].order, 1);
+
+        // 5. Export/import JSON round-trip preserves subtasks
+        let exported_json = serde_json::to_string_pretty(&storage.load_tasks().unwrap()).unwrap();
+        let mut imported_tasks: Vec<Task> = serde_json::from_str(&exported_json).unwrap();
+        for item in &mut imported_tasks {
+            if let Some(subtasks) = item.subtasks.as_deref() {
+                item.subtasks = crate::models::normalize_subtasks(subtasks);
+            }
+        }
+        storage.save_tasks(&imported_tasks).unwrap();
+        let after_import = storage.load_tasks().unwrap();
+        let imported_task = after_import.iter().find(|t| t.id == created.id).unwrap();
+        assert_eq!(imported_task.subtasks.as_ref().unwrap().len(), 2);
+        assert_eq!(imported_task.subtasks.as_ref().unwrap()[0].title, "第二步（已提前）");
+
+        // 6. Passing explicit empty array clears subtasks and survives reload
+        let clear_req: UpdateTaskRequest = serde_json::from_value(json!({ "subtasks": [] })).unwrap();
+        let cleared = storage.update_task(&created.id, &clear_req).unwrap().unwrap();
+        assert!(cleared.subtasks.is_none());
+        let reloaded = storage.load_tasks().unwrap();
+        let reloaded_task = reloaded.iter().find(|t| t.id == created.id).unwrap();
+        assert!(reloaded_task.subtasks.is_none());
+
+        std::fs::remove_dir_all(data_dir).expect("remove test data directory");
+    }
+
+    #[test]
+    fn task_stats_counts_exact_local_overdue_and_due_today_without_panicking() {
+        use chrono::{Duration, Local, NaiveDate, TimeZone};
+
+        let storage = Storage {
+            data_dir: std::env::temp_dir(),
+        };
+        let now_naive = NaiveDate::from_ymd_opt(2026, 12, 6)
+            .unwrap()
+            .and_hms_opt(14, 30, 0)
+            .unwrap();
+        let now = Local
+            .from_local_datetime(&now_naive)
+            .earliest()
+            .expect("valid local datetime");
+
+        let make_task = |title: &str, due: Option<&str>, completed: bool| {
+            let mut t = Task::new(
+                title.into(),
+                None,
+                None,
+                due.map(|s| s.to_string()),
+                None,
+                None,
+                false,
+                None,
+            );
+            t.completed = completed;
+            t
+        };
+
+        let rfc3339_earlier_today = (now - Duration::minutes(15)).to_rfc3339();
+        let rfc3339_later_today = (now + Duration::minutes(45)).to_rfc3339();
+
+        let tasks = vec![
+            // Due earlier today -> BOTH today and overdue
+            make_task("今日已过时", Some("2026-12-06T09:00"), false),
+            // Due earlier today via RFC3339 -> BOTH today and overdue
+            make_task("今日RFC3339已过时", Some(&rfc3339_earlier_today), false),
+            // Due later today -> today ONLY
+            make_task("今日未过时", Some("2026-12-06T18:00"), false),
+            // Due later today via RFC3339 -> today ONLY
+            make_task("今日RFC3339未过时", Some(&rfc3339_later_today), false),
+            // Date-only today -> today ONLY (treated as 23:59:59.999)
+            make_task("今日纯日期", Some("2026-12-06"), false),
+            // Yesterday -> overdue ONLY
+            make_task("昨日逾期", Some("2026-12-05T23:59"), false),
+            // Tomorrow -> neither
+            make_task("明日任务", Some("2026-12-07T08:00"), false),
+            // Completed today / yesterday -> neither
+            make_task("已完成今日", Some("2026-12-06T09:00"), true),
+            make_task("已完成昨日", Some("2026-12-05T09:00"), true),
+            // Short/malformed due dates must not panic
+            make_task("短字符串", Some("bad"), false),
+            make_task("空字符串", Some(""), false),
+            make_task("中文短串", Some("明天"), false),
+        ];
+
+        let stats = storage.get_task_stats_at(&tasks, now);
+        assert_eq!(stats.total, 12);
+        assert_eq!(stats.completed, 2);
+        assert_eq!(stats.pending, 10);
+        // today: 09:00, rfc3339_earlier, 18:00, rfc3339_later, date-only => 5
+        assert_eq!(stats.today, 5);
+        // overdue: 09:00, rfc3339_earlier, yesterday => 3
+        assert_eq!(stats.overdue, 3);
+    }
+}
+
+fn parse_due_date_local(raw: &str) -> Option<DateTime<Local>> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    if let Ok(dt) = DateTime::parse_from_rfc3339(trimmed) {
+        return Some(dt.with_timezone(&Local));
+    }
+
+    const LOCAL_FORMATS: [&str; 6] = [
+        "%Y-%m-%dT%H:%M:%S%.f",
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%dT%H:%M",
+        "%Y-%m-%d %H:%M:%S%.f",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M",
+    ];
+    for fmt in LOCAL_FORMATS {
+        if let Ok(ndt) = NaiveDateTime::parse_from_str(trimmed, fmt) {
+            return Local
+                .from_local_datetime(&ndt)
+                .earliest()
+                .or_else(|| Local.from_local_datetime(&ndt).latest());
+        }
+    }
+
+    if let Ok(date) = NaiveDate::parse_from_str(trimmed, "%Y-%m-%d") {
+        let ndt = date.and_hms_milli_opt(23, 59, 59, 999)?;
+        return Local
+            .from_local_datetime(&ndt)
+            .earliest()
+            .or_else(|| Local.from_local_datetime(&ndt).latest());
+    }
+
+    None
 }
 
 fn validate_component(value: &str) -> Result<(), Box<dyn std::error::Error>> {
@@ -723,19 +1008,81 @@ mod store_safety_tests {
     }
     #[cfg(feature = "app-store")]
     #[test]
-    fn store_settings_cannot_redirect_storage_or_restore_transparency() {
+    fn store_settings_cannot_redirect_storage() {
         let (root, mut storage) = container();
         let mut settings = Settings::default();
         settings.data_dir = Some("/outside".into());
-        settings.transparent_enabled = true;
         storage.save_settings(&settings).unwrap();
         let loaded = storage.load_settings().unwrap();
         assert!(loaded.data_dir.is_none());
-        assert!(!loaded.transparent_enabled);
         assert!(storage.set_data_dir(root.join("other")).is_err());
         let reopened = Storage::new_in_container(root.clone()).unwrap();
         assert_eq!(storage.get_data_dir_path(), reopened.get_data_dir_path());
         assert!(!root.join("other").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn settings_file_defaults_legacy_language_and_round_trips_each_choice() {
+        use crate::models::LanguageSetting;
+
+        let (root, storage) = container();
+        let settings_file = storage.get_settings_file();
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("language");
+        fs::write(&settings_file, serde_json::to_vec(&legacy).unwrap()).unwrap();
+        assert_eq!(
+            storage.load_settings().unwrap().language,
+            LanguageSetting::System
+        );
+
+        for (language, serialized) in [
+            (LanguageSetting::System, "system"),
+            (LanguageSetting::ZhCn, "zh-CN"),
+            (LanguageSetting::EnUs, "en-US"),
+        ] {
+            storage
+                .save_settings(&Settings {
+                    language,
+                    ..Settings::default()
+                })
+                .unwrap();
+            let json: serde_json::Value =
+                serde_json::from_slice(&fs::read(&settings_file).unwrap()).unwrap();
+            assert_eq!(json["language"], serialized);
+            assert_eq!(storage.load_settings().unwrap().language, language);
+        }
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn settings_file_loads_legacy_json_and_round_trips_font_config_on_disk() {
+        let (root, storage) = container();
+        let settings_file = storage.get_settings_file();
+        let mut legacy = serde_json::to_value(crate::models::Settings::default()).unwrap();
+        fs::write(&settings_file, legacy.to_string()).unwrap();
+        assert!(storage.load_settings().unwrap().font_config.is_none());
+
+        let scenes = serde_json::json!({
+            "ui": { "zh": "lxgw-wenkai", "en": "inter" },
+            "task": { "zh": "heiti", "en": "lora" },
+            "zen": { "zh": "kaiti", "en": "system-mono" },
+            "numeric": { "zh": "rounded", "en": "jetbrains-mono" }
+        });
+        legacy["fontConfig"] = scenes.clone();
+        fs::write(&settings_file, legacy.to_string()).unwrap();
+        let migrated = storage.load_settings().expect("load legacy fontConfig");
+        storage.save_settings(&migrated).unwrap();
+
+        let saved: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&settings_file).unwrap()).unwrap();
+        assert_eq!(saved["fontConfig"]["zh"], "lxgw-wenkai");
+        assert_eq!(saved["fontConfig"]["en"], "inter");
+        assert_eq!(saved["fontConfig"]["numeric"], "jetbrains-mono");
+        assert_eq!(saved["fontConfig"]["legacyScenes"], scenes);
+        assert_eq!(storage.load_settings().unwrap().font_config, migrated.font_config);
+
         fs::remove_dir_all(root).unwrap();
     }
 }

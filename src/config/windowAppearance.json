@@ -4,9 +4,10 @@
   "floatingRadius": 12,
   "snappedRadius": 6,
   "clipInset": 0.75,
-  "fadeOutMs": 80,
-  "fadeInMs": 100,
-  "floatingCollapseMs": 200,
+  "fadeOutMs": 110,
+  "fadeInMs": 155,
+  "floatingCollapseMs": 110,
+  "floatingEnterMs": 160,
   "floatingExpandMs": 180,
-  "barExpandMs": 220
+  "barExpandMs": 185
 }
