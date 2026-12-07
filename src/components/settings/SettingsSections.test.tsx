@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Settings } from '../../types';
@@ -98,6 +100,13 @@ describe('settings page sections', () => {
       />,
     );
     const section = screen.getByRole('region', { name: '通用与交互' });
+    expect(within(section).getByText('语言')).toBeVisible();
+    expect(within(section).getByText('动画效果')).toBeVisible();
+    expect(within(section).queryByText('选择界面显示语言，即时生效')).not.toBeInTheDocument();
+    expect(within(section).queryByText('开机自动运行')).not.toBeInTheDocument();
+    expect(within(section).queryByText('关闭时隐藏到托盘')).not.toBeInTheDocument();
+    expect(within(section).queryByText('折叠为悬浮球')).not.toBeInTheDocument();
+    expect(within(section).queryByText('任务完成、导航与图标动效')).not.toBeInTheDocument();
     const closeToggle = within(section).getByRole('switch', { name: '关闭到托盘' });
     expect(closeToggle).toBeChecked();
     fireEvent.click(closeToggle);
@@ -125,6 +134,9 @@ describe('settings page sections', () => {
     );
 
     const section = screen.getByRole('region', { name: '外观与字体' });
+    expect(within(section).queryByText('点缀按钮与进度，保留主题本色')).not.toBeInTheDocument();
+    expect(within(section).queryByText('用于导航、弹窗与统计图表')).not.toBeInTheDocument();
+    expect(within(section).getByText('柔和磨砂，清晰克制')).toBeVisible();
     expect(within(section).getByRole('button', { name: /深色/ })).toBeVisible();
     expect(within(section).queryByRole('switch', { name: '透明模式' })).not.toBeInTheDocument();
     expect(within(section).queryByRole('switch', { name: /开机自启动/ })).not.toBeInTheDocument();
@@ -195,23 +207,37 @@ describe('settings page sections', () => {
     );
 
     const section = screen.getByRole('region', { name: '数据与同步' });
-    expect(within(section).getByText('C:/SemiDone/SemiDoneData')).toBeVisible();
+    expect(within(section).queryByText('C:/SemiDone/SemiDoneData')).not.toBeInTheDocument();
+    expect(within(section).queryByText(/记录使用时长并展示统计图表/)).not.toBeInTheDocument();
+    expect(within(section).queryByText(/局域网多端同步功能规划中/)).not.toBeInTheDocument();
+    expect(within(section).queryByText(/导出待办记录为 Markdown 格式/)).not.toBeInTheDocument();
+    expect(within(section).queryByText(/清除应用数据和缓存/)).not.toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: '打开数据目录' }))
+      .toHaveAttribute('title', expect.stringContaining('C:/SemiDone/SemiDoneData'));
 
     const usageSwitch = within(section).getByRole('switch', { name: '使用统计' });
     expect(usageSwitch).toBeChecked();
     fireEvent.click(usageSwitch);
     expect(onUsageTrackingChange).toHaveBeenCalledWith(false);
 
-    const syncSwitch = within(section).getByRole('switch', { name: '启用同步' });
+    const syncSwitch = within(section).getByRole('switch', { name: '同步' });
     expect(syncSwitch).toBeDisabled();
     expect(syncSwitch).not.toBeChecked();
+    expect(within(section).getByText('同步')).toBeVisible();
     expect(within(section).getByText('敬请期待')).toBeVisible();
-    expect(within(section).getByText(/局域网多端同步功能规划中/)).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: '打开数据目录' }));
     fireEvent.click(screen.getByRole('button', { name: '更改' }));
     fireEvent.click(screen.getByRole('button', { name: '导出' }));
     fireEvent.click(screen.getByRole('button', { name: '清除数据' }));
+
+    const macosRefreshCss = readFileSync(resolve('src/styles/macosRefresh.css'), 'utf8');
+    const workspaceCss = readFileSync(resolve('src/styles/workspace.css'), 'utf8');
+    expect(macosRefreshCss).toMatch(/\.zen-config-disclosure\s*\{[^}]*border-radius:\s*14px;[^}]*overflow:\s*hidden;/);
+    expect(workspaceCss).toContain('--workspace-scrollbar-width: 6px;');
+    expect(workspaceCss).toMatch(/\.workspace-content\s*\{[^}]*overflow-y:\s*scroll;/);
+    expect(workspaceCss).toMatch(/\.workspace-page,\s*\.home-page-content\s*\{[^}]*calc\(var\(--page-inset-inline\) - var\(--workspace-scrollbar-width\)\)/);
+    expect(workspaceCss).toContain('.home-task-row { padding: 0 0 4px 0; }');
 
     expect(onOpenDirectory).toHaveBeenCalledOnce();
     expect(onChangeDirectory).toHaveBeenCalledOnce();
@@ -345,15 +371,20 @@ describe('settings page sections', () => {
     expect(screen.queryByRole('dialog', { name: '微信扫码打赏' })).not.toBeInTheDocument();
   });
 
-  it('shows the current update date and removes the easter egg', () => {
+  it('shows the current update date and privacy policy updated date', () => {
     render(
       <AboutSettingsSection
-        appVersion="7.0.0"
+        appVersion="8.0.0"
         checkForUpdate={vi.fn().mockResolvedValue(currentResult)}
       />,
     );
-    expect(screen.getByText('2026.11')).toBeVisible();
+    expect(screen.getByText('8.0.0')).toBeVisible();
+    expect(screen.getByText('2026.12')).toBeVisible();
     expect(screen.queryByRole('button', { name: '打开彩蛋' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '隐私政策' }));
+    const privacyDialog = screen.getByRole('dialog', { name: '隐私政策' });
+    expect(within(privacyDialog).getByText('2026年12月5日')).toBeVisible();
   });
 
   it('drags the donation dialog by its title and keeps it inside the app viewport', async () => {

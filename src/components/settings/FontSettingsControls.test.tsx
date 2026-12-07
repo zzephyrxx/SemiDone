@@ -61,13 +61,26 @@ describe('font settings dialog', () => {
 
   it('opens from a compact row, previews all three fonts, persists choices and resets in the dialog', async () => {
     render(<Harness />);
-    const trigger = screen.getByRole('button', { name: '配置字体' });
-    expect(trigger.closest('.settings-tile')).toHaveTextContent('系统默认');
+    const fontRow = screen.getByText('字体').closest('.settings-tile')!;
+    const trigger = within(fontRow as HTMLElement).getByRole('button', { name: '自定义' });
+    expect(trigger.parentElement).toHaveClass('glass-action');
+    expect(fontRow).not.toHaveTextContent('系统默认');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '重置字体' })).not.toBeInTheDocument();
     fireEvent.click(trigger);
 
-    const dialog = screen.getByRole('dialog', { name: '字体配置' });
+    const dialog = screen.getByRole('dialog', { name: '字体' });
+    expect(dialog.querySelector('.ui-surface')).toHaveAttribute('data-material', 'glass');
+    expect(dialog.querySelector('.rdev-glass-layer')).toBeInTheDocument();
+    act(() => useSettingsStore.setState(state => ({
+      settings: { ...state.settings, liquidGlass: { ...state.settings.liquidGlass, enabled: false } },
+    })));
+    expect(dialog.querySelector('.ui-surface')).toHaveAttribute('data-material', 'solid');
+    expect(dialog.querySelector('.rdev-glass-layer')).not.toBeInTheDocument();
+    act(() => useSettingsStore.setState(state => ({
+      settings: { ...state.settings, liquidGlass: { ...state.settings.liquidGlass, enabled: true } },
+    })));
+    expect(dialog.querySelector('.ui-surface')).toHaveAttribute('data-material', 'glass');
     expect(within(dialog).getAllByRole('combobox').map(control => control.getAttribute('aria-label')))
       .toEqual(['中文字体', '英文字体', '数字字体']);
     const reset = within(dialog).getByRole('button', { name: '重置字体' });
@@ -100,7 +113,7 @@ describe('font settings dialog', () => {
     expect(rootStyle.getPropertyValue('--font-task')).toBe(mixed);
     expect(rootStyle.getPropertyValue('--font-zen')).toBe(mixed);
     expect(within(dialog).getByText('25:00 / 12').style.fontFamily).toContain('JetBrains Mono');
-    expect(trigger.closest('.settings-tile')).toHaveTextContent('霞鹜文楷 · Lora · JetBrains Mono');
+    expect(fontRow).not.toHaveTextContent('霞鹜文楷 · Lora · JetBrains Mono');
 
     fireEvent.click(reset);
     await waitFor(() => expect(reset).toBeDisabled());
@@ -112,9 +125,10 @@ describe('font settings dialog', () => {
   it('shows only English and numeric fields in English, and closes the menu before the dialog on Escape', () => {
     act(() => useSettingsStore.setState({ settings: { ...baseSettings, language: 'en-US' } }));
     render(<Harness />);
-    const trigger = screen.getByRole('button', { name: 'Configure Fonts' });
+    const fontRow = screen.getByText('Fonts').closest('.settings-tile')!;
+    const trigger = within(fontRow as HTMLElement).getByRole('button', { name: 'Custom' });
     fireEvent.click(trigger);
-    const dialog = screen.getByRole('dialog', { name: 'Font Settings' });
+    const dialog = screen.getByRole('dialog', { name: 'Fonts' });
     expect(within(dialog).getAllByRole('combobox').map(control => control.getAttribute('aria-label')))
       .toEqual(['English Font', 'Numeric Font']);
     expect(within(dialog).getByRole('button', { name: 'Reset Fonts' })).toBeDisabled();

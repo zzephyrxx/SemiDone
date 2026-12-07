@@ -54,7 +54,6 @@ export default function GeneralSettingsSection({
           icon={<Globe className="h-5 w-5 text-blue-600 dark:text-blue-400" />}
           iconClass="bg-blue-500/10"
           title={t('settings.general.languageTitle')}
-          description={t('settings.general.languageDesc')}
           control={(
             <Select<LanguageSetting>
               className="settings-language-select"
@@ -73,7 +72,6 @@ export default function GeneralSettingsSection({
           icon={<Rocket className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />}
           iconClass="bg-emerald-500/10"
           title={t('settings.general.autoStartTitle')}
-          description={autoStartAvailable ? t('settings.general.autoStartDesc') : t('settings.general.autoStartDevDesc')}
           control={(
             <SettingSwitch
               label={t('settings.general.autoStartAria')}
@@ -89,7 +87,6 @@ export default function GeneralSettingsSection({
           icon={<Minimize2 className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />}
           iconClass="bg-primary/10"
           title={t('settings.general.closeToTrayTitle')}
-          description={t('settings.general.closeToTrayDesc')}
           control={(
             <SettingSwitch
               label={t('settings.general.closeToTrayAria')}
@@ -104,7 +101,6 @@ export default function GeneralSettingsSection({
           icon={<Circle className="h-5 w-5 text-violet-600 dark:text-violet-400" />}
           iconClass="bg-violet-500/10"
           title={t('settings.general.floatingBallTitle')}
-          description={t('settings.general.floatingBallDesc')}
           control={(
             <div className="flex shrink-0 items-center gap-2">
               {settings.useCapsuleMode && (
@@ -141,7 +137,6 @@ export default function GeneralSettingsSection({
           icon={<Sparkles className="h-5 w-5 text-amber-600 dark:text-amber-400" />}
           iconClass="bg-primary/10"
           title={t('settings.general.animationsTitle')}
-          description={t('settings.general.animationsDesc')}
           control={(
             <SettingSwitch
               label={t('settings.general.animationsAria')}

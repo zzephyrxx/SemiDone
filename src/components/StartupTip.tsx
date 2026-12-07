@@ -1,17 +1,36 @@
-import { formatReleaseMonth, useI18n } from '../i18n';
+import { useI18n } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, X, ListTodo, Minimize2, Timer, Palette } from '../ui/icons';
-import { APP_VERSION, RELEASE_FEATURES, RELEASE_MONTH } from '../data/release';
+import {
+  CheckCircle2,
+  Clock,
+  Edit3,
+  Globe,
+  ListTodo,
+  Minimize2,
+  Save,
+  Settings,
+  SlidersHorizontal,
+  Sparkles,
+  Type,
+  X,
+} from '../ui/icons';
+import {
+  APP_VERSION,
+  RELEASE_FIXES,
+  RELEASE_IMPROVEMENTS,
+  RELEASE_NEW_FEATURES,
+} from '../data/release';
 import { useDialogMotion } from '../ui/useDialogMotion';
 import { Surface } from '../ui/Surface';
 import { useDraggableDialog } from '../ui/useDraggableDialog';
 import { useSettingsStore } from '../store/settingsStore';
 
 const WELCOME_STORAGE_KEY = `welcome_shown_${APP_VERSION}`;
-const FEATURE_ICONS = [ListTodo, Minimize2, Timer, Palette] as const;
+const NEW_FEATURE_ICONS = [ListTodo, Globe, Type, Edit3] as const;
+const IMPROVEMENT_ICONS = [Settings, Minimize2, Clock, Save] as const;
 
 export default function StartupTip() {
-  const { resolvedLanguage, t } = useI18n();
+  const { t } = useI18n();
   const [show, setShow] = useState(false);
   const [dontShowAgain, setDontShowAgain] = useState(false);
   const primaryActionRef = useRef<HTMLButtonElement>(null);
@@ -45,40 +64,83 @@ export default function StartupTip() {
   return (
     <div ref={root} data-no-overlay className="welcome-dialog-overlay fixed inset-0 z-50 flex items-center justify-center p-3">
       <Surface role="dialog" elementRef={drag.surface} htmlRole="dialog"
-        aria-modal="true" aria-labelledby="welcome-dialog-title" aria-describedby="welcome-dialog-intro"
+        aria-modal="true" aria-labelledby="welcome-dialog-title" aria-describedby="welcome-release-highlights"
         data-glass-layout="unified"
         className="welcome-dialog liquid-glass-modal-surface release-dialog"
       >
         <button type="button" onClick={() => setShow(false)} aria-label={t('startupTip.dismissAriaLabel')} className="welcome-dialog-dismiss release-dismiss">
-          <X size={17} />
+          <X size={18} />
         </button>
         <header {...drag.handle} aria-label={t('startupTip.dragAriaLabel')} className="dialog-drag-handle welcome-dialog-header release-header">
-          <div className="welcome-dialog-icon release-mark"><Sparkles size={22} /></div>
+          <span className="welcome-dialog-icon release-mark" aria-hidden="true"><Sparkles size={24} /></span>
           <div>
             <h2 id="welcome-dialog-title">{t('startupTip.welcomeTitle')}</h2>
-            <p>V{APP_VERSION} · {formatReleaseMonth(RELEASE_MONTH, resolvedLanguage)}</p>
+            <p>V{APP_VERSION}</p>
           </div>
         </header>
         <main className="welcome-dialog-body release-body">
           <section className="release-intro" aria-labelledby="welcome-release-highlights">
             <span className="release-eyebrow">{t('startupTip.whatsNew', { version: APP_VERSION })}</span>
             <h3 id="welcome-release-highlights">{t('startupTip.headline')}</h3>
-            <p id="welcome-dialog-intro">{t('startupTip.intro')}</p>
             <div className="release-orbit" aria-hidden="true"><span /><span /><span /></div>
           </section>
-          <ul className="release-features" aria-label={t('startupTip.highlightsAriaLabel')}>
-            {RELEASE_FEATURES.map((feature, index) => {
-              const Icon = FEATURE_ICONS[index];
-              return <li key={index}>
-                <span className="release-feature-icon" aria-hidden="true"><Icon size={19} /></span>
-                <div><h4>{t(feature.title)}</h4><p>{t(feature.description)}</p></div>
-              </li>;
-            })}
-          </ul>
-          <aside className="release-note" aria-label={t('startupTip.noteAriaLabel')}>
-            <strong>{t('startupTip.noteTitle')}</strong>
-            <p>{t('startupTip.noteBody')}</p>
-          </aside>
+
+          <div className="release-groups" aria-label={t('startupTip.highlightsAriaLabel')}>
+            <section className="release-group release-group--new" aria-labelledby="release-group-new">
+              <div className="release-group-heading">
+                <span className="release-group-icon" aria-hidden="true"><Sparkles size={18} /></span>
+                <h4 id="release-group-new">{t('startupTip.groupNew')}</h4>
+              </div>
+              <ul className="release-features">
+                {RELEASE_NEW_FEATURES.map((feature, index) => {
+                  const Icon = NEW_FEATURE_ICONS[index];
+                  return (
+                    <li key={feature.title}>
+                      <span className="release-feature-icon" aria-hidden="true"><Icon size={18} /></span>
+                      <h5>{t(feature.title)}</h5>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+
+            <section className="release-group release-group--improve" aria-labelledby="release-group-improve">
+              <div className="release-group-heading">
+                <span className="release-group-icon" aria-hidden="true"><SlidersHorizontal size={18} /></span>
+                <h4 id="release-group-improve">{t('startupTip.groupImprove')}</h4>
+              </div>
+              <ul className="release-features">
+                {RELEASE_IMPROVEMENTS.map((item, index) => {
+                  const Icon = IMPROVEMENT_ICONS[index];
+                  return (
+                    <li key={item.title}>
+                      <span className="release-feature-icon" aria-hidden="true"><Icon size={18} /></span>
+                      <h5>{t(item.title)}</h5>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+
+            <section className="release-group release-group--fixes" aria-labelledby="release-group-fixes">
+              <div className="release-group-heading">
+                <span className="release-group-icon" aria-hidden="true"><CheckCircle2 size={18} /></span>
+                <h4 id="release-group-fixes">{t('startupTip.groupFixes')}</h4>
+              </div>
+              <ul className="release-fix-list">
+                {RELEASE_FIXES.map((fix) => (
+                  <li key={fix.title}>
+                    <span className="release-fix-dot" aria-hidden="true" />
+                    <span>{t(fix.title)}</span>
+                  </li>
+                ))}
+                <li className="release-fixes-more">
+                  <span className="release-fix-dot" aria-hidden="true" />
+                  <span>{t('startupTip.fixesMore')}</span>
+                </li>
+              </ul>
+            </section>
+          </div>
         </main>
         <footer className="welcome-dialog-footer release-footer">
           <label>

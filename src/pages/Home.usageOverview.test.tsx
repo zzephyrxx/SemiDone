@@ -119,3 +119,9 @@ it('applies the 10px today usage size inside workspace-shell without being overr
     style.remove();
   }
 });
+
+it('suppresses glass resize highlight spans and inner border on home-overview to prevent dark-mode white edge flicker', () => {
+  const macosRefreshCss = readFileSync(resolve('src/styles', 'macosRefresh.css'), 'utf8');
+  expect(macosRefreshCss).toMatch(/:is\(\.home-overview,\s*\.settings-sections section\.card,\s*\.settings-sections \.zen-settings-panel\)\.ui-surface\s*>\s*\.rdev-glass-layer\s*>\s*span\s*\{\s*display:\s*none;\s*\}/);
+  expect(macosRefreshCss).toMatch(/:is\(\.home-overview,\s*\.settings-sections section\.card,\s*\.settings-sections \.zen-settings-panel\)\.ui-surface\s*>\s*\.rdev-glass-layer\s+\.glass\s*\{\s*border:\s*0;\s*\}/);
+});

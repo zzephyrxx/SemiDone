@@ -94,7 +94,7 @@ it('defers the welcome in a Zen window while allowing an explicit exit dialog', 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument(); expect(screen.getByRole('alertdialog')).toBeVisible();
   expect(screen.getByRole('alertdialog')).toHaveAttribute('data-material', 'solid');
   expect(screen.getByRole('alertdialog')).not.toHaveClass('liquid-glass-modal-surface');
-  expect(localStorage.getItem('welcome_shown_7.0.0')).toBeNull();
+  expect(localStorage.getItem('welcome_shown_8.0.0')).toBeNull();
   act(() => useSettingsStore.setState(state => ({ settings: { ...state.settings, zenMode: { ...state.settings.zenMode!, active: false } } })));
   expect(screen.getByRole('dialog')).toBeVisible();
   act(() => useSettingsStore.setState(state => ({ settings: { ...state.settings, zenMode: { ...state.settings.zenMode!, active: true } } })));

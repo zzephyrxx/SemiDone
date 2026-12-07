@@ -9,13 +9,13 @@ import SubtaskPopover from './SubtaskPopover';
 
 const longTitle = 'A'.repeat(180);
 
-function LaunchPopover({ inline, save }: { inline: boolean; save: (items: unknown) => Promise<boolean> }) {
+function LaunchPopover({ material = 'auto', save }: { material?: 'auto' | 'solid'; save: (items: unknown) => Promise<boolean> }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   return (
     <main>
       <button ref={anchor} onClick={() => setOpen(true)}>Open</button>
-      <SubtaskPopover open={open} inline={inline} onClose={() => setOpen(false)} anchor={anchor}
+      <SubtaskPopover open={open} material={material} onClose={() => setOpen(false)} anchor={anchor}
         taskId="task" taskTitle="Task" subtasks={[{ id: 'long', title: longTitle, completed: false, order: 0 }]}
         onUpdateSubtasks={save} />
     </main>
@@ -27,14 +27,14 @@ afterEach(() => {
   document.getElementById('subtask-popover-css')?.remove();
 });
 
-it.each([false, true])('shares intrinsic width limits and circle-only completion (inline=%s)', async (inline) => {
+it.each(['auto', 'solid'] as const)('shares intrinsic width limits, external portal behavior, and circle-only completion (material=%s)', async (material) => {
   useSettingsStore.setState(state => ({ settings: { ...state.settings, animationsEnabled: false } }));
   const style = document.createElement('style');
   style.id = 'subtask-popover-css';
   style.textContent = readFileSync('src/styles/ui.css', 'utf8');
   document.head.append(style);
   const save = vi.fn().mockResolvedValue(true);
-  const { container } = render(<LaunchPopover inline={inline} save={save} />);
+  const { container } = render(<LaunchPopover material={material} save={save} />);
   fireEvent.click(screen.getByRole('button', { name: 'Open' }));
   const dialog = screen.getByRole('dialog');
   const css = getComputedStyle(dialog);
@@ -55,14 +55,11 @@ it.each([false, true])('shares intrinsic width limits and circle-only completion
   expect(save).toHaveBeenCalledWith([expect.objectContaining({ completed: true })]);
   await within(dialog).findByRole('checkbox', { checked: true });
 
-  if (inline) {
-    expect(container).toContainElement(dialog);
-  } else {
-    expect(container).not.toContainElement(dialog);
-    expect(dialog).toHaveAttribute('aria-modal', 'true');
-    fireEvent.scroll(within(dialog).getByRole('list'));
-    expect(dialog).toBeInTheDocument();
-    fireEvent.scroll(container.querySelector('main')!);
-    expect(dialog).not.toBeInTheDocument();
-  }
+  expect(container).not.toContainElement(dialog);
+  expect(dialog).toHaveAttribute('aria-modal', 'true');
+  expect(dialog.querySelector('.ui-surface')).toHaveAttribute('data-material', material === 'solid' ? 'solid' : 'glass');
+  fireEvent.scroll(within(dialog).getByRole('list'));
+  expect(dialog).toBeInTheDocument();
+  fireEvent.scroll(container.querySelector('main')!);
+  expect(dialog).not.toBeInTheDocument();
 });

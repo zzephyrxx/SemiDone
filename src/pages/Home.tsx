@@ -156,7 +156,7 @@ export default function Home() {
       )} />
       </div>
 
-      <Overlay open={showQuickAdd} label={t('home.newTask')} onClose={() => setShowQuickAdd(false)} returnFocus={newTaskButton}>
+      <Overlay open={showQuickAdd} label={t('home.newTask')} onClose={() => setShowQuickAdd(false)} returnFocus={newTaskButton} dialogClassName="ui-overlay-dialog--quick-add">
         <QuickAddTask onClose={() => setShowQuickAdd(false)} />
       </Overlay>
     </div>

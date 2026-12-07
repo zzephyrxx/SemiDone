@@ -40,13 +40,13 @@ export interface SettingTileProps {
   icon: ReactElement;
   iconClass: string;
   title: ReactNode;
-  description: ReactNode;
+  description?: ReactNode;
   control: ReactElement;
 }
 
 export function SettingTile({ icon, iconClass, title, description, control }: SettingTileProps) {
   return (
-    <div className="settings-tile flex min-h-[76px] items-center gap-3 rounded-xl border border-border/80 bg-background/35 p-3 transition-colors hover:border-primary/25">
+    <div className="settings-tile flex min-h-[54px] items-center gap-3 rounded-xl border border-border/80 bg-background/35 p-3 transition-colors hover:border-primary/25">
       <div className={`settings-row-icon flex h-5 w-5 shrink-0 items-center justify-center ${iconClass}`}>
         {icon}
       </div>
@@ -54,7 +54,9 @@ export function SettingTile({ icon, iconClass, title, description, control }: Se
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-semibold text-foreground">{title}</p>
         </div>
-        <p className="mt-0.5 text-xs leading-4 text-muted-foreground">{description}</p>
+        {description ? (
+          <p className="mt-0.5 text-xs leading-4 text-muted-foreground">{description}</p>
+        ) : null}
       </div>
       {control}
     </div>

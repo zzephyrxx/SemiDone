@@ -277,28 +277,30 @@ export default function ZenMode({ onClose }: Props) {
                       </button>
                     )}
                   </div>
-                  {activeSubtaskTaskId === task.id && subtaskProgress.total > 0 && (
-                    <SubtaskPopover
-                      open
-                      inline
-                      onClose={() => setActiveSubtaskTaskId(null)}
-                      anchor={subtaskAnchorRef}
-                      id={subtaskPopoverId}
-                      taskId={task.id}
-                      taskTitle={task.title}
-                      subtasks={task.subtasks}
-                      readOnly={task.completed || current !== null}
-                      onUpdateSubtasks={async (nextSubtasks) => {
-                        const result = await updateTask(task.id, { subtasks: normalizeSubtasks(nextSubtasks) });
-                        return result !== false;
-                      }}
-                    />
-                  )}
                 </li>
               );
             })}
           </ul>}
       </main>}
+      {activeSubtaskTask && getSubtaskProgress(activeSubtaskTask.subtasks).total > 0 && (
+        <SubtaskPopover
+          open
+          material="solid"
+          dialogClassName="ui-overlay-dialog--zen-subtasks"
+          onClose={() => setActiveSubtaskTaskId(null)}
+          anchor={subtaskAnchorRef}
+          returnFocus={subtaskAnchorRef}
+          id={subtaskPopoverId}
+          taskId={activeSubtaskTask.id}
+          taskTitle={activeSubtaskTask.title}
+          subtasks={activeSubtaskTask.subtasks}
+          readOnly={activeSubtaskTask.completed || completion?.task.id === activeSubtaskTask.id}
+          onUpdateSubtasks={async (nextSubtasks) => {
+            const result = await updateTask(activeSubtaskTask.id, { subtasks: normalizeSubtasks(nextSubtasks) });
+            return result !== false;
+          }}
+        />
+      )}
     </div>
   );
 }

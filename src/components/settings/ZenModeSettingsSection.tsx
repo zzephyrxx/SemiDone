@@ -1,5 +1,4 @@
 import { useI18n } from '../../i18n';
-import { isAppStore } from '../../platform/distribution';
 import { ChevronDown, SlidersHorizontal } from '../../ui/icons';
 import { useState } from 'react';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -21,7 +20,6 @@ export default function ZenModeSettingsSection() {
           className="text-primary" />
         <div className="min-w-0 flex-1">
           <h2 id="zen-mode-settings-title" className="text-base font-semibold text-foreground">{t('settings.zen.title')}</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">{isAppStore ? t('settings.zen.descAppStore') : t('settings.zen.descDesktop')}</p>
         </div>
         <button type="button" role="switch" aria-label={t('settings.zen.enableAria')}
           aria-checked={settings.enabled}

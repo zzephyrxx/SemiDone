@@ -29,13 +29,13 @@ interface DataRowProps {
   iconClass: string;
   title: ReactNode;
   badge?: ReactNode;
-  description: ReactNode;
+  description?: ReactNode;
   actions: ReactNode;
 }
 
 function DataRow({ icon, iconClass, title, badge, description, actions }: DataRowProps) {
   return (
-    <div className="settings-data-row min-h-[76px] items-center px-3 py-2.5">
+    <div className="settings-data-row min-h-[54px] items-center px-3 py-2">
       <div className={`settings-row-icon flex h-5 w-5 shrink-0 items-center justify-center ${iconClass}`}>
         {icon}
       </div>
@@ -44,7 +44,9 @@ function DataRow({ icon, iconClass, title, badge, description, actions }: DataRo
           <p className="text-sm font-semibold text-foreground">{title}</p>
           {badge}
         </div>
-        <div className="mt-0.5 truncate text-xs text-muted-foreground">{description}</div>
+        {description ? (
+          <div className="mt-0.5 truncate text-xs text-muted-foreground">{description}</div>
+        ) : null}
       </div>
       <div className="settings-data-actions flex items-center gap-2">{actions}</div>
     </div>
@@ -82,7 +84,6 @@ export default function DataSettingsSection({
           icon={<ChartNoAxesCombined className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />}
           iconClass="bg-emerald-500/10"
           title={t('settings.data.usageTitle')}
-          description={t('settings.data.usageDesc')}
           actions={(
             <SettingSwitch
               label={t('settings.data.usageAria')}
@@ -102,7 +103,6 @@ export default function DataSettingsSection({
               {t('common.comingSoon')}
             </span>
           )}
-          description={t('settings.data.syncDesc')}
           actions={(
             <SettingSwitch
               label={t('settings.data.syncAria')}
@@ -118,7 +118,6 @@ export default function DataSettingsSection({
           icon={<FileDown className="h-5 w-5 text-blue-600 dark:text-blue-400" />}
           iconClass="bg-blue-500/10"
           title={t('settings.data.exportTitle')}
-          description={t('settings.data.exportDesc')}
           actions={(
             <GlassButton
               type="button"
@@ -134,11 +133,6 @@ export default function DataSettingsSection({
           icon={<Folder className="h-5 w-5 text-orange-600 dark:text-orange-400" />}
           iconClass="bg-orange-500/10"
           title={t('settings.data.dirTitle')}
-          description={(
-            <span title={dataDir}>
-              {isAppStore ? t('settings.data.dirAppStore') : (dataDir || t('settings.data.dirLoading'))}
-            </span>
-          )}
           actions={(
             <>
               <GlassButton
@@ -146,7 +140,7 @@ export default function DataSettingsSection({
                 onClick={onOpenDirectory}
                 className={`${baseButtonClass} text-primary hover:text-primary/80`}
                 aria-label={t('settings.data.openDirAria')}
-                title={t('settings.data.openDirTooltip')}
+                title={dataDir ? `${t('settings.data.openDirTooltip')} (${dataDir})` : t('settings.data.openDirTooltip')}
               >
                 <ExternalLink className="h-4 w-4" />
               </GlassButton>
@@ -168,7 +162,6 @@ export default function DataSettingsSection({
           icon={<FolderLock className="h-5 w-5 text-red-600 dark:text-red-400" />}
           iconClass="bg-red-500/10"
           title={t('settings.data.manageTitle')}
-          description={t('settings.data.manageDesc')}
           actions={(
             <GlassButton
               type="button"

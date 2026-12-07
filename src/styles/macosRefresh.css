@@ -52,12 +52,12 @@ html[data-ui-motion='false'] .rdev-glass-layer * { transition: none !important; 
 .workspace-shell { --content-radius: 18px; }
 .workspace-page :is(.card, .settings-section, .task-detail-content > .rounded-lg) { border-radius: var(--content-radius); }
 .workspace-shell .settings-sections .card { border: 1px solid hsl(var(--foreground) / .055); box-shadow: 0 2px 12px hsl(var(--foreground) / .025); }
-/* Glass settings cards share one continuous rim. The library's
+/* Glass expandable cards share one continuous rim. The library's
    two masked highlight spans and inner border otherwise overlap and flash white on resize. */
-:is(.settings-sections section.card, .settings-sections .zen-settings-panel).ui-surface[data-material='glass']::after { inset: -1px; border: 1px solid hsl(var(--foreground) / .28); }
-html[data-theme='light'] :is(.settings-sections section.card, .settings-sections .zen-settings-panel).ui-surface[data-material='glass']::after { border-color: hsl(var(--foreground) / .18); }
-:is(.settings-sections section.card, .settings-sections .zen-settings-panel).ui-surface > .rdev-glass-layer > span { display: none; }
-:is(.settings-sections section.card, .settings-sections .zen-settings-panel).ui-surface > .rdev-glass-layer .glass { border: 0; }
+:is(.home-overview, .settings-sections section.card, .settings-sections .zen-settings-panel).ui-surface[data-material='glass']::after { inset: -1px; border: 1px solid hsl(var(--foreground) / .28); }
+html[data-theme='light'] :is(.home-overview, .settings-sections section.card, .settings-sections .zen-settings-panel).ui-surface[data-material='glass']::after { border-color: hsl(var(--foreground) / .18); }
+:is(.home-overview, .settings-sections section.card, .settings-sections .zen-settings-panel).ui-surface > .rdev-glass-layer > span { display: none; }
+:is(.home-overview, .settings-sections section.card, .settings-sections .zen-settings-panel).ui-surface > .rdev-glass-layer .glass { border: 0; }
 .community-accounts { display: grid; width: 100%; max-width: 440px; margin-inline: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 16px; }
 .community-account { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 10px; margin: 0; }
 .community-qr { display: block; width: min(100%, 136px); aspect-ratio: 1; padding: 6px; border-radius: 12px; object-fit: contain; background: #fff; }
@@ -169,7 +169,7 @@ html[data-ui-motion='true'] .more-content-card .more-content-close { transition:
 .zen-icon { line-height: 0; vertical-align: middle; }
 .zen-icon > svg { display: block; width: 100% !important; height: 100% !important; }
 :is(.workspace-shell, .workspace-bar) .titlebar .zen-icon { width: 17px !important; height: 17px !important; }
-.settings-sections .settings-tile { min-height: 68px; padding: 12px; gap: 12px; border: 1px solid hsl(var(--border) / .75); border-radius: 16px; background: hsl(var(--card)); }
+.settings-sections .settings-tile { min-height: 54px; padding: 10px 12px; gap: 12px; border: 1px solid hsl(var(--border) / .75); border-radius: 16px; background: hsl(var(--card)); }
 .settings-sections .settings-row-icon { width: 20px; height: 20px; background: transparent !important; border: 0 !important; border-radius: 0; }
 .settings-sections .settings-tile p.mt-0\.5 { font-size: var(--type-detail); line-height: 1.5; }
 .settings-sections .appearance-grid { gap: 10px 14px; }
@@ -181,7 +181,7 @@ html[data-ui-motion='true'] .more-content-card .more-content-close { transition:
 .settings-sections [role='switch'] > span { width: 18px; height: 18px; left: 2px; top: 2px; transform: none; }
 .settings-sections [role='switch'][aria-checked='true'] > span { transform: translateX(16px); }
 .settings-sections .zen-mode-switch > span { top: 2px; }
-.settings-data-row { min-height: 66px; padding: 10px 0; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 10px; }
+.settings-data-row { min-height: 54px; padding: 8px 0; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 10px; }
 .settings-data-row > div:nth-child(2) > p { font-size: var(--type-body); }
 .settings-data-row > div:nth-child(2) > div { font-size: var(--type-detail); }
 .settings-data-actions { grid-column: 3; grid-row: 1; gap: 6px; flex-wrap: nowrap; }
@@ -266,13 +266,13 @@ html[data-liquid-glass-dialogs='false'] .ui-surface { -webkit-backdrop-filter: n
 .settings-sections .ui-glass-controls { padding: 12px 0 0; }
 .ui-glass-controls .glass-presets { margin-top: 0; width: 100%; }
 .ui-glass-controls .glass-preset { align-items: center; text-align: center; }
-.zen-config-disclosure { border: 1px solid hsl(var(--border) / .6); border-radius: 14px; }
-.zen-config-summary { display: grid; grid-template-columns: 16px minmax(0, 1fr) 16px; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: inherit; list-style: none; cursor: pointer; color: hsl(var(--foreground)); font-size: var(--type-body, 13px); font-weight: 500; background: hsl(var(--muted) / .35); }
+.zen-config-disclosure { border: 1px solid hsl(var(--border) / .6); border-radius: 14px; overflow: hidden; }
+.zen-config-summary { display: grid; grid-template-columns: 16px minmax(0, 1fr) 16px; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: 13px; list-style: none; cursor: pointer; color: hsl(var(--foreground)); font-size: var(--type-body, 13px); font-weight: 500; background: hsl(var(--muted) / .35); }
 .zen-config-summary::-webkit-details-marker { display: none; }
 .zen-config-summary .animated-icon { color: hsl(var(--muted-foreground)); }
 .zen-config-summary:hover { background: hsl(var(--accent) / .5); }
-.zen-config-disclosure[open] > .zen-config-summary { border-radius: 14px 14px 0 0; border-bottom: 1px solid hsl(var(--border) / .5); margin-bottom: 8px; }
-.zen-config-summary:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: 3px; }
+.zen-config-disclosure[open] > .zen-config-summary { border-radius: 13px 13px 0 0; border-bottom: 1px solid hsl(var(--border) / .5); margin-bottom: 8px; }
+.zen-config-summary:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: -2px; }
 .data-directory-dialog { max-width: 440px; }
 .quick-add-options-row { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 12px; align-items: start; }
 .quick-add-options-row > div { min-width: 0; }
@@ -342,17 +342,17 @@ html[data-liquid-glass-dialogs='false'] .ui-surface { -webkit-backdrop-filter: n
 .settings-sections .appearance-rows > * + * { border-top: 1px solid hsl(var(--border) / .5); }
 .settings-sections .appearance-rows > *,
 .settings-sections .appearance-rows .settings-tile { border-radius: 0; background: transparent; box-shadow: none; }
-.settings-sections .appearance-rows .settings-tile { border: 0; padding: 14px 4px; min-height: 70px; }
+.settings-sections .appearance-rows .settings-tile { border: 0; padding: 10px 4px; min-height: 54px; }
 .settings-sections .appearance-rows > .settings-tile { border-top: 1px solid hsl(var(--border) / .5); }
 .settings-sections .appearance-rows > .settings-tile:first-child { border-top: 0; padding-top: 4px; }
 .settings-sections .appearance-rows > .settings-tile:last-child { padding-bottom: 4px; }
-.settings-sections .appearance-rows > .appearance-setting-row { padding: 14px 4px; border-inline: 0; border-bottom: 0; }
+.settings-sections .appearance-rows > .appearance-setting-row { padding: 12px 4px; border-inline: 0; border-bottom: 0; }
 .settings-sections .appearance-rows > .theme-picker { padding-top: 0; border-top: 0; }
 .settings-sections .appearance-rows > .interface-font-control { padding: 14px 4px; }
 .settings-sections .appearance-rows .settings-row-icon { background: transparent; }
 
 .settings-language-select { width: max-content; }
-.ui-overlay-dialog.ui-overlay-dialog--fonts { max-width: 396px; overflow-y: auto; }
+.ui-overlay-dialog.ui-overlay-dialog--fonts { max-width: min(396px, calc(100vw - 32px)); overflow-y: auto; }
 .font-settings-dialog { padding: 16px; }
 .font-settings-dialog-header { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
 .font-settings-dialog-header h2 { flex: 1; font-size: calc(16px * var(--ui-font-scale, 1)); font-weight: 650; }

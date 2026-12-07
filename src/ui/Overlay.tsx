@@ -13,7 +13,7 @@ const stack: HTMLElement[] = [];
 const inertLocks = new Map<HTMLElement, { original: boolean; owners: Set<HTMLElement> }>();
 
 export function Overlay({ label, onClose, children, returnFocus, open = true, dialogClassName = '', overlayClassName = '', material = 'auto', anchor, dialogRef, role = 'dialog', ariaLabelledBy, ariaDescribedBy }: {
-  label?: string; onClose: () => void; children: ReactNode; returnFocus?: RefObject<HTMLElement>; open?: boolean; dialogClassName?: string; overlayClassName?: string; material?: 'auto' | 'frosted';
+  label?: string; onClose: () => void; children: ReactNode; returnFocus?: RefObject<HTMLElement>; open?: boolean; dialogClassName?: string; overlayClassName?: string; material?: 'auto' | 'frosted' | 'solid';
   anchor?: RefObject<HTMLElement>;
   dialogRef?: RefObject<HTMLDivElement | null>;
   role?: 'dialog' | 'alertdialog';

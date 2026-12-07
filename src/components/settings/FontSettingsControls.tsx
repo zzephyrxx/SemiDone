@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { toFontLanguage, useI18n } from '../../i18n';
 import type { AppLanguage, FontConfig } from '../../types';
 import { RotateCcw, Type, X } from '../../ui/icons';
+import { GlassButton } from '../../ui/GlassButton';
 import { Overlay } from '../../ui/Overlay';
 import { Select } from '../../ui/Select';
 import {
@@ -42,12 +43,6 @@ export default function FontSettingsControls({ value, language, onChange }: Font
     label: t(`settings.appearance.enFont.${option.id}`),
     fontFamily: option.previewFontFamily,
   }));
-  const summary = [
-    ...(showChinese ? [zhOptions.find(option => option.value === config.zh)?.label] : []),
-    enOptions.find(option => option.value === config.en)?.label,
-    enOptions.find(option => option.value === config.numeric)?.label,
-  ];
-  const summaryText = new Set(summary).size === 1 ? summary[0] : summary.join(' · ');
   const fonts = resolveFontCssVariables(config);
 
   return (
@@ -56,15 +51,14 @@ export default function FontSettingsControls({ value, language, onChange }: Font
         icon={<Type className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />}
         iconClass="bg-primary/10"
         title={title}
-        description={<span className="block truncate" title={summaryText}>{summaryText}</span>}
         control={
-          <button ref={trigger} type="button" className="glass-action-button shrink-0"
+          <GlassButton buttonRef={trigger} type="button"
             aria-haspopup="dialog" onClick={() => setOpen(true)}>
             {t('settings.appearance.fontsConfigure')}
-          </button>
+          </GlassButton>
         }
       />
-      <Overlay open={open} onClose={close} returnFocus={trigger} ariaLabelledBy={titleId} material="frosted"
+      <Overlay open={open} onClose={close} returnFocus={trigger} ariaLabelledBy={titleId}
         dialogClassName="ui-overlay-dialog--fonts">
         <div className="font-settings-dialog">
           <div className="font-settings-dialog-header">
