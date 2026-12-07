@@ -32,6 +32,7 @@ vi.mock('../api/tauri', () => ({
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: mocks.invoke,
+  isTauri: () => true,
 }));
 
 vi.mock('@tauri-apps/api/window', () => {
@@ -87,11 +88,10 @@ const defaultSettings: Settings = {
   isCollapsed: false,
   collapseMode: 'expanded',
   useCapsuleMode: false,
-  transparentEnabled: false,
-  transparentLevel: 100,
   isEdgeSnapped: false,
   edgePosition: 'right',
   autoStart: false,
+  usageTrackingEnabled: true,
 };
 
 describe('settings action notifications', () => {
@@ -119,6 +119,49 @@ describe('settings action notifications', () => {
     useSettingsStore.setState({ settings: { ...defaultSettings }, loading: false });
   });
 
+  it('defaults legacy settings to the system language and restores explicit choices from storage', async () => {
+    mocks.getSettings.mockResolvedValueOnce({ success: true, data: defaultSettings });
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().settings.language).toBe('system');
+
+    await useSettingsStore.getState().updateSettings({ language: 'en-US' });
+    const persisted = mocks.updateSettings.mock.lastCall?.[0];
+    expect(persisted.language).toBe('en-US');
+
+    mocks.getSettings.mockResolvedValueOnce({ success: true, data: persisted });
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().settings.language).toBe('en-US');
+
+    await useSettingsStore.getState().resetSettings();
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ language: 'system' }));
+    expect(useSettingsStore.getState().settings.language).toBe('system');
+  });
+
+  it('syncs native tray and window language on settings load and on subsequent changes', async () => {
+    mocks.getSettings.mockResolvedValueOnce({ success: true, data: { ...defaultSettings, language: 'en-US' } });
+    await useSettingsStore.getState().loadSettings();
+    await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('set_app_language', { language: 'en-US' }));
+
+    await useSettingsStore.getState().updateSettings({ language: 'zh-CN' });
+    await vi.waitFor(() => {
+      const calls = mocks.invoke.mock.calls.filter(([command]) => command === 'set_app_language');
+      expect(calls.at(-1)).toEqual(['set_app_language', { language: 'zh-CN' }]);
+    });
+  });
+
+  it('persists rapid changes in order without losing a simultaneous appearance change', async () => {
+    const settings = useSettingsStore.getState();
+    await Promise.all([
+      settings.updateSettings({ language: 'zh-CN' }),
+      settings.updateSettings({ accentColor: '#8b5cf6' }),
+      settings.updateSettings({ language: 'en-US' }),
+    ]);
+
+    const final = { language: 'en-US', accentColor: '#8b5cf6' };
+    expect(useSettingsStore.getState().settings).toMatchObject(final);
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith(expect.objectContaining(final));
+  });
+
   it('toggles capsule mode without a success popup', async () => {
     await useSettingsStore.getState().toggleCapsuleMode();
 
@@ -134,6 +177,28 @@ describe('settings action notifications', () => {
     mocks.getSettings.mockResolvedValue({ success: true, data: { ...defaultSettings, closeToTray: false } });
     await useSettingsStore.getState().loadSettings();
     expect(useSettingsStore.getState().settings.closeToTray).toBe(false);
+  });
+
+  it('defaults usageTrackingEnabled to true for legacy settings and ignores removed transparent fields', async () => {
+    const legacyPayload = {
+      ...defaultSettings,
+      usageTrackingEnabled: undefined,
+      transparentEnabled: true,
+      transparentLevel: 50,
+    };
+    mocks.getSettings.mockResolvedValue({ success: true, data: legacyPayload as unknown as Settings });
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().settings.usageTrackingEnabled).toBe(true);
+    expect(useSettingsStore.getState().settingsLoaded).toBe(true);
+    expect(document.body.classList.contains('transparent-mode')).toBe(false);
+    expect(document.documentElement.style.getPropertyValue('--window-opacity')).toBe('');
+
+    mocks.getSettings.mockResolvedValue({
+      success: true,
+      data: { ...defaultSettings, usageTrackingEnabled: false },
+    });
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().settings.usageTrackingEnabled).toBe(false);
   });
 
   it('does not change close-to-tray when saving the preference fails', async () => {
@@ -327,6 +392,126 @@ describe('settings action notifications', () => {
       .toBeLessThan(mocks.setSizeConstraints.mock.invocationCallOrder[1]);
   });
 
+  it('resizes to expanded geometry before mounting expanded DOM and animates on both Windows and macOS', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 1; });
+    try {
+      localStorage.setItem('expandedWindowSize', JSON.stringify({ width: 620, height: 820 }));
+      useSettingsStore.setState({
+        settings: {
+          ...defaultSettings,
+          animationsEnabled: true,
+          isCollapsed: true,
+          collapseMode: 'floating',
+          useCapsuleMode: true,
+        },
+        loading: false,
+      });
+
+      const events: string[] = [];
+      const unsubscribe = useSettingsStore.subscribe((state, prev) => {
+        if (state.settings.collapseMode !== prev.settings.collapseMode) {
+          events.push(`mode:${state.settings.collapseMode}`);
+        }
+      });
+      mocks.invoke.mockImplementation(async (cmd: string, args?: { phase?: string }) => {
+        if (cmd === 'set_window_expansion_phase' && args?.phase) {
+          events.push(`native:${args.phase}`);
+        }
+      });
+      mocks.setSize.mockImplementation(async () => {
+        events.push(`resize:during-${useSettingsStore.getState().settings.collapseMode}`);
+      });
+
+      const expand = useSettingsStore.getState().toggleIsCollapsed();
+      await vi.runAllTimersAsync();
+      await expand;
+      unsubscribe();
+
+      expect(events).toEqual([
+        'native:prepare',
+        'resize:during-floating',
+        'mode:expanded',
+        'native:reveal',
+        'native:reset',
+      ]);
+      expect(document.documentElement.dataset.windowTransition).toBeUndefined();
+      expect(document.documentElement.dataset.windowExpansion).toBeUndefined();
+      expect(document.documentElement.dataset.windowCollapse).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('skips collapse/expand transition delays and leaves no residual markers when animations are disabled', async () => {
+    vi.useFakeTimers();
+    try {
+      useSettingsStore.setState({
+        settings: {
+          ...defaultSettings,
+          animationsEnabled: false,
+          isCollapsed: false,
+          collapseMode: 'expanded',
+          useCapsuleMode: true,
+        },
+        loading: false,
+      });
+
+      // Resolves immediately without advancing timers (no animation wait).
+      await useSettingsStore.getState().toggleIsCollapsed();
+      expect(useSettingsStore.getState().settings.collapseMode).toBe('floating');
+      expect(mocks.invoke).not.toHaveBeenCalledWith('set_window_expansion_phase', expect.anything());
+      expect(document.documentElement.dataset.windowTransition).toBeUndefined();
+      expect(document.documentElement.dataset.windowCollapse).toBeUndefined();
+
+      let modeDuringExpandResize: string | undefined;
+      mocks.setSize.mockImplementationOnce(async () => {
+        modeDuringExpandResize = useSettingsStore.getState().settings.collapseMode;
+      });
+      await useSettingsStore.getState().toggleIsCollapsed();
+      expect(modeDuringExpandResize).toBe('floating');
+      expect(useSettingsStore.getState().settings.collapseMode).toBe('expanded');
+      expect(document.documentElement.dataset.windowTransition).toBeUndefined();
+      expect(document.documentElement.dataset.windowExpansion).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('collapses to floating ball without blocking for a 2000ms WebGL logo-ready event', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 1; });
+    try {
+      useSettingsStore.setState({
+        settings: {
+          ...defaultSettings,
+          animationsEnabled: true,
+          floatingBallAnimationEnabled: true,
+          isCollapsed: false,
+          collapseMode: 'expanded',
+          useCapsuleMode: true,
+        },
+        loading: false,
+      });
+
+      let settled = false;
+      const collapse = useSettingsStore.getState().toggleIsCollapsed().then(() => { settled = true; });
+      // Advance far less than the legacy 2000ms WebGL wait timeout without dispatching semidone-floating-logo-ready.
+      await vi.advanceTimersByTimeAsync(400);
+      await collapse;
+
+      expect(settled).toBe(true);
+      expect(useSettingsStore.getState().settings.collapseMode).toBe('floating');
+      expect(document.documentElement.dataset.windowTransition).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('relocks the floating size after leaving edge snap', async () => {
     useSettingsStore.setState({
       settings: {
@@ -462,4 +647,33 @@ it('persists and reloads an optional accent color while preserving other prefere
   expect(useSettingsStore.getState().settings.accentColor).toBe('#8b5cf6');
   await useSettingsStore.getState().updateSettings({ accentColor: undefined });
   expect(mocks.updateSettings.mock.lastCall?.[0].accentColor).toBeUndefined();
+});
+
+it('loads font defaults, migrates legacy scene settings, and persists the shared font selection', async () => {
+  const defaults = { zh: 'system', en: 'system', numeric: 'system' };
+  mocks.getSettings.mockResolvedValue({ success: true, data: { ...defaultSettings } });
+  await useSettingsStore.getState().loadSettings();
+  expect(useSettingsStore.getState().settings.fontConfig).toEqual(defaults);
+
+  const legacyScenes = {
+    ui: { zh: 'lxgw-wenkai', en: 'inter' },
+    task: { zh: 'kaiti', en: 'lora' },
+    numeric: { zh: 'system', en: 'jetbrains-mono' },
+    zen: { zh: 'rounded', en: 'system-serif' },
+  } as const;
+  mocks.getSettings.mockResolvedValue({ success: true, data: { ...defaultSettings, fontConfig: legacyScenes } });
+  await useSettingsStore.getState().loadSettings();
+  const migrated = useSettingsStore.getState().settings.fontConfig!;
+  expect(migrated).toEqual({ zh: 'lxgw-wenkai', en: 'inter', numeric: 'jetbrains-mono', legacyScenes });
+
+  await useSettingsStore.getState().setFontConfig({ ...migrated, en: 'system' });
+  const saved = mocks.updateSettings.mock.lastCall?.[0];
+  expect(saved.fontConfig).toEqual({ ...migrated, en: 'system' });
+
+  mocks.getSettings.mockResolvedValue({ success: true, data: saved });
+  await useSettingsStore.getState().loadSettings();
+  expect(useSettingsStore.getState().settings.fontConfig).toEqual(saved.fontConfig);
+
+  await useSettingsStore.getState().resetFontConfig();
+  expect(useSettingsStore.getState().settings.fontConfig).toEqual(defaults);
 });

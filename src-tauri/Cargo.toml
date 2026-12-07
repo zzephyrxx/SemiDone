@@ -1,6 +1,6 @@
 [package]
 name = "SemiDone"
-version = "7.0.0"
+version = "8.0.0"
 description = "事半·SemiDone"
 authors = ["yurou"]
 license = ""
@@ -41,6 +41,17 @@ dirs = "5.0"
 base64 = "0.21"
 tauri-plugin-opener = "=2.5.4"
 tauri-plugin-single-instance = "2"
+tokio = { version = "1", features = ["fs", "net", "sync", "time", "io-util", "rt", "macros"] }
+mdns-sd = "0.13"
+spake2 = "0.4"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+chacha20poly1305 = "0.10"
+hkdf = "0.12"
+sha2 = "0.10"
+rand = "0.8"
+local-ip-address = "0.6"
+gethostname = "0.5"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [

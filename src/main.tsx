@@ -2,6 +2,7 @@ import { applyWindowAppearance } from './platform/windowAppearance';
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import "./styles/fonts.css";
 import "./index.css";
 import "./styles/liquidGlassDialogs.css";
 import "./styles/parameterSlider.css";

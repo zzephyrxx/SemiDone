@@ -1,3 +1,4 @@
+mod app_language;
 mod autostart;
 mod commands;
 #[cfg(target_os = "macos")]
@@ -6,12 +7,14 @@ mod macos_files;
 mod macos_tray;
 mod models;
 mod storage;
+mod sync;
 mod window_interaction;
 mod window_lifecycle;
 mod window_pinning;
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use storage::Storage;
+use sync::SyncService;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{TrayIconBuilder, TrayIconEvent},
@@ -56,6 +59,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            app_language::set_app_language,
+            commands::notify_pomodoro,
             commands::set_window_expansion_phase,
             commands::set_native_zen_panel,
             commands::set_window_topmost,
@@ -89,7 +94,19 @@ pub fn run() {
             commands::delete_attachment,
             commands::delete_task_attachments,
             commands::set_data_dir,
-            commands::migrate_data_dir
+            commands::migrate_data_dir,
+            sync::commands::get_sync_status,
+            sync::commands::set_sync_enabled,
+            sync::commands::set_sync_mode,
+            sync::commands::set_sync_device_name,
+            sync::commands::start_pairing_host,
+            sync::commands::cancel_pairing_host,
+            sync::commands::start_peer_discovery,
+            sync::commands::stop_peer_discovery,
+            sync::commands::list_discovered_peers,
+            sync::commands::pair_with_peer,
+            sync::commands::trigger_manual_sync,
+            sync::commands::unpair_peer
         ])
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
@@ -101,18 +118,27 @@ pub fn run() {
             #[cfg(not(feature = "app-store"))]
             let storage =
                 Storage::new().map_err(|error| std::io::Error::other(error.to_string()))?;
-            let close_to_tray = storage
-                .load_settings()
-                .map(|s| s.close_to_tray)
-                .unwrap_or(true);
-            app.manage(Mutex::new(storage));
+            let settings = storage.load_settings().unwrap_or_default();
+            let labels = app_language::labels(match settings.language {
+                models::LanguageSetting::ZhCn => "zh-CN",
+                _ => "en-US",
+            });
+            let close_to_tray = settings.close_to_tray;
+            let shared_storage = Arc::new(Mutex::new(storage));
+            let sync_service = SyncService::new(Arc::clone(&shared_storage), Some(app.handle().clone()));
+            app.manage(shared_storage);
+            app.manage(sync_service.clone());
             app.manage(WindowLifecycle::new(close_to_tray));
+            tauri::async_runtime::spawn(async move {
+                sync_service.start_if_enabled().await;
+            });
             if let Err(error) = autostart::refresh_existing_registration(app.handle()) {
                 log::warn!("Failed to refresh autostart registration: {error}");
             }
             #[cfg(all(target_os = "macos", not(feature = "app-store")))]
             app.handle().plugin(tauri_nspanel::init())?;
             if let Some(window) = app.get_webview_window("main") {
+                window.set_title(labels.title)?;
                 window_interaction::install(&window).map_err(std::io::Error::other)?;
                 app.state::<WindowPinning>()
                     .start(window)
@@ -121,15 +147,15 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_menu(Menu::default(app.handle())?)?;
 
-            let show_item = MenuItem::with_id(app, "show", "显示窗口", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+            let show_item = MenuItem::with_id(app, "show", labels.show_window, true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", labels.quit, true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
             #[cfg(target_os = "macos")]
             let tray_icon = include_bytes!("../icons/tray-macos.png").as_slice();
             #[cfg(not(target_os = "macos"))]
             let tray_icon = include_bytes!("../icons/tray-logo.png").as_slice();
             let tray = TrayIconBuilder::with_id("main")
-                .tooltip("事半·SemiDone")
+                .tooltip(labels.title)
                 .icon(tauri::image::Image::from_bytes(tray_icon)?)
                 .icon_as_template(cfg!(target_os = "macos"))
                 .menu(&menu)
@@ -161,6 +187,10 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             macos_tray::install(&tray)?;
             app.manage(tray);
+            app.manage(app_language::TrayMenuItems {
+                show_window: show_item,
+                quit: quit_item,
+            });
             if std::env::args().any(|arg| arg == "--hidden") {
                 if let Some(window) = app.get_webview_window("main") {
                     app.state::<WindowPinning>().set_hidden(true);

@@ -1,7 +1,5 @@
+import { useI18n } from '../i18n';
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  getCurrentWindow,
-} from '@tauri-apps/api/window';
 import { useSettingsStore } from '../store/settingsStore';
 import { isDesktopRuntime } from '../api/tauri';
 import { dragFloatingWindow } from '../services/floatingWindowDrag';
@@ -15,36 +13,14 @@ interface FloatingBallProps {
 }
 
 export default function FloatingBall({ onExpand }: FloatingBallProps) {
+  const { t } = useI18n();
   const { settings, setEdgeSnap } = useSettingsStore();
-
-  // 应用透明效果
-  useEffect(() => {
-    // 保存原始设置
-    const originalTheme = document.documentElement.getAttribute('data-theme') || 'light';
-    const wasTransparent = document.body.classList.contains('transparent-mode');
-    const originalOpacity = document.documentElement.style.getPropertyValue('--window-opacity');
-    
-    // 始终应用深色主题和100%透明效果
-    document.documentElement.setAttribute('data-theme', 'dark');
-    document.documentElement.style.setProperty('--window-opacity', '0');
-    document.body.classList.add('transparent-mode');
-    
-    // 组件卸载时恢复原始设置
-    return () => {
-      document.documentElement.setAttribute('data-theme', originalTheme);
-      if (wasTransparent) {
-        document.documentElement.style.setProperty('--window-opacity', originalOpacity);
-      } else {
-        document.documentElement.style.setProperty('--window-opacity', '1');
-        document.body.classList.remove('transparent-mode');
-      }
-    };
-  }, []);
 
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const ballRef = useRef<HTMLButtonElement>(null);
   const [isNearEdge, setIsNearEdge] = useState(false);
+  const [readyBallSize, setReadyBallSize] = useState<number | null>(null);
   const pressPoint = useRef({ x: 0, y: 0 });
   const nativeDragging = useRef(false);
   const suppressClick = useRef(false);
@@ -85,7 +61,7 @@ export default function FloatingBall({ onExpand }: FloatingBallProps) {
         suppressClick.current = true;
         void dragFloatingWindow().then(async edge => {
           if (edge && useSettingsStore.getState().settings.collapseMode === 'floating') await setEdgeSnap(true, edge);
-        }).catch(error => console.warn('悬浮球拖动失败:', error)).finally(() => {
+        }).catch(error => console.warn('Failed to drag the floating ball:', error)).finally(() => {
           nativeDragging.current = false;
           setIsDragging(false);
           setIsNearEdge(false);
@@ -128,7 +104,7 @@ export default function FloatingBall({ onExpand }: FloatingBallProps) {
         const position = ballCenterX < screenWidth / 2 ? 'left' : 'right';
         await setEdgeSnap(true, position);
       } catch (error) {
-        console.error('边缘吸附失败:', error);
+        console.error('Failed to snap to the edge:', error);
       } finally {
         setIsNearEdge(false);
       }
@@ -160,12 +136,13 @@ export default function FloatingBall({ onExpand }: FloatingBallProps) {
   const ballSize = isSnapped ? 30 : isAppStore ? 60 : 55;
   const logoCanvas = Math.round(ballSize * 1.9);
   const logoOffset = Math.round((ballSize - logoCanvas) / 2);
-  const animateLogo = settings.animationsEnabled !== false && settings.floatingBallAnimationEnabled !== false;
+  const animateLogo = settings.floatingBallAnimationEnabled !== false;
+  const webglReady = animateLogo && readyBallSize === ballSize;
 
   return (
     <button
       type="button"
-      aria-label="展开 SemiDone"
+      aria-label={t('floatingBall.expandAriaLabel')}
       ref={ballRef}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
       className={`
@@ -183,17 +160,34 @@ export default function FloatingBall({ onExpand }: FloatingBallProps) {
         WebkitAppRegion: 'no-drag',
       } as React.CSSProperties}
     >
-      {animateLogo ? <LiquidGlassLogo
-        key={ballSize}
-        className="floating-ball-logo"
-        logo="/Logo3D.png" ending="logo" text="" mark="" theme="light"
-        logoColor="original" logoSize={ballSize} logoScale={1} finalLogoScale={1} maxDpr={2} tile={false} speed={2.5}
-        aria-label="事半·SemiDone"
-        onRendererReady={() => window.dispatchEvent(new Event('semidone-floating-logo-ready'))}
-        style={{ background: 'transparent', minHeight: 0, position: 'absolute',
-          left: `${logoOffset}px`, top: `${logoOffset}px`, width: `${logoCanvas}px`, height: `${logoCanvas}px` }}
-      /> : <img src="/Logo3D.png" alt="事半·SemiDone"
-        className="w-full h-full object-cover block p-0 m-0" draggable={false} />}
+      <img
+        src="/Logo3D.png"
+        alt={t('floatingBall.logoAlt')}
+        className={`floating-ball-static-logo w-full h-full object-cover block p-0 m-0 ${webglReady ? 'is-hidden' : ''}`}
+        draggable={false}
+      />
+      {animateLogo && (
+        <LiquidGlassLogo
+          key={ballSize}
+          className={`floating-ball-logo ${webglReady ? 'is-ready' : ''}`}
+          logo="/Logo3D.png" ending="logo" text="" mark="" theme="light"
+          logoColor="original" logoSize={ballSize} logoScale={1} finalLogoScale={1} maxDpr={2} tile={false} speed={2.5}
+          aria-label={t('floatingBall.logoAlt')}
+          onRendererReady={() => {
+            setReadyBallSize(ballSize);
+            window.dispatchEvent(new Event('semidone-floating-logo-ready'));
+          }}
+          style={{
+            background: 'transparent',
+            minHeight: 0,
+            position: 'absolute',
+            left: `${logoOffset}px`,
+            top: `${logoOffset}px`,
+            width: `${logoCanvas}px`,
+            height: `${logoCanvas}px`,
+          }}
+        />
+      )}
     </button>
   );
 }

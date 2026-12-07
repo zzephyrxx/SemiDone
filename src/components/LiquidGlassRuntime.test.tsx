@@ -100,3 +100,38 @@ it('applies the accent in both themes and removes overrides on reset, independen
   expect(root.style.getPropertyValue('--primary')).toBe('');
   expect(root.style.getPropertyValue('--accent')).toBe('');
 });
+
+it('injects and updates all 4 font CSS variables on documentElement and removes them on unmount', () => {
+  useSettingsStore.setState(state => ({
+    settings: {
+      ...state.settings,
+      fontConfig: { zh: 'lxgw-wenkai', en: 'lora', numeric: 'jetbrains-mono' },
+    },
+  }));
+  const { unmount } = render(<LiquidGlassRuntime />);
+  const root = document.documentElement;
+
+  const mixed = "'Lora', 'LXGW WenKai Lite', 'Kaiti SC', 'KaiTi', serif";
+  expect(root.style.getPropertyValue('--font-ui')).toBe(mixed);
+  expect(root.style.getPropertyValue('--font-task')).toBe(mixed);
+  expect(root.style.getPropertyValue('--font-zen')).toBe(mixed);
+  expect(root.style.getPropertyValue('--font-numeric')).toMatch(/^'JetBrains Mono'/);
+
+  act(() => {
+    useSettingsStore.setState(state => ({
+      settings: {
+        ...state.settings,
+        fontConfig: { zh: 'lxgw-wenkai', en: 'inter', numeric: 'system-mono' },
+      },
+    }));
+  });
+  expect(root.style.getPropertyValue('--font-ui')).toContain("'Inter'");
+  expect(root.style.getPropertyValue('--font-task')).toContain("'LXGW WenKai Lite'");
+  expect(root.style.getPropertyValue('--font-numeric')).toContain("'SF Mono'");
+
+  unmount();
+  expect(root.style.getPropertyValue('--font-ui')).toBe('');
+  expect(root.style.getPropertyValue('--font-task')).toBe('');
+  expect(root.style.getPropertyValue('--font-numeric')).toBe('');
+  expect(root.style.getPropertyValue('--font-zen')).toBe('');
+});

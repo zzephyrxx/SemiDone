@@ -1,8 +1,8 @@
+import { useI18n } from '../i18n';
 import NumberInput from './NumberInput';
 import { useId, useRef, useState } from 'react';
 import { Overlay } from '../ui/Overlay';
 import type { RecurrenceRule, RecurrenceType } from '../types';
-import { DAY_NAMES } from '../types';
 import { formatRecurrenceText } from '../utils/recurrence';
 
 interface RecurrenceEditorProps {
@@ -22,6 +22,7 @@ export function RecurrenceEditor({
   onChange,
   buttonClassName = 'w-full px-3 py-2 text-right bg-background border border-border rounded-lg hover:bg-muted transition-colors text-foreground text-sm',
 }: RecurrenceEditorProps) {
+  const { t } = useI18n();
   const [isOpen, setIsOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const dialogId = useId();
@@ -48,13 +49,13 @@ export function RecurrenceEditor({
     <div className="relative">
       <button ref={button} type="button" aria-haspopup="dialog" aria-expanded={isOpen} aria-controls={isOpen ? dialogId : undefined}
         onClick={() => setIsOpen((open) => !open)} className={buttonClassName}>
-        {value ? formatRecurrenceText(value) : '不重复'}
+        {value ? formatRecurrenceText(value) : t('recurrence.noRepeat')}
       </button>
 
-      <Overlay label="设置重复周期" open={isOpen} onClose={() => setIsOpen(false)} returnFocus={button} anchor={button} dialogClassName="ui-overlay-dialog--recurrence">
+      <Overlay label={t('recurrence.dialogLabel')} open={isOpen} onClose={() => setIsOpen(false)} returnFocus={button} anchor={button} dialogClassName="ui-overlay-dialog--recurrence">
           <div id={dialogId} className="p-4">
             <div className="space-y-4">
-              <div className="text-sm font-medium text-foreground">设置重复周期</div>
+              <div className="text-sm font-medium text-foreground">{t('recurrence.dialogLabel')}</div>
 
               <div className="flex space-x-2">
                 {(['day', 'week', 'month'] as RecurrenceType[]).map((type) => (
@@ -68,7 +69,7 @@ export function RecurrenceEditor({
                         : 'border-border bg-background text-muted-foreground hover:bg-muted'
                     }`}
                   >
-                    {type === 'day' ? '天' : type === 'week' ? '周' : '月'}
+                    {type === 'day' ? t('recurrence.unitDay') : type === 'week' ? t('recurrence.unitWeek') : t('recurrence.unitMonth')}
                   </button>
                 ))}
               </div>
@@ -76,15 +77,15 @@ export function RecurrenceEditor({
               {value && (
                 <div>
                   <label className="block text-xs text-muted-foreground mb-1">
-                    {value.type === 'day' ? '每隔' : value.type === 'week' ? '每几周' : '每几月'}
+                    {value.type === 'day' ? t('recurrence.intervalDayLabel') : value.type === 'week' ? t('recurrence.intervalWeekLabel') : t('recurrence.intervalMonthLabel')}
                   </label>
                   <div className="flex items-center space-x-2">
-                    <span className="text-sm text-muted-foreground">每</span>
-                    <NumberInput label={value.type === 'day' ? '每隔' : value.type === 'week' ? '每几周' : '每几月'}
+                    <span className="text-sm text-muted-foreground">{t('recurrence.everyPrefix')}</span>
+                    <NumberInput label={value.type === 'day' ? t('recurrence.intervalDayLabel') : value.type === 'week' ? t('recurrence.intervalWeekLabel') : t('recurrence.intervalMonthLabel')}
                       min={1} max={99} value={value.interval} className="w-16"
                       onValueChange={interval => onChange({ ...value, interval: Number.parseInt(interval, 10) || 1 })} />
                     <span className="text-sm text-muted-foreground">
-                      {value.type === 'day' ? '天' : value.type === 'week' ? '周' : '月'}
+                      {t(`recurrence.intervalUnit.${value.type}`, { count: value.interval })}
                     </span>
                   </div>
                 </div>
@@ -92,11 +93,13 @@ export function RecurrenceEditor({
 
               {value?.type === 'week' && (
                 <div>
-                  <label className="block text-xs text-muted-foreground mb-1">选择周几</label>
+                  <label className="block text-xs text-muted-foreground mb-1">{t('recurrence.selectWeekdays')}</label>
                   <div className="flex flex-wrap gap-1">
-                    {DAY_NAMES.map((name, index) => (
+                    {([0, 1, 2, 3, 4, 5, 6] as const).map(index => (
                       <button
-                        key={name}
+                        key={index}
+                        title={t(`recurrence.dayFull${index}`)}
+                        aria-pressed={value.daysOfWeek?.includes(index) ?? false}
                         type="button"
                         onClick={() => toggleWeekday(index)}
                         className={`w-8 h-8 rounded-md border text-xs font-medium transition-colors ${
@@ -105,7 +108,7 @@ export function RecurrenceEditor({
                             : 'border-border bg-background text-muted-foreground hover:bg-muted'
                         }`}
                       >
-                        {name.charAt(1)}
+                        {t(`recurrence.dayShort${index}`)}
                       </button>
                     ))}
                   </div>
@@ -114,7 +117,7 @@ export function RecurrenceEditor({
 
               {value?.type === 'month' && (
                 <div>
-                  <label className="block text-xs text-muted-foreground mb-2">选择日期（可多选）</label>
+                  <label className="block text-xs text-muted-foreground mb-2">{t('recurrence.selectMonthDays')}</label>
                   <div className="grid grid-cols-7 gap-1 p-3 bg-background border border-border rounded-lg">
                     {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => (
                       <button
@@ -133,7 +136,7 @@ export function RecurrenceEditor({
                   </div>
                   {!!value.daysOfMonth?.length && (
                     <div className="mt-2 text-xs text-muted-foreground">
-                      已选择：每月 {value.daysOfMonth.map((day) => `${day}号`).join('、')} 重复
+                      {t('recurrence.selectedMonthDays', { days: value.daysOfMonth.map(day => t('recurrence.monthDay', { day })).join(t('recurrence.listSeparator')) })}
                     </div>
                   )}
                 </div>
@@ -148,14 +151,14 @@ export function RecurrenceEditor({
                   }}
                   className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors"
                 >
-                  清除
+                  {t('common.clear')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
                   className="px-3 py-1.5 text-sm bg-primary text-primary-foreground hover:bg-primary/90 rounded transition-colors font-medium"
                 >
-                  确定
+                  {t('common.confirm')}
                 </button>
               </div>
             </div>

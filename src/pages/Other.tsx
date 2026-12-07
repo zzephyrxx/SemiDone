@@ -1,40 +1,56 @@
+import { tAppError } from '../i18n/runtime';
+import { useI18n } from '../i18n';
 import { useEffect, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
 import { isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import { Palette, Database, Info } from '../ui/icons';
+import { SlidersHorizontal, Palette, Database, Info } from '../ui/icons';
 import ZenIcon from '../components/icons/ZenIcon';
 import { toast } from 'sonner';
 import ClearCacheDialog from '../components/ClearCacheDialog';
 import ReportExportDialog from '../components/ReportExportDialog';
 import AboutSettingsSection from '../components/settings/AboutSettingsSection';
+import GeneralSettingsSection from '../components/settings/GeneralSettingsSection';
 import AppearanceSettingsSection from '../components/settings/AppearanceSettingsSection';
 import ZenModeSettingsSection from '../components/settings/ZenModeSettingsSection';
 import DataDirectoryDialog from '../components/settings/DataDirectoryDialog';
 import DataSettingsSection from '../components/settings/DataSettingsSection';
 import { api } from '../api/tauri';
 import { useSettingsStore } from '../store/settingsStore';
+import { useSyncStore } from '../store/syncStore';
 import { useTaskStore } from '../store/taskStore';
 import { useUsageStore } from '../store/usageStore';
 import type { Theme } from '../types';
 import { APP_VERSION } from '../data/release';
 
-const BROWSER_DATA_DIR = '浏览器本地存储';
+const SETTINGS_INDEX_ITEMS = [
+  { id: 'appearance', label: 'settings.index.appearance', icon: Palette, iconClass: 'text-violet-500' },
+  { id: 'general', label: 'settings.index.general', icon: SlidersHorizontal, iconClass: 'text-blue-500' },
+  { id: 'zen', label: 'settings.index.zen', icon: ZenIcon, iconClass: 'text-purple-500' },
+  { id: 'data', label: 'settings.index.data', icon: Database, iconClass: 'text-cyan-600 dark:text-cyan-400' },
+  { id: 'about', label: 'settings.index.about', icon: Info, iconClass: 'text-amber-600 dark:text-amber-400' },
+] as const;
 
 export default function Other() {
+  const { t } = useI18n();
   const {
     settings,
     updateSettings,
-    setTransparency,
     setLiquidGlass,
+    setFontConfig,
     toggleCapsuleMode,
     toggleAutoStart,
   } = useSettingsStore();
   const loadTasks = useTaskStore(state => state.loadTasks);
+  const syncEnabled = useSyncStore(state => state.status.enabled);
+  const syncBusy = useSyncStore(state => state.busy);
+  const setSyncEnabled = useSyncStore(state => state.setEnabled);
+  const openSyncModal = useSyncStore(state => state.openModal);
   const [appVersion, setAppVersion] = useState(APP_VERSION);
   const [showClearDialog, setShowClearDialog] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
-  const [dataDir, setDataDir] = useState('');
+  const [dataDir, setDataDir] = useState<string | null>('');
+  const displayDataDir = !isTauri() ? t('settings.browserDataDir') : dataDir ?? t('settings.dataDirReadFailed');
   const [showDataDirDialog, setShowDataDirDialog] = useState(false);
   const [newDataDir, setNewDataDir] = useState('');
   const [isMigrating, setIsMigrating] = useState(false);
@@ -49,7 +65,6 @@ export default function Other() {
       }
 
       if (!isTauri()) {
-        setDataDir(BROWSER_DATA_DIR);
         return;
       }
 
@@ -57,8 +72,8 @@ export default function Other() {
       if (response.success && response.data) {
         setDataDir(response.data);
       } else {
-        console.error('[DataDir] 获取数据目录失败:', response.error);
-        setDataDir('数据目录读取失败');
+        console.error('[DataDir] Failed to get the data directory:', response.error);
+        setDataDir(null);
       }
     };
 
@@ -66,33 +81,14 @@ export default function Other() {
   }, []);
 
   const handleThemeChange = async (theme: Theme) => {
-    if (theme !== 'dark') {
-      if (settings.transparentEnabled) await setTransparency(false, 100);
-      document.documentElement.style.setProperty('--window-opacity', '1');
-      document.body.classList.remove('transparent-mode');
-    }
     await updateSettings({ theme });
-  };
-
-  const handleTransparencyToggle = async (enabled: boolean) => {
-    if (enabled && settings.theme !== 'dark') {
-      toast.error('透明模式仅支持在深色主题下开启', { duration: 3000 });
-      return;
-    }
-    await setTransparency(enabled, 100);
-  };
-
-  const handleTransparencyLevelChange = async (level: number) => {
-    if (!useSettingsStore.getState().settings.transparentEnabled) return;
-    document.documentElement.style.setProperty('--window-opacity', String(level / 100));
-    await setTransparency(true, level);
   };
 
   const handleClearCache = async () => {
     try {
       const response = await api.data.clearAllData();
       if (!response.success) {
-        toast.error(response.error || '清除数据失败');
+        toast.error(tAppError(response.error, 'settings.clearDataFailed'));
         return;
       }
 
@@ -101,28 +97,28 @@ export default function Other() {
       await useSettingsStore.getState().loadSettings();
     } catch (error) {
       console.error('Clear cache error:', error);
-      toast.error('清除数据失败');
+      toast.error(t('settings.clearDataFailed'));
     }
   };
 
   const handleOpenDataFolder = async () => {
-    if (!dataDir || dataDir === BROWSER_DATA_DIR) {
-      toast.error('仅桌面端支持打开数据目录');
+    if (!isTauri() || !dataDir) {
+      toast.error(t('settings.openDirDesktopOnly'));
       return;
     }
 
     const response = await api.attachment.openFolderInExplorer(dataDir);
-    if (!response.success) toast.error(response.error || '打开文件夹失败');
+    if (!response.success) toast.error(tAppError(response.error, 'attachments.openFolderFailed'));
   };
 
   const handlePickDataDir = async () => {
     if (!isTauri()) {
-      toast.error('仅桌面端支持选择目录');
+      toast.error(t('settings.pickDirDesktopOnly'));
       return;
     }
 
     try {
-      const selectedPath = await open({ directory: true, multiple: false, title: '选择数据目录根路径' });
+      const selectedPath = await open({ directory: true, multiple: false, title: t('settings.pickDirTitle') });
       if (!selectedPath || Array.isArray(selectedPath)) return;
 
       const normalizedBasePath = selectedPath.replace(/\\/g, '/').replace(/\/$/, '');
@@ -134,19 +130,19 @@ export default function Other() {
         setNewDataDir(`${normalizedBasePath}/SemiDone/SemiDoneData`);
       }
     } catch (error) {
-      console.error('[DataDir] 选择目录失败:', error);
-      toast.error(`选择目录失败: ${String(error)}`);
+      console.error('[DataDir] Failed to select a folder:', error);
+      toast.error(tAppError(String(error), 'settings.pickDirFallback'));
     }
   };
 
   const handleChangeDataDir = async () => {
     const targetPath = newDataDir.trim().replace(/\\/g, '/');
     if (!targetPath) {
-      toast.error('请选择有效路径');
+      toast.error(t('settings.selectValidPath'));
       return;
     }
     if (targetPath === dataDir) {
-      toast.error('新路径与当前路径相同');
+      toast.error(t('settings.sameDataDir'));
       return;
     }
 
@@ -154,7 +150,7 @@ export default function Other() {
     try {
       const response = await api.dataDir.migrateDataDir(targetPath);
       if (!response.success) {
-        toast.error(response.error || '更改数据目录失败');
+        toast.error(tAppError(response.error, 'settings.changeDataDirFailed'));
         return;
       }
 
@@ -163,8 +159,8 @@ export default function Other() {
       setNewDataDir('');
       await updateSettings({ dataDir: targetPath });
     } catch (error) {
-      console.error('[DataDir] 更改数据目录异常:', error);
-      toast.error(`更改数据目录失败: ${String(error)}`);
+      console.error('[DataDir] Failed to change the data directory:', error);
+      toast.error(tAppError(String(error), 'settings.changeDataDirFailed'));
     } finally {
       setIsMigrating(false);
     }
@@ -183,44 +179,73 @@ export default function Other() {
   return (
     <div className="workspace-page settings-page">
       <div className="settings-container">
-        <nav className="settings-index" aria-label="设置分组">
-          {[{ id: 'appearance', label: '外观', icon: Palette }, { id: 'zen', label: 'Zen', icon: ZenIcon },
-            { id: 'data', label: '数据', icon: Database }, { id: 'about', label: '关于', icon: Info }].map(({ id, label, icon: Icon }) => (
-            <button key={id} type="button" onClick={() => document.getElementById(`settings-${id}`)?.scrollIntoView({ block: 'start', behavior: 'instant' })}>
-              <Icon size={15} className={({ appearance: 'text-violet-500', zen: 'text-purple-500', data: 'text-cyan-600 dark:text-cyan-400', about: 'text-amber-600 dark:text-amber-400' })[id]} /><span>{label}</span>
+        <nav className="settings-index" aria-label={t('settings.indexAriaLabel')}>
+          {SETTINGS_INDEX_ITEMS.map(({ id, label, icon: Icon, iconClass }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById(`settings-${id}`)
+                  ?.scrollIntoView({ block: 'start', behavior: 'instant' })
+              }
+            >
+              <Icon size={15} className={iconClass} />
+              <span>{t(label)}</span>
             </button>
           ))}
         </nav>
         <div className="settings-sections">
           <div id="settings-appearance">
-          <AppearanceSettingsSection
-            settings={settings}
-            onAccentColorChange={(accentColor) => void updateSettings({ accentColor })}
-            onThemeChange={(theme) => void handleThemeChange(theme)}
-            onFontScaleChange={(fontScale) => void updateSettings({ fontScale })}
-            onAnimationsChange={(animationsEnabled) => void updateSettings({ animationsEnabled })}
-            onFloatingBallAnimationChange={(floatingBallAnimationEnabled) => void updateSettings({ floatingBallAnimationEnabled })}
-            onWindowShadowChange={(windowShadowEnabled) => void updateSettings({ windowShadowEnabled })}
-            onLiquidGlassChange={(updates) => void setLiquidGlass(updates)}
-            onToggleAutoStart={() => void toggleAutoStart()}
-            autoStartAvailable={isTauri() && !import.meta.env.DEV}
-            onTransparencyToggle={(enabled) => void handleTransparencyToggle(enabled)}
-            onTransparencyLevelChange={(level) => void handleTransparencyLevelChange(level)}
-            onToggleCapsuleMode={() => void toggleCapsuleMode()}
-            onCloseToTrayChange={(closeToTray) => void updateSettings({ closeToTray })}
-          />
+            <AppearanceSettingsSection
+              settings={settings}
+              onAccentColorChange={(accentColor) => void updateSettings({ accentColor })}
+              onThemeChange={(theme) => void handleThemeChange(theme)}
+              onFontScaleChange={(fontScale) => void updateSettings({ fontScale })}
+              onFontConfigChange={(fontConfig) => void setFontConfig(fontConfig)}
+              onWindowShadowChange={(windowShadowEnabled) =>
+                void updateSettings({ windowShadowEnabled })
+              }
+              onLiquidGlassChange={(updates) => void setLiquidGlass(updates)}
+            />
           </div>
-          <div id="settings-zen"><ZenModeSettingsSection /></div>
+          <div id="settings-general">
+            <GeneralSettingsSection
+              settings={settings}
+              onLanguageChange={(language) => void updateSettings({ language })}
+              onToggleAutoStart={() => void toggleAutoStart()}
+              autoStartAvailable={isTauri() && !import.meta.env.DEV}
+              onToggleCapsuleMode={() => void toggleCapsuleMode()}
+              onCloseToTrayChange={(closeToTray) => void updateSettings({ closeToTray })}
+              onAnimationsChange={(animationsEnabled) => void updateSettings({ animationsEnabled })}
+              onFloatingBallAnimationChange={(floatingBallAnimationEnabled) =>
+                void updateSettings({ floatingBallAnimationEnabled })
+              }
+            />
+          </div>
+          <div id="settings-zen">
+            <ZenModeSettingsSection />
+          </div>
           <div id="settings-data">
-          <DataSettingsSection
-            dataDir={dataDir}
-            onOpenDirectory={() => void handleOpenDataFolder()}
-            onChangeDirectory={openDataDirectoryDialog}
-            onExport={() => setShowExportDialog(true)}
-            onClear={() => setShowClearDialog(true)}
-          />
+            <DataSettingsSection
+              dataDir={displayDataDir}
+              usageTrackingEnabled={settings.usageTrackingEnabled !== false}
+              onUsageTrackingChange={(usageTrackingEnabled) =>
+                void updateSettings({ usageTrackingEnabled })
+              }
+              syncEnabled={syncEnabled}
+              syncBusy={syncBusy}
+              onSyncEnabledChange={(enabled) => void setSyncEnabled(enabled)}
+              onOpenSyncConfig={() => openSyncModal()}
+              onOpenDirectory={() => void handleOpenDataFolder()}
+              onChangeDirectory={openDataDirectoryDialog}
+              onExport={() => setShowExportDialog(true)}
+              onClear={() => setShowClearDialog(true)}
+            />
           </div>
-          <div id="settings-about"><AboutSettingsSection appVersion={appVersion} /></div>
+          <div id="settings-about">
+            <AboutSettingsSection appVersion={appVersion} />
+          </div>
         </div>
       </div>
 
@@ -232,7 +257,7 @@ export default function Other() {
       <ReportExportDialog isOpen={showExportDialog} onClose={() => setShowExportDialog(false)} />
       <DataDirectoryDialog
         isOpen={showDataDirDialog}
-        currentDataDir={dataDir}
+        currentDataDir={displayDataDir}
         newDataDir={newDataDir}
         isMigrating={isMigrating}
         onPickDirectory={() => void handlePickDataDir()}

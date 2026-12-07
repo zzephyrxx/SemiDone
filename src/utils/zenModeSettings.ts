@@ -45,6 +45,7 @@ export function zenModeStyle(settings: ZenModeSettings): CSSProperties {
     '--zen-text': settings.textColor,
     '--zen-font-size': `${settings.fontSize}px`,
     '--zen-background': rgba(settings.backgroundColor, settings.backgroundOpacity),
+    '--zen-background-solid': settings.backgroundColor,
     '--zen-row': rgba(settings.rowColor, settings.rowOpacity),
   } as CSSProperties;
 }

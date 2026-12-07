@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n } from '../i18n';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Repeat, X } from '../ui/icons';
 import ZenToolbarIcon, { ZEN_TOOLBAR_ICONS } from './icons/ZenToolbarIcon';
 import { isAppStore } from '../platform/distribution';
@@ -11,30 +12,38 @@ import { zenModeStyle, normalizeZenModeSettings } from '../utils/zenModeSettings
 import { startWindowDragging } from '../utils/windowDragging';
 import ZenModeAppearance from './settings/ZenModeAppearance';
 import ZenIcon from './icons/ZenIcon';
+import SubtaskPopover from './SubtaskPopover';
 import { MOTION, useReducedMotion } from '../ui/motion';
 import { Surface } from '../ui/Surface';
 import { useNativeZenPanel } from './useNativeZenPanel';
 import zenOffSvg from '../assets/icons/zen-off.svg?raw';
 import { isZenTaskAvailable } from '../utils/zenTaskAvailability';
+import { getSubtaskProgress, normalizeSubtasks } from '../utils/subtasks';
+import { normalizeFontConfig } from '../utils/fontConfig';
 
 interface Props { onClose: () => void }
 interface Completion { task: Task; index: number; phase: 'saving' | 'exiting'; saved: boolean }
 
 export default function ZenMode({ onClose }: Props) {
+  const { t } = useI18n();
   const { settings, setZenMode, toggleIsPinned } = useSettingsStore();
   const reducedMotion = useReducedMotion();
   const appearance = normalizeZenModeSettings(settings.zenMode);
-  const { tasks, loading, loadTasks, toggleTaskComplete, hideCelebration } = useTaskStore(
+  const { tasks, loading, loadTasks, toggleTaskComplete, updateTask, hideCelebration } = useTaskStore(
     useShallow((state) => ({
       tasks: state.tasks, loading: state.loading,
       loadTasks: state.loadTasks, toggleTaskComplete: state.toggleTaskComplete,
-      hideCelebration: state.hideCelebration,
+      updateTask: state.updateTask, hideCelebration: state.hideCelebration,
     })),
   );
   const [showAppearance, setShowAppearance] = useState(false);
+  const [activeSubtaskTaskId, setActiveSubtaskTaskId] = useState<string | null>(null);
   const [completion, setCompletion] = useState<Completion | null>(null);
   const completing = useRef(false);
   const appearanceButton = useRef<HTMLButtonElement>(null);
+  const subtaskAnchorRef = useRef<HTMLButtonElement | null>(null);
+  const subtaskButtonsRef = useRef(new Map<string, HTMLButtonElement>());
+  const subtaskPopoverId = useId();
   const pendingTasks = useMemo(() => tasks.filter(isZenTaskAvailable)
     .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)), [tasks]);
   const displayedTasks = useMemo(() => {
@@ -45,19 +54,46 @@ export default function ZenMode({ onClose }: Props) {
     return rows;
   }, [pendingTasks, completion]);
 
+  const activeSubtaskTask = useMemo(
+    () => (activeSubtaskTaskId ? displayedTasks.find((task) => task.id === activeSubtaskTaskId) ?? null : null),
+    [activeSubtaskTaskId, displayedTasks],
+  );
+
+  function toggleSubtaskPopover(taskId: string) {
+    const button = subtaskButtonsRef.current.get(taskId);
+    if (!button) return;
+    subtaskAnchorRef.current = button;
+    setActiveSubtaskTaskId(current => current === taskId ? null : taskId);
+  }
+
+  const openAppearance = () => {
+    setActiveSubtaskTaskId(null);
+    setShowAppearance(true);
+  };
+
+  useEffect(() => {
+    if (activeSubtaskTaskId && (!activeSubtaskTask || getSubtaskProgress(activeSubtaskTask.subtasks).total === 0)) {
+      setActiveSubtaskTaskId(null);
+    }
+  }, [activeSubtaskTaskId, activeSubtaskTask]);
+
   useEffect(() => { void loadTasks(); }, [loadTasks]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || document.querySelector('[aria-modal="true"]')) return;
-      if (showAppearance) {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
+      if (activeSubtaskTaskId) {
+        event.preventDefault();
+        setActiveSubtaskTaskId(null);
+        subtaskAnchorRef.current?.focus({ preventScroll: true });
+      } else if (showAppearance) {
         setShowAppearance(false);
         appearanceButton.current?.focus();
       } else { void setZenMode({ active: false }); }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [setZenMode, showAppearance]);
+  }, [setZenMode, showAppearance, activeSubtaskTaskId]);
 
   const finishCompletion = () => {
     setCompletion(null);
@@ -100,19 +136,49 @@ export default function ZenMode({ onClose }: Props) {
     }
   };
 
+  const fonts = normalizeFontConfig(settings.fontConfig);
   useNativeZenPanel({
     appearance: { ...appearance, fontSize: appearance.fontSize * (settings.fontScale ?? 100) / 100 },
     pinned: settings.isPinned,
     exitIcon: zenOffSvg,
     toolbarIcons: ZEN_TOOLBAR_ICONS,
     motion: !reducedMotion,
-    loading,
-    tasks: displayedTasks.map(task => ({ id: task.id, title: task.title, recurring: !!task.recurrence, busy: completion !== null, done: completion?.task.id === task.id && completion.phase === 'exiting' })),
-  }, showAppearance, (event) => {
-    if (event.action === 'settings') setShowAppearance(true);
+    brandFont: fonts.en,
+    taskFont: { zh: fonts.zh, en: fonts.en },
+    labels: {
+      settings: t('zen.appearance'),
+      pin: t(settings.isPinned ? 'nav.unpinWindow' : 'nav.pinWindow'),
+      exit: t('zen.returnFull'),
+      exitShortcut: t('zen.exitShortcut'),
+      close: t('nav.closeApp'),
+      recurring: t('zen.recurring'),
+      empty: t(loading ? 'zen.loading' : 'zen.empty'),
+    },
+    tasks: displayedTasks.map(task => {
+      const phase = completion?.task.id === task.id ? completion.phase : undefined;
+      const progress = getSubtaskProgress(task.subtasks);
+      return {
+        id: task.id,
+        title: task.title,
+        actionLabel: phase ? t(phase === 'saving' ? 'zen.completing' : 'zen.completed') : t('zen.complete', { title: task.title }),
+        recurring: !!task.recurrence,
+        busy: completion !== null,
+        done: phase === 'exiting',
+        subtasks: progress.total ? {
+          caption: `${progress.completed}/${progress.total}`,
+          label: t('zen.subtasks', { completed: progress.completed, total: progress.total }),
+        } : undefined,
+      };
+    }),
+  }, showAppearance || Boolean(activeSubtaskTask), (event) => {
+    if (event.action === 'settings') openAppearance();
     else if (event.action === 'pin') void toggleIsPinned();
     else if (event.action === 'exit') void setZenMode({ active: false });
     else if (event.action === 'close') onClose();
+    else if (event.action === 'subtasks' && event.taskId) {
+      subtaskButtonsRef.current.get(event.taskId)?.scrollIntoView?.({ block: 'nearest' });
+      toggleSubtaskPopover(event.taskId);
+    }
     else if (event.action === 'task') {
       const index = displayedTasks.findIndex(task => task.id === event.taskId);
       if (index >= 0 && !completion && useTaskStore.getState().tasks.some(task => task.id === event.taskId && isZenTaskAvailable(task))) {
@@ -128,22 +194,22 @@ export default function ZenMode({ onClose }: Props) {
       <header className="zen-toolbar" onMouseDown={startWindowDragging}>
         <span className="zen-drag-label">SemiDone</span>
         <div className="zen-toolbar-actions">
-          <button type="button" ref={appearanceButton} title="Zen 模式配置" aria-label="Zen 模式配置"
+          <button type="button" ref={appearanceButton} title={t('zen.appearance')} aria-label={t('zen.appearance')}
             aria-expanded={showAppearance} aria-controls="zen-appearance-panel"
-            onClick={() => setShowAppearance((show) => !show)}><ZenToolbarIcon name="settings" /></button>
-          <button type="button" className="zen-icon-only" title={settings.isPinned ? '取消置顶' : '置顶窗口'}
-            aria-label={settings.isPinned ? '取消置顶' : '置顶窗口'} aria-pressed={settings.isPinned}
+            onClick={() => showAppearance ? setShowAppearance(false) : openAppearance()}><ZenToolbarIcon name="settings" /></button>
+          <button type="button" className="zen-icon-only" title={settings.isPinned ? t('nav.unpinWindow') : t('nav.pinWindow')}
+            aria-label={settings.isPinned ? t('nav.unpinWindow') : t('nav.pinWindow')} aria-pressed={settings.isPinned}
             onClick={() => void toggleIsPinned()}><ZenToolbarIcon name={settings.isPinned ? 'pin' : 'pinOff'} /></button>
-          <button type="button" className="zen-icon-only" title="退出 Zen 模式（Esc）" aria-label="返回完整模式" aria-pressed={true}
+          <button type="button" className="zen-icon-only" title={t('zen.exitShortcut')} aria-label={t('zen.returnFull')} aria-pressed={true}
             onClick={() => void setZenMode({ active: false })}><ZenIcon variant="off" size={20} /></button>
-          <button type="button" title="关闭应用" aria-label="关闭应用" onClick={onClose}><X size={15} /></button>
+          <button type="button" title={t('nav.closeApp')} aria-label={t('nav.closeApp')} onClick={onClose}><X size={15} /></button>
         </div>
       </header>
       </>}
       {showAppearance && (
-        <Surface role="dialog" htmlRole="region" id="zen-appearance-panel" aria-label="Zen 模式配置" className="zen-appearance-panel">
-          <div className="zen-appearance-heading" onMouseDown={startWindowDragging}><h2>Zen 模式配置</h2>
-            <button type="button" aria-label="收起配置" onClick={() => {
+        <Surface role="dialog" material="solid" htmlRole="region" id="zen-appearance-panel" aria-label={t('zen.appearance')} className="zen-appearance-panel">
+          <div className="zen-appearance-heading" onMouseDown={startWindowDragging}><h2>{t('zen.appearance')}</h2>
+            <button type="button" aria-label={t('zen.closeAppearance')} onClick={() => {
               setShowAppearance(false);
               appearanceButton.current?.focus();
             }}><X size={16} /></button>
@@ -153,12 +219,13 @@ export default function ZenMode({ onClose }: Props) {
           </div>
         </Surface>
       )}
-      {!standaloneConfiguration && <main className="zen-task-list" aria-label="未完成待办" aria-busy={loading}>
-        {loading ? <p className="zen-empty" role="status">正在加载待办…</p>
-          : displayedTasks.length === 0 ? <p className="zen-empty" role="status">没有未完成的待办</p>
+      {!standaloneConfiguration && <main className="zen-task-list" aria-label={t('zen.pending')} aria-busy={loading}>
+        {loading ? <p className="zen-empty" role="status">{t('zen.loading')}</p>
+          : displayedTasks.length === 0 ? <p className="zen-empty" role="status">{t('zen.empty')}</p>
           : <ul>
             {displayedTasks.map((task, index) => {
               const current = completion?.task.id === task.id ? completion : null;
+              const subtaskProgress = getSubtaskProgress(task.subtasks);
               return (
                 <li key={task.id} className={`zen-task-row${current?.phase === 'exiting' ? ' is-exiting' : ''}`}
                   onAnimationEnd={(event) => {
@@ -167,7 +234,7 @@ export default function ZenMode({ onClose }: Props) {
                   <div className="zen-task-content">
                     <span className={`zen-task-toggle${current ? ` is-${current.phase}` : ''}`}>
                       <input type="checkbox" checked={current?.phase === 'exiting'} disabled={completion !== null}
-                        aria-label={`完成：${task.title}`} aria-busy={current?.phase === 'saving'}
+                        aria-label={t('zen.complete', { title: task.title })} aria-busy={current?.phase === 'saving'}
                         onChange={() => void completeTask(task, index)} />
                       <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor"
                         strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -177,17 +244,63 @@ export default function ZenMode({ onClose }: Props) {
                         </>}
                       </svg>
                       {current && <span className="sr-only" role="status">
-                        {current.phase === 'saving' ? '正在完成任务' : '任务已完成'}
+                        {current.phase === 'saving' ? t('zen.completing') : t('zen.completed')}
                       </span>}
                     </span>
-                    {task.recurrence && <span className="zen-task-recurrence" role="img" aria-label="周期待办" title="周期待办"><Repeat size={13} /></span>}
+                    {task.recurrence && <span className="zen-task-recurrence" role="img" aria-label={t('zen.recurring')} title={t('zen.recurring')}><Repeat size={13} /></span>}
                     <span className="zen-task-title">{task.title}</span>
+                    {subtaskProgress.total > 0 && (
+                      <button
+                        type="button"
+                        ref={(element) => {
+                          if (element) {
+                            subtaskButtonsRef.current.set(task.id, element);
+                            if (activeSubtaskTaskId === task.id) {
+                              subtaskAnchorRef.current = element;
+                            }
+                          } else {
+                            subtaskButtonsRef.current.delete(task.id);
+                          }
+                        }}
+                        className={`zen-task-subtasks${subtaskProgress.allCompleted ? ' is-complete' : ''}`}
+                        aria-haspopup="dialog"
+                        aria-expanded={activeSubtaskTaskId === task.id}
+                        aria-controls={activeSubtaskTaskId === task.id ? subtaskPopoverId : undefined}
+                        aria-label={t('zen.subtasks', { completed: subtaskProgress.completed, total: subtaskProgress.total })}
+                        title={t('zen.subtaskProgress', { completed: subtaskProgress.completed, total: subtaskProgress.total })}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          toggleSubtaskPopover(task.id);
+                        }}
+                      >
+                        {subtaskProgress.completed}/{subtaskProgress.total}
+                      </button>
+                    )}
                   </div>
                 </li>
               );
             })}
           </ul>}
       </main>}
+      {activeSubtaskTask && getSubtaskProgress(activeSubtaskTask.subtasks).total > 0 && (
+        <SubtaskPopover
+          open
+          material="solid"
+          dialogClassName="ui-overlay-dialog--zen-subtasks"
+          onClose={() => setActiveSubtaskTaskId(null)}
+          anchor={subtaskAnchorRef}
+          returnFocus={subtaskAnchorRef}
+          id={subtaskPopoverId}
+          taskId={activeSubtaskTask.id}
+          taskTitle={activeSubtaskTask.title}
+          subtasks={activeSubtaskTask.subtasks}
+          readOnly={activeSubtaskTask.completed || completion?.task.id === activeSubtaskTask.id}
+          onUpdateSubtasks={async (nextSubtasks) => {
+            const result = await updateTask(activeSubtaskTask.id, { subtasks: normalizeSubtasks(nextSubtasks) });
+            return result !== false;
+          }}
+        />
+      )}
     </div>
   );
 }

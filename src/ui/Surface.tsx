@@ -8,13 +8,13 @@ export function Surface({ children, className = '', settings, role = 'panel', ht
   as?: 'div' | 'section';
   children?: ReactNode; settings?: LiquidGlassSettings; role?: 'panel' | 'dialog' | 'navigation' | 'preview' | 'selection' | 'chart' | 'control';
   htmlRole?: AriaRole; elementRef?: RefObject<HTMLDivElement>;
-  material?: 'auto' | 'frosted';
+  material?: 'auto' | 'frosted' | 'solid';
 }) {
   const stored = useSettingsStore(state => state.settings.liquidGlass);
   const theme = useSettingsStore(state => state.settings.theme);
   const glass = normalizeLiquidGlassSettings(settings ?? stored);
   const active = stored?.enabled !== false && glass.enabled;
-  const enabled = material !== 'frosted' && active;
+  const enabled = material === 'auto' && active;
   const internalRef = useRef<HTMLDivElement>(null);
   const Element = as;
   const fallbackRadius = role === 'control' ? 16 : role === 'selection' ? 12 : role === 'navigation' ? 18 : 20;
@@ -44,7 +44,7 @@ export function Surface({ children, className = '', settings, role = 'panel', ht
     className={`ui-surface ui-surface--${role} ${className}`} data-glass-renderer={enabled ? 'rdev' : undefined}
     data-glass-preset={enabled ? glass.preset ?? 'standard' : undefined}
     data-material={active && material === 'frosted' ? 'frosted' : enabled ? 'glass' : 'solid'}
-    style={{ ...style, '--surface-filter': 'none', '--glass-backdrop-blur': `${liquidGlassBlurLevelToPixels(glass.blur)}px` } as CSSProperties}>
+    style={{ ...style, '--surface-filter': 'none', '--surface-radius': `${cornerRadius}px`, '--glass-backdrop-blur': `${liquidGlassBlurLevelToPixels(glass.blur)}px` } as CSSProperties}>
     {enabled && <div className="rdev-glass-layer" aria-hidden="true">
       <LiquidGlass displacementScale={glass.preset === 'extreme' ? 64 : 24} blurAmount={glass.blur / 50}
         saturation={110} aberrationIntensity={glass.dispersion ? 1.5 : 0} elasticity={0}

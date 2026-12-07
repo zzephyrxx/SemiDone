@@ -1,8 +1,20 @@
+import { t, tAppError } from '../i18n/runtime';
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import type { Task, TaskStats, CreateTaskRequest, UpdateTaskRequest, TaskFilter, RecurrenceRule, SortConfig } from '../types';
 import { api } from '../api/tauri';
+import { cloneSubtasksForRecurrence } from '../utils/subtasks';
+import {
+  getDueDateTimestamp,
+  isTaskDueToday,
+  isTaskOverdue,
+  parseDueDate,
+  toLocalDateKey,
+  toLocalDateTimeString,
+} from '../utils/dueDate';
 import { toast } from 'sonner';
+
+export const DEFAULT_TASK_SORT: Readonly<SortConfig> = { field: 'createdAt', order: 'desc' };
 
 const completingTaskIds = new Set<string>();
 const OVERVIEW_COLLAPSED_KEY = 'semidone-overview-collapsed';
@@ -13,23 +25,16 @@ function readOverviewCollapsed(): boolean {
 }
 
 // 本地计算任务统计（避免每次调用 Rust API）
-const computeLocalStats = (tasks: Task[]): TaskStats => {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const todayStr = today.toISOString().split('T')[0];
-
+export const computeLocalStats = (tasks: Task[], now: Date = new Date()): TaskStats => {
   let overdue = 0;
   let todayCount = 0;
 
   tasks.forEach(task => {
-    if (task.dueDate) {
-      const dueDateStr = task.dueDate.split('T')[0];
-      if (!task.completed && dueDateStr < todayStr) {
-        overdue++;
-      }
-      if (!task.completed && dueDateStr === todayStr) {
-        todayCount++;
-      }
+    if (isTaskOverdue(task, now)) {
+      overdue++;
+    }
+    if (isTaskDueToday(task, now)) {
+      todayCount++;
     }
   });
 
@@ -46,13 +51,19 @@ const computeLocalStats = (tasks: Task[]): TaskStats => {
 };
 
 // 计算下一个周期日期
-const calculateNextDueDate = (currentDueDate: string, recurrence: RecurrenceRule): string => {
-  const current = new Date(currentDueDate);
+export const calculateNextDueDate = (currentDueDate: string, recurrence: RecurrenceRule, now: Date = new Date()): string => {
+  const parsed = parseDueDate(currentDueDate);
+  const current = new Date(parsed?.date ?? now);
+  const hasTime = parsed?.hasTime ?? false;
+  if (!hasTime) {
+    current.setHours(0, 0, 0, 0);
+  }
   let next: Date;
 
   switch (recurrence.type) {
     case 'day':
-      next = new Date(current.getTime() + recurrence.interval * 24 * 60 * 60 * 1000);
+      next = new Date(current);
+      next.setDate(current.getDate() + recurrence.interval);
       break;
     case 'week': {
       // 按周重复：优先找当前周内后续日期；若没有，则跳到 interval 周后的目标周
@@ -63,7 +74,8 @@ const calculateNextDueDate = (currentDueDate: string, recurrence: RecurrenceRule
         const nextDayInCurrentWeek = targetDays.find(day => day > currentDay);
         if (nextDayInCurrentWeek !== undefined) {
           const daysUntilNext = nextDayInCurrentWeek - currentDay;
-          next = new Date(current.getTime() + daysUntilNext * 24 * 60 * 60 * 1000);
+          next = new Date(current);
+          next.setDate(current.getDate() + daysUntilNext);
         } else {
           const firstTargetDay = targetDays[0];
           const startOfCurrentWeek = new Date(current);
@@ -76,7 +88,8 @@ const calculateNextDueDate = (currentDueDate: string, recurrence: RecurrenceRule
         }
       } else {
         // 如果没有指定周几，则按 interval 周重复
-        next = new Date(current.getTime() + recurrence.interval * 7 * 24 * 60 * 60 * 1000);
+        next = new Date(current);
+        next.setDate(current.getDate() + recurrence.interval * 7);
       }
       break;
     }
@@ -136,10 +149,11 @@ const calculateNextDueDate = (currentDueDate: string, recurrence: RecurrenceRule
       break;
     }
     default:
-      next = new Date(current.getTime() + recurrence.interval * 24 * 60 * 60 * 1000);
+      next = new Date(current);
+      next.setDate(current.getDate() + recurrence.interval);
   }
 
-  return next.toISOString();
+  return hasTime ? toLocalDateTimeString(next) : toLocalDateKey(next);
 };
 
 interface TaskState {
@@ -159,17 +173,19 @@ interface TaskState {
   editingTaskId: string | null;
   sortConfig: SortConfig;
   statsBarCollapsed: boolean;
+  clockTick: number;
 
   // 操作
   loadTasks: () => Promise<void>;
   createTask: (request: CreateTaskRequest) => Promise<void>;
-  updateTask: (id: string, updates: UpdateTaskRequest) => Promise<void>;
+  updateTask: (id: string, updates: UpdateTaskRequest) => Promise<boolean | void>;
   deleteTask: (id: string) => Promise<void>;
   toggleTaskComplete: (id: string) => Promise<void>;
   setFilter: (filter: TaskFilter) => void;
   setSearchQuery: (query: string) => void;
   setSelectedTask: (task: Task | null) => void;
   refreshStats: () => Promise<void>;
+  tickClock: () => void;
   showCelebration: (message: string, isAllComplete?: boolean) => void;
   hideCelebration: () => void;
   setEditingTaskId: (id: string | null) => void;
@@ -178,10 +194,15 @@ interface TaskState {
 }
 
 // 计算过滤后的待办列表
-export const getFilteredTasks = (tasks: Task[], filter: TaskFilter, searchQuery: string, sortConfig: SortConfig): Task[] => {
+export const getFilteredTasks = (
+  tasks: Task[],
+  filter: TaskFilter,
+  searchQuery: string,
+  sortConfig: SortConfig,
+  now: Date = new Date(),
+): Task[] => {
   const trimmedQuery = searchQuery.trim().toLowerCase();
   const hasSearchQuery = trimmedQuery.length > 0;
-  const todayStr = new Date().toISOString().split('T')[0];
   const { field, order } = sortConfig;
   const multiplier = order === 'asc' ? 1 : -1;
   const priorityOrder = { high: 3, medium: 2, low: 1 } as const;
@@ -200,10 +221,10 @@ export const getFilteredTasks = (tasks: Task[], filter: TaskFilter, searchQuery:
         matchesFilter = task.completed;
         break;
       case 'overdue':
-        matchesFilter = !task.completed && !!task.dueDate && task.dueDate.split('T')[0] < todayStr;
+        matchesFilter = isTaskOverdue(task, now);
         break;
       case 'today':
-        matchesFilter = !task.completed && !!task.dueDate && task.dueDate.split('T')[0] === todayStr;
+        matchesFilter = isTaskDueToday(task, now);
         break;
       case 'all':
         matchesFilter = true;
@@ -220,7 +241,8 @@ export const getFilteredTasks = (tasks: Task[], filter: TaskFilter, searchQuery:
     if (hasSearchQuery) {
       const matchesSearch =
         task.title.toLowerCase().includes(trimmedQuery) ||
-        (task.description?.toLowerCase().includes(trimmedQuery) ?? false);
+        (task.description?.toLowerCase().includes(trimmedQuery) ?? false) ||
+        (task.subtasks?.some(subtask => subtask.title.toLowerCase().includes(trimmedQuery)) ?? false);
 
       if (!matchesSearch) {
         continue;
@@ -237,7 +259,7 @@ export const getFilteredTasks = (tasks: Task[], filter: TaskFilter, searchQuery:
   const getSortValue = (task: Task): number => {
     switch (field) {
       case 'dueDate':
-        return task.dueDate ? new Date(task.dueDate).getTime() : Number.POSITIVE_INFINITY;
+        return getDueDateTimestamp(task.dueDate);
       case 'priority':
         return priorityOrder[task.priority || 'medium'];
       case 'createdAt':
@@ -289,8 +311,9 @@ export const useTaskStore = create<TaskState>()(devtools(
       isAllComplete: false
     },
     editingTaskId: null,
-    sortConfig: { field: 'createdAt', order: 'desc' },
+    sortConfig: DEFAULT_TASK_SORT,
     statsBarCollapsed: readOverviewCollapsed(),
+    clockTick: 0,
 
     // 操作
     loadTasks: async () => {
@@ -303,11 +326,11 @@ export const useTaskStore = create<TaskState>()(devtools(
           set({ tasks: response.data, filteredTasks });
           get().refreshStats();
         } else {
-          toast.error(response.error || '加载待办失败');
+          toast.error(tAppError(response.error, 'task.loadFailed'));
         }
       } catch (error) {
         console.error('Load tasks error:', error);
-        toast.error('加载待办失败');
+        toast.error(t('task.loadFailed'));
       } finally {
         set({ loading: false });
       }
@@ -324,11 +347,11 @@ export const useTaskStore = create<TaskState>()(devtools(
           });
           get().refreshStats();
         } else {
-          toast.error(response.error || '创建待办失败');
+          toast.error(tAppError(response.error, 'task.createFailed'));
         }
       } catch (error) {
         console.error('Create task error:', error);
-        toast.error('创建待办失败');
+        toast.error(t('task.createFailed'));
       }
     },
     
@@ -344,12 +367,15 @@ export const useTaskStore = create<TaskState>()(devtools(
             return { tasks: newTasks, filteredTasks };
           });
           get().refreshStats();
+          return true;
         } else {
-          toast.error(response.error || '更新待办失败');
+          toast.error(tAppError(response.error, 'task.updateFailed'));
+          return false;
         }
       } catch (error) {
         console.error('Update task error:', error);
-        toast.error('更新待办失败');
+        toast.error(t('task.updateFailed'));
+        return false;
       }
     },
     
@@ -368,11 +394,11 @@ export const useTaskStore = create<TaskState>()(devtools(
           });
           get().refreshStats();
         } else {
-          toast.error(response.error || '删除待办失败');
+          toast.error(tAppError(response.error, 'task.deleteFailed'));
         }
       } catch (error) {
         console.error('Delete task error:', error);
-        toast.error('删除待办失败');
+        toast.error(t('task.deleteFailed'));
       }
     },
     
@@ -386,23 +412,18 @@ export const useTaskStore = create<TaskState>()(devtools(
       // 处理循环任务：完成时创建下一个周期任务
       if (!wasCompleted && task.recurrence) {
         // 优先使用当前任务的截止日期作为基准日期，避免提前完成时重复生成同一天
-        const now = new Date();
-        const year = now.getFullYear();
-        const month = String(now.getMonth() + 1).padStart(2, '0');
-        const day = String(now.getDate()).padStart(2, '0');
-        const fallbackBaseDate = `${year}-${month}-${day}`;
-        const baseDate = task.dueDate || fallbackBaseDate;
-        // 计算下一个到期日
-        const nextDueDate = calculateNextDueDate(baseDate, task.recurrence);
+        const nextDueDate = calculateNextDueDate(task.dueDate ?? '', task.recurrence);
 
         // 创建新的周期任务
         const createNextRecurrenceTask = async () => {
+          const nextSubtasks = cloneSubtasksForRecurrence(task.subtasks);
           const newTaskRequest: CreateTaskRequest = {
             title: task.title,
             description: task.description,
             priority: task.priority,
             dueDate: nextDueDate,
             attachments: task.attachments,
+            ...(nextSubtasks ? { subtasks: nextSubtasks } : {}),
             recurrence: task.recurrence, // 子任务继承 recurrence，用于下次完成时创建再下一个
           };
 
@@ -417,7 +438,7 @@ export const useTaskStore = create<TaskState>()(devtools(
               return response.data;
             }
           } catch (error) {
-            console.error('创建下一个循环任务失败:', error);
+            console.error('Failed to create the next recurring task:', error);
           }
 
           return null;
@@ -434,7 +455,7 @@ export const useTaskStore = create<TaskState>()(devtools(
       if (!wasCompleted && get().tasks.find(item => item.id === id)?.completed) {
         const currentTasks = get().tasks;
         if (currentTasks.length > 0 && currentTasks.every(item => item.completed)) {
-          get().showCelebration('所有待办已完成', true);
+          get().showCelebration(t('task.allCompletedCelebration'), true);
         }
       }
       } finally { completingTaskIds.delete(id); }
@@ -476,6 +497,15 @@ export const useTaskStore = create<TaskState>()(devtools(
       const tasks = get().tasks;
       const stats = computeLocalStats(tasks);
       set({ stats });
+    },
+
+    tickClock: () => {
+      const now = new Date();
+      set(state => {
+        const filteredTasks = getFilteredTasks(state.tasks, state.filter, state.searchQuery, state.sortConfig, now);
+        const stats = computeLocalStats(state.tasks, now);
+        return { clockTick: state.clockTick + 1, filteredTasks, stats };
+      });
     },
 
     showCelebration: (message: string, isAllComplete = false) => {

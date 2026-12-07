@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../i18n';
 import type { Theme } from '../types';
 import { getQuotesByTheme } from '../data/quotes';
 
@@ -10,7 +11,8 @@ function readIndex() {
 }
 
 export function useRotatingQuote(theme: Theme, active = true) {
-  const quotes = getQuotesByTheme(theme);
+  const { resolvedLanguage } = useI18n();
+  const quotes = getQuotesByTheme(theme, resolvedLanguage);
   const [index, setIndex] = useState(readIndex);
   const latest = useRef(index);
   useEffect(() => {
@@ -23,6 +25,6 @@ export function useRotatingQuote(theme: Theme, active = true) {
       try { localStorage.setItem('quoteIndex', String(latest.current)); } catch { /* Keep rotating if browser storage is unavailable. */ }
     }, 5000);
     return () => clearInterval(timer);
-  }, [active, quotes.length, theme]);
+  }, [active, quotes.length, resolvedLanguage, theme]);
   return quotes[index % quotes.length] ?? '';
 }

@@ -100,3 +100,104 @@ it('sends an explicit deadline removal when clearing an existing deadline', asyn
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
   await waitFor(() => expect(updateTask).toHaveBeenCalledWith(task.id, expect.objectContaining({ clearDueDate: true, dueDate: undefined })));
 });
+
+it('shows a custom description resize handle in edit mode and resets manual height when leaving edit mode', async () => {
+  vi.stubGlobal('PointerEvent', MouseEvent);
+  const task: Task = {
+    id: 'resizable-detail',
+    title: '标题',
+    description: '简短描述',
+    completed: false,
+    priority: 'medium',
+    createdAt: '',
+    updatedAt: '',
+  };
+  useTaskStore.setState({ tasks: [task], updateTask: vi.fn().mockResolvedValue(undefined) });
+  render(
+    <MemoryRouter initialEntries={['/task/resizable-detail']}>
+      <Routes>
+        <Route path="/task/:id" element={<TaskDetail />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: '编辑待办' }));
+  const desc = screen.getByRole('textbox', { name: '待办描述' }) as HTMLTextAreaElement;
+  const handle = screen.getByRole('separator', { name: '拖动调整待办描述高度' });
+  expect(handle.querySelector('svg')).not.toBeNull();
+
+  Object.defineProperty(desc, 'scrollHeight', { configurable: true, value: 72 });
+  vi.spyOn(desc, 'getBoundingClientRect').mockReturnValue({ height: 72 } as DOMRect);
+
+  fireEvent.pointerDown(handle, { button: 0, clientY: 100 });
+  fireEvent(window, new MouseEvent('pointermove', { clientY: 220 }));
+  fireEvent(window, new MouseEvent('pointerup'));
+  expect(desc.style.height).toBe('192px');
+
+  // Typing shorter content must not shrink below manualHeight.
+  fireEvent.change(desc, { target: { value: '继续输入' } });
+  expect(desc.style.height).toBe('192px');
+
+  // Exiting and re-entering edit mode resets manualHeight.
+  fireEvent.click(screen.getByRole('button', { name: '取消' }));
+  const unsavedDialog = screen.getByRole('alertdialog', { name: '放弃未保存的修改？' });
+  fireEvent.click(within(unsavedDialog).getByRole('button', { name: '放弃修改' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '编辑待办' })).toBeVisible());
+  fireEvent.click(screen.getByRole('button', { name: '编辑待办' }));
+  const reopenedDesc = screen.getByRole('textbox', { name: '待办描述' }) as HTMLTextAreaElement;
+  expect(reopenedDesc.style.height).not.toBe('192px');
+  vi.unstubAllGlobals();
+});
+
+it('renders plain multiline text with selectable title/description in read mode, removes Markdown preview, and enforces 500 maxLength', async () => {
+  const task: Task = {
+    id: 'plain-detail',
+    title: '纯文本待办标题',
+    description: '第一行内容\n第二行内容\n## 原样保留井号',
+    completed: false,
+    priority: 'medium',
+    createdAt: '',
+    updatedAt: '',
+  };
+  const updateTask = vi.fn().mockResolvedValue(undefined);
+  useTaskStore.setState({ tasks: [task], updateTask });
+
+  const { container } = render(
+    <MemoryRouter initialEntries={['/task/plain-detail']}>
+      <Routes>
+        <Route path="/task/:id" element={<TaskDetail />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  // Read mode renders plain text with whitespace-pre-wrap and enables local text selection on title & description
+  const heading = screen.getByRole('heading', { name: task.title });
+  expect(heading).toHaveClass('task-detail-selectable');
+  const descEl = container.querySelector('.task-detail-description')!;
+  expect(descEl).toHaveClass('whitespace-pre-wrap', 'task-detail-selectable');
+  expect(descEl.textContent).toBe(task.description);
+  expect(container.querySelector('.markdown-content')).not.toBeInTheDocument();
+
+  // Medium priority badge uses unified translucent amber classes
+  const priorityBadge = screen.getByText('中优先级');
+  expect(priorityBadge.className).toContain('bg-amber-500/10');
+  expect(priorityBadge.className).toContain('dark:bg-amber-400/15');
+
+  // Enter edit mode -> no edit/preview toggle, 500 maxLength, plain placeholder
+  fireEvent.click(screen.getByRole('button', { name: '编辑待办' }));
+  expect(screen.queryByRole('group', { name: '待办描述模式' })).not.toBeInTheDocument();
+
+  const descEditor = screen.getByRole('textbox', { name: '待办描述' });
+  expect(descEditor).toHaveAttribute('maxLength', '500');
+  expect(descEditor).toHaveAttribute('placeholder', '添加待办描述...');
+  expect(screen.getByText(`${task.description!.length}/500`)).toBeVisible();
+
+  const updatedText = '更新后的第一行\n第二行';
+  fireEvent.change(descEditor, { target: { value: updatedText } });
+  expect(screen.getByText(`${updatedText.length}/500`)).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  await waitFor(() =>
+    expect(updateTask).toHaveBeenCalledWith(task.id, expect.objectContaining({ description: updatedText })),
+  );
+});

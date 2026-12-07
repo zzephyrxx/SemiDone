@@ -1,4 +1,4 @@
-import { isAppStore } from '../../platform/distribution';
+import { useI18n } from '../../i18n';
 import { ChevronDown, SlidersHorizontal } from '../../ui/icons';
 import { useState } from 'react';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -8,6 +8,7 @@ import ZenIcon from '../icons/ZenIcon';
 import { Surface } from '../../ui/Surface';
 
 export default function ZenModeSettingsSection() {
+  const { t } = useI18n();
   const zenMode = useSettingsStore((state) => state.settings.zenMode);
   const setZenMode = useSettingsStore((state) => state.setZenMode);
   const settings = normalizeZenModeSettings(zenMode);
@@ -18,10 +19,9 @@ export default function ZenModeSettingsSection() {
         <ZenIcon variant={settings.enabled ? 'on' : 'off'} size={22}
           className="text-primary" />
         <div className="min-w-0 flex-1">
-          <h2 id="zen-mode-settings-title" className="text-base font-semibold text-foreground">Zen 模式</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">{isAppStore ? '只看未完成待办，精简窗口内容' : '只看未完成待办，背景透明、文字清晰'}</p>
+          <h2 id="zen-mode-settings-title" className="text-base font-semibold text-foreground">{t('settings.zen.title')}</h2>
         </div>
-        <button type="button" role="switch" aria-label="启用 Zen 模式"
+        <button type="button" role="switch" aria-label={t('settings.zen.enableAria')}
           aria-checked={settings.enabled}
           className={`zen-mode-switch transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${settings.enabled ? 'bg-primary' : 'bg-muted'}`}
           onClick={() => {
@@ -39,7 +39,7 @@ export default function ZenModeSettingsSection() {
           }}
           className="zen-config-summary">
           <SlidersHorizontal size={16} />
-          <span>Zen 模式配置</span>
+          <span>{t('settings.zen.configSummary')}</span>
           <ChevronDown size={16} className={expanded ? 'rotate-180' : ''} />
         </summary>
         {expanded && <div className="px-2 pb-2">

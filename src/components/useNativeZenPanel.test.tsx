@@ -10,7 +10,13 @@ vi.mock('../api/tauri', () => ({ isDesktopRuntime: true }));
 vi.mock('../platform/distribution', () => ({ isAppStore: true }));
 import { useNativeZenPanel, type NativeZenAction } from './useNativeZenPanel';
 
-const state = { appearance: DEFAULT_ZEN_MODE_SETTINGS, pinned: false, tasks: [{ id: 'a', title: '整理', busy: false }] };
+const state = {
+  appearance: DEFAULT_ZEN_MODE_SETTINGS,
+  pinned: false,
+  labels: { settings: 'Zen Mode Appearance', pin: 'Pin window on top', exit: 'Return to full mode',
+    exitShortcut: 'Exit Zen Mode (Esc)', close: 'Quit app', recurring: 'Recurring task', empty: 'No pending tasks' },
+  tasks: [{ id: 'a', title: 'Organize', actionLabel: 'Complete: Organize', busy: false }],
+};
 function Panel({ paused = false, onAction }: { paused?: boolean; onAction: (value: NativeZenAction) => void }) {
   useNativeZenPanel(state, paused, onAction);
   return null;

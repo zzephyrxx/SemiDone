@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import Layout from './Layout';
+import { useUpdateStore } from '../store/updateStore';
 
 const mocks = vi.hoisted(() => ({
   settings: {
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     avatar: undefined as string | undefined,
     zenMode: undefined as { enabled: boolean; active: boolean } | undefined,
     closeToTray: undefined as boolean | undefined,
+    usageTrackingEnabled: true as boolean | undefined,
   },
   pomodoro: { isActive: false, currentMode: 'work', timeLeft: 1500, cycle: 0 },
   startDragging: vi.fn().mockResolvedValue(undefined),
@@ -59,10 +61,12 @@ vi.mock('../utils/windowDragging', () => ({ startWindowDragging: vi.fn() }));
 
 beforeEach(() => {
   localStorage.clear();
+  useUpdateStore.getState().reset();
   mocks.settings.collapseMode = 'bar';
   mocks.settings.useCapsuleMode = false;
   mocks.settings.zenMode = undefined;
   mocks.settings.closeToTray = undefined;
+  mocks.settings.usageTrackingEnabled = true;
   vi.clearAllMocks();
   mocks.isTauri.mockReturnValue(true);
   mocks.invoke.mockResolvedValue(undefined);
@@ -182,13 +186,24 @@ describe('Layout header', () => {
     expect(screen.getByRole('link', { name: '待办' })).not.toHaveAttribute('aria-current');
   });
 
-  it('rotates the bar-mode quote every five seconds', () => {
+  it('rotates the bar-mode quote every five seconds with roller transition', () => {
     render(<MemoryRouter><Layout /></MemoryRouter>);
+    const quoteEl = screen.getByLabelText('励志短语');
     expect(screen.getByText('第一条名言')).toBeVisible();
+    expect(quoteEl).toHaveAttribute('data-rolling', 'false');
+    expect(quoteEl).toHaveAttribute('title', '第一条名言');
 
     act(() => vi.advanceTimersByTime(5000));
 
+    expect(quoteEl).toHaveAttribute('data-rolling', 'true');
+    expect(quoteEl).toHaveAttribute('title', '第二条名言');
+    expect(quoteEl.querySelector('[data-quote-track="leaving"]')).toHaveTextContent('第一条名言');
+    expect(quoteEl.querySelector('[data-quote-track="entering"]')).toHaveTextContent('第二条名言');
     expect(screen.getByText('第二条名言')).toBeVisible();
+
+    act(() => vi.advanceTimersByTime(360));
+    expect(quoteEl).toHaveAttribute('data-rolling', 'false');
+    expect(quoteEl.querySelector('[data-quote-track="leaving"]')).not.toBeInTheDocument();
   });
 
   it('keeps the calendar destination accessible without a hover tooltip', () => {
@@ -225,6 +240,37 @@ describe('Layout header', () => {
     render(<MemoryRouter><Layout /></MemoryRouter>);
     expect(screen.queryByRole('button', { name: /进入.*Zen/ })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '设置' })).toBeVisible();
+  });
+
+  it('shows a subtle red dot on the settings nav link only when an update is available', () => {
+    mocks.settings.collapseMode = 'expanded';
+    render(<MemoryRouter><Layout /></MemoryRouter>);
+    expect(screen.queryByTestId('settings-update-dot')).not.toBeInTheDocument();
+
+    act(() => {
+      useUpdateStore.setState({ hasUpdate: true });
+    });
+    const dot = screen.getByTestId('settings-update-dot');
+    expect(dot).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '设置' })).toContainElement(dot);
+
+    act(() => {
+      useUpdateStore.setState({ hasUpdate: false });
+    });
+    expect(screen.queryByTestId('settings-update-dot')).not.toBeInTheDocument();
+  });
+
+  it('switches the usage nav item label between 统计 and 番茄钟 based on usageTrackingEnabled', () => {
+    mocks.settings.collapseMode = 'expanded';
+    mocks.settings.usageTrackingEnabled = true;
+    const view = render(<MemoryRouter><Layout /></MemoryRouter>);
+    expect(screen.getByRole('link', { name: '统计' })).toHaveAttribute('href', '/usage-stats');
+    expect(screen.queryByRole('link', { name: '番茄钟' })).not.toBeInTheDocument();
+
+    mocks.settings.usageTrackingEnabled = false;
+    view.rerender(<MemoryRouter><Layout /></MemoryRouter>);
+    expect(screen.getByRole('link', { name: '番茄钟' })).toHaveAttribute('href', '/usage-stats');
+    expect(screen.queryByRole('link', { name: '统计' })).not.toBeInTheDocument();
   });
 });
 

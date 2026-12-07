@@ -1,8 +1,13 @@
+import { getResolvedLanguage, t } from '../i18n/runtime';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type {
+  ActivePairingHost,
   ApiResponse,
   CreateTaskRequest,
+  DiscoveredPeer,
   Settings,
+  SyncMode,
+  SyncStatusSnapshot,
   Task,
   TaskStats,
   UpdateTaskRequest,
@@ -14,8 +19,10 @@ const isTauriAvailable = isTauri();
 export const isDesktopRuntime = isTauriAvailable;
 type InvokeArgs = Record<string, unknown>;
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+function commandError(command: string, error: unknown): string {
+  const message = t('api.invokeFailed', { command });
+  const detail = error instanceof Error ? error.message : String(error);
+  return getResolvedLanguage() === 'zh-CN' ? `${message}: ${detail}` : message;
 }
 
 async function invokeWithBrowserFallback<T>(
@@ -29,20 +36,20 @@ async function invokeWithBrowserFallback<T>(
     return await invoke<ApiResponse<T>>(command, args);
   } catch (error) {
     console.error(`Tauri command ${command} failed:`, error);
-    return { success: false, error: `${command} 调用失败: ${errorMessage(error)}` };
+    return { success: false, error: commandError(command, error) };
   }
 }
 
 async function invokeDesktopOnly<T>(command: string, args?: InvokeArgs): Promise<ApiResponse<T>> {
   if (!isTauriAvailable) {
-    return { success: false, error: 'Tauri不可用' };
+    return { success: false, error: t('api.desktopOnly') };
   }
 
   try {
     return await invoke<ApiResponse<T>>(command, args);
   } catch (error) {
     console.error(`Tauri command ${command} failed:`, error);
-    return { success: false, error: `${command} 调用失败: ${errorMessage(error)}` };
+    return { success: false, error: commandError(command, error) };
   }
 }
 
@@ -99,10 +106,10 @@ export const usageApi = {
     () => localStorageApi.usageApi.getUsageData(),
   ),
 
-  saveUsageData: (usageData: UsagePersistedData) => invokeWithBrowserFallback<boolean>(
+  saveUsageData: (usageData: UsagePersistedData, pomodoroOnly = false) => invokeWithBrowserFallback<boolean>(
     'save_usage_data',
-    { usageData },
-    () => localStorageApi.usageApi.saveUsageData(usageData),
+    { usageData, pomodoroOnly },
+    () => localStorageApi.usageApi.saveUsageData(usageData, pomodoroOnly),
   ),
 
   clearUsageData: () => invokeWithBrowserFallback<boolean>(
@@ -197,6 +204,21 @@ export const dataDirApi = {
   migrateDataDir: (newPath: string) => invokeDesktopOnly<boolean>('migrate_data_dir', { newPath }),
 };
 
+export const syncApi = {
+  getStatus: () => invokeDesktopOnly<SyncStatusSnapshot>('get_sync_status'),
+  setEnabled: (enabled: boolean) => invokeDesktopOnly<SyncStatusSnapshot>('set_sync_enabled', { enabled }),
+  setMode: (mode: SyncMode) => invokeDesktopOnly<SyncStatusSnapshot>('set_sync_mode', { mode }),
+  setDeviceName: (deviceName: string) => invokeDesktopOnly<SyncStatusSnapshot>('set_sync_device_name', { deviceName }),
+  startPairingHost: () => invokeDesktopOnly<ActivePairingHost>('start_pairing_host'),
+  cancelPairingHost: () => invokeDesktopOnly<SyncStatusSnapshot>('cancel_pairing_host'),
+  startPeerDiscovery: () => invokeDesktopOnly<DiscoveredPeer[]>('start_peer_discovery'),
+  stopPeerDiscovery: () => invokeDesktopOnly<boolean>('stop_peer_discovery'),
+  listDiscoveredPeers: () => invokeDesktopOnly<DiscoveredPeer[]>('list_discovered_peers'),
+  pairWithPeer: (addr: string, pin: string) => invokeDesktopOnly<SyncStatusSnapshot>('pair_with_peer', { addr, pin }),
+  triggerManualSync: () => invokeDesktopOnly<SyncStatusSnapshot>('trigger_manual_sync'),
+  unpairPeer: (deviceId: string) => invokeDesktopOnly<SyncStatusSnapshot>('unpair_peer', { deviceId }),
+};
+
 export const api = {
   tasks: taskApi,
   settings: settingsApi,
@@ -205,6 +227,7 @@ export const api = {
   autostart: autostartApi,
   attachment: attachmentApi,
   dataDir: dataDirApi,
+  sync: syncApi,
 };
 
 export default api;

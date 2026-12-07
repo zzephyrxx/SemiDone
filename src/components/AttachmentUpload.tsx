@@ -1,5 +1,7 @@
+import { t as translate, tAppError } from '../i18n/runtime';
+import { useI18n } from '../i18n';
 import React, { useRef, useState, useEffect } from 'react';
-import { Upload, X, ImageIcon, FileIcon, Clipboard } from '../ui/icons';
+import { Upload, X, ImageIcon, FileIcon } from '../ui/icons';
 import type { Attachment } from '../types';
 import { api } from '../api/tauri';
 import { toast } from 'sonner';
@@ -24,29 +26,36 @@ export default function AttachmentUpload({
   maxSize = DEFAULT_MAX_SIZE,
   totalMaxSize = DEFAULT_TOTAL_MAX_SIZE
 }: AttachmentUploadProps) {
+  const { t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [previews, setPreviews] = useState<Record<string, string>>({});
 
-  // 计算当前附件总大小
+  // 计算当前附件总大小与上限（MB）
   const currentTotalSize = attachments.reduce((sum, att) => sum + att.size, 0);
+  const maxSizeMB = maxSize / (1024 * 1024);
+  const totalMaxSizeMB = totalMaxSize / (1024 * 1024);
 
   // 监听剪切板粘贴事件
   useEffect(() => {
     const handlePaste = async (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items || items.length === 0) return;
-
       const files: File[] = [];
+      const items = e.clipboardData?.items;
 
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.kind === 'file') {
-          const file = item.getAsFile();
-          if (file) {
-            files.push(file);
+      if (items && items.length > 0) {
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          if (item.kind === 'file') {
+            const file = item.getAsFile();
+            if (file) {
+              files.push(file);
+            }
           }
         }
+      }
+
+      if (files.length === 0 && e.clipboardData?.files?.length) {
+        files.push(...Array.from(e.clipboardData.files));
       }
 
       if (files.length > 0) {
@@ -80,7 +89,7 @@ export default function AttachmentUpload({
                 setPreviews(prev => ({ ...prev, [att.id]: url }));
               }
             } catch (err) {
-              console.warn('[AttachmentUpload] 加载预览失败:', att.name, err);
+              console.warn('[AttachmentUpload] Failed to load preview:', att.name, err);
             }
           }
         }
@@ -97,7 +106,7 @@ export default function AttachmentUpload({
     // 检查总大小限制
     const totalSizeAfterAdd = currentTotalSize + files.reduce((sum, f) => sum + f.size, 0);
     if (totalSizeAfterAdd > totalMaxSize) {
-      toast.error(`总附件大小不能超过 ${totalMaxSize / (1024 * 1024)}MB`);
+      toast.error(translate('attachments.totalSizeExceeded', { totalMax: totalMaxSize / (1024 * 1024) }));
       return;
     }
 
@@ -106,14 +115,14 @@ export default function AttachmentUpload({
 
       // 检查单个文件大小
       if (file.size > maxSize) {
-        toast.error(`文件 "${file.name}" 超过 ${maxSize / (1024 * 1024)}MB 限制`);
+        toast.error(translate('attachments.fileSizeExceeded', { name: file.name, maxSize: maxSize / (1024 * 1024) }));
         continue;
       }
 
       // 检查添加后总大小是否超过限制
       const potentialTotal = currentTotalSize + newAttachments.reduce((sum, a) => sum + a.size, 0) + file.size;
       if (potentialTotal > totalMaxSize) {
-        toast.error(`总附件大小不能超过 ${totalMaxSize / (1024 * 1024)}MB`);
+        toast.error(translate('attachments.totalSizeExceeded', { totalMax: totalMaxSize / (1024 * 1024) }));
         break;
       }
 
@@ -162,7 +171,7 @@ export default function AttachmentUpload({
         newAttachments.push(attachment);
       } catch (error) {
         console.error('Error reading file:', error);
-        toast.error(`读取文件 "${file.name}" 失败`);
+        toast.error(translate('attachments.readFileFailed', { name: file.name }));
       }
     }
 
@@ -193,7 +202,7 @@ export default function AttachmentUpload({
   const handleRemoveAttachment = async (att: Attachment) => {
     // 不立即删除文件，只从列表中移除
     // 实际删除由父组件在保存时处理
-    console.log('[Attachment] 标记附件为删除:', att.path || att.name);
+    console.log('[Attachment] Marked attachment for deletion:', att.path || att.name);
     onChange(attachments.filter(a => a.id !== att.id));
     // 通知父组件这个附件需要被删除（通过 onChange 返回的列表差异）
   };
@@ -259,7 +268,7 @@ export default function AttachmentUpload({
         if (response.success && response.data) {
           const openResponse = await api.attachment.openFileByPath(response.data);
           if (!openResponse.success) {
-            toast.error(openResponse.error || '打开文件失败');
+            toast.error(tAppError(openResponse.error, 'attachments.openFileFailed'));
           }
           return;
         }
@@ -271,16 +280,16 @@ export default function AttachmentUpload({
     // 降级：使用 Base64 数据
     if (attachment.data) {
       const { invoke } = await import('@tauri-apps/api/core');
-      const response = await invoke('open_file_with_system', {
+      const response = await invoke<{ success: boolean; error?: string }>('open_file_with_system', {
         fileName: attachment.name,
         fileData: attachment.data,
         fileType: attachment.type,
       });
-      if (!(response as any).success) {
-        toast.error((response as any).error || '打开文件失败');
+      if (!response.success) {
+        toast.error(tAppError(response.error, 'attachments.openFileFailed'));
       }
     } else {
-      toast.error('无法打开文件：文件路径不存在');
+      toast.error(t('attachments.openFileNoPath'));
     }
   };
 
@@ -294,7 +303,7 @@ export default function AttachmentUpload({
         onDrop={handleDrop}
         onClick={() => fileInputRef.current?.click()}
         className={`
-          border-2 border-dashed rounded-lg p-4 text-center cursor-pointer
+          border-2 border-dashed rounded-lg px-4 py-3 text-center cursor-pointer
           transition-colors
           ${isDragging
             ? 'border-primary bg-primary/5'
@@ -306,21 +315,19 @@ export default function AttachmentUpload({
           ref={fileInputRef}
           type="file"
           multiple
-          onChange={(e) => handleFiles(Array.from(e.target.files || []))}
+          onChange={(e) => {
+            handleFiles(Array.from(e.target.files || []));
+            e.target.value = '';
+          }}
           className="hidden"
         />
 
-        <Upload className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
-        <div className="text-sm text-foreground mb-1">
-          点击、拖拽或粘贴文件到此处上传
+        <Upload className="w-6 h-6 mx-auto mb-1.5 text-muted-foreground" />
+        <div className="text-sm text-foreground">
+          {t('attachments.uploadPrompt')}
         </div>
-        <div className="text-xs text-muted-foreground space-y-1">
-          <div>支持任意文件类型，单文件不超过 {maxSize / (1024 * 1024)}MB</div>
-          <div>总附件大小不超过 {totalMaxSize / (1024 * 1024)}MB，当前已用 {formatFileSize(currentTotalSize)}</div>
-          <div className="flex items-center justify-center gap-1 mt-1">
-            <Clipboard className="w-3 h-3" />
-            <span>也可以直接 Ctrl+V 粘贴</span>
-          </div>
+        <div className="mt-1 text-xs text-muted-foreground">
+          {t('attachments.uploadLimit', { maxSize: maxSizeMB, used: formatFileSize(currentTotalSize), totalMax: totalMaxSizeMB })}
         </div>
       </div>
 
@@ -328,7 +335,7 @@ export default function AttachmentUpload({
       {attachments.length > 0 && (
         <div className="space-y-2">
           <div className="text-sm font-medium text-foreground">
-            已添加附件 ({attachments.length})
+            {t('attachments.addedCount', { count: attachments.length })}
           </div>
 
           <div className="grid grid-cols-1 gap-2">
@@ -368,7 +375,7 @@ export default function AttachmentUpload({
                     </div>
                     <div className="text-xs text-muted-foreground">
                       {formatFileSize(attachment.size)}
-                      {attachment.path && <span className="ml-1 text-green-500">✓ 已存储</span>}
+                      {attachment.path && <span className="ml-1 text-green-500">{t('attachments.storedBadge')}</span>}
                     </div>
                   </div>
 

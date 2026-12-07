@@ -4,6 +4,10 @@ import { DEFAULT_LIQUID_GLASS_SETTINGS, normalizeGlassPresetSettings } from '../
 import { DEFAULT_ZEN_MODE_SETTINGS, normalizeZenModeSettings } from '../utils/zenModeSettings';
 import { normalizeAccentColor } from '../utils/accentColor';
 import { normalizeFontScale } from '../utils/interfaceSettings';
+import { normalizeLanguageSetting, t } from '../i18n/runtime';
+import { cloneDefaultFontConfig, normalizeFontConfig } from '../utils/fontConfig';
+import { normalizeSubtasks } from '../utils/subtasks';
+import { isTaskDueToday, isTaskOverdue } from '../utils/dueDate';
 import { isAppStore } from '../platform/distribution';
 
 // localStorage键名常量
@@ -17,6 +21,8 @@ const STORAGE_KEYS = {
 const DEFAULT_SETTINGS: Settings = {
   theme: 'light' as Theme,
   fontScale: 100,
+  fontConfig: cloneDefaultFontConfig(),
+  language: 'system',
   animationsEnabled: true,
   floatingBallAnimationEnabled: true,
   windowShadowEnabled: isAppStore,
@@ -29,6 +35,7 @@ const DEFAULT_SETTINGS: Settings = {
   collapseMode: 'expanded',
   useCapsuleMode: false,
   closeToTray: true,
+  usageTrackingEnabled: true,
 };
 
 // 辅助函数：安全的JSON解析
@@ -39,6 +46,13 @@ function safeJsonParse<T>(json: string | null, defaultValue: T): T {
   } catch {
     return defaultValue;
   }
+}
+
+function removeRetiredWindowSettings(settings: Settings): Settings {
+  const current: Settings & { transparentEnabled?: unknown; transparentLevel?: unknown } = { ...settings };
+  delete current.transparentEnabled;
+  delete current.transparentLevel;
+  return current;
 }
 
 // 辅助函数：创建API响应
@@ -58,8 +72,8 @@ export const taskApi = {
       const tasksJson = localStorage.getItem(STORAGE_KEYS.TASKS);
       const tasks = safeJsonParse(tasksJson, []);
       return createResponse(tasks);
-    } catch (error) {
-      return createResponse([], false, `获取待办失败: ${error}`);
+    } catch {
+      return createResponse([], false, t('task.loadFailed'));
     }
   },
 
@@ -69,6 +83,8 @@ export const taskApi = {
       const tasksJson = localStorage.getItem(STORAGE_KEYS.TASKS);
       const tasks = safeJsonParse(tasksJson, []);
       
+      const now = new Date().toISOString();
+      const normalizedSubtasks = normalizeSubtasks(request.subtasks, now);
       const newTask: Task = {
         id: uuidv4(),
         title: request.title,
@@ -77,9 +93,10 @@ export const taskApi = {
         isPinned: false,
         priority: request.priority || 'medium',
         dueDate: request.dueDate,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        createdAt: now,
+        updatedAt: now,
         attachments: request.attachments || [],
+        ...(normalizedSubtasks.length > 0 ? { subtasks: normalizedSubtasks } : {}),
         recurrence: request.recurrence,
       };
       
@@ -87,8 +104,8 @@ export const taskApi = {
       localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
       
       return createResponse(newTask);
-    } catch (error) {
-      return createResponse({} as Task, false, `创建待办失败: ${error}`);
+    } catch {
+      return createResponse({} as Task, false, t('task.createFailed'));
     }
   },
 
@@ -100,12 +117,12 @@ export const taskApi = {
       
       const taskIndex = tasks.findIndex((task: Task) => task.id === id);
       if (taskIndex === -1) {
-        return createResponse(null, false, '待办不存在');
+        return createResponse(null, false, t('api.taskNotFound'));
       }
 
-      const { clearDueDate, ...normalizedUpdates } = updates;
+      const { clearDueDate, clearRecurrence, subtasks: incomingSubtasks, ...normalizedUpdates } = updates;
       if (clearDueDate) normalizedUpdates.dueDate = undefined;
-      if (updates.clearRecurrence) {
+      if (clearRecurrence) {
         normalizedUpdates.recurrence = undefined;
       }
 
@@ -122,20 +139,28 @@ export const taskApi = {
         completedAt = existingTask.updatedAt;
       }
 
+      let nextSubtasks = existingTask.subtasks;
+      if (incomingSubtasks !== undefined) {
+        const normalized = normalizeSubtasks(incomingSubtasks, now);
+        nextSubtasks = normalized.length > 0 ? normalized : undefined;
+      }
+
       const updatedTask: Task = {
         ...existingTask,
         ...normalizedUpdates,
+        subtasks: nextSubtasks,
         completedAt,
         updatedAt: now,
       };
       if (!completedAt) delete updatedTask.completedAt;
+      if (!nextSubtasks) delete updatedTask.subtasks;
       
       tasks[taskIndex] = updatedTask;
       localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
       
       return createResponse(updatedTask);
-    } catch (error) {
-      return createResponse(null, false, `更新待办失败: ${error}`);
+    } catch {
+      return createResponse(null, false, t('task.updateFailed'));
     }
   },
 
@@ -149,8 +174,8 @@ export const taskApi = {
       localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(filteredTasks));
       
       return createResponse(true);
-    } catch (error) {
-      return createResponse(false, false, `删除待办失败: ${error}`);
+    } catch {
+      return createResponse(false, false, t('task.deleteFailed'));
     }
   },
 
@@ -160,28 +185,22 @@ export const taskApi = {
       const tasksJson = localStorage.getItem(STORAGE_KEYS.TASKS);
       const tasks = safeJsonParse(tasksJson, []);
       
-      const today = new Date().toDateString();
+      const now = new Date();
       
       const stats: TaskStats = {
         total: tasks.length,
         completed: tasks.filter((task: Task) => task.completed).length,
         pending: tasks.filter((task: Task) => !task.completed).length,
-        overdue: tasks.filter((task: Task) => {
-          if (!task.dueDate || task.completed) return false;
-          return new Date(task.dueDate) < new Date();
-        }).length,
-        today: tasks.filter((task: Task) => {
-          if (!task.dueDate) return false;
-          return new Date(task.dueDate).toDateString() === today;
-        }).length,
+        overdue: tasks.filter((task: Task) => isTaskOverdue(task, now)).length,
+        today: tasks.filter((task: Task) => isTaskDueToday(task, now)).length,
         highPriority: tasks.filter((task: Task) => task.priority === 'high').length,
         mediumPriority: tasks.filter((task: Task) => task.priority === 'medium').length,
         lowPriority: tasks.filter((task: Task) => task.priority === 'low').length,
       };
       
       return createResponse(stats);
-    } catch (error) {
-      return createResponse({ total: 0, completed: 0, pending: 0, overdue: 0, today: 0, highPriority: 0, mediumPriority: 0, lowPriority: 0 }, false, `获取统计失败: ${error}`);
+    } catch {
+      return createResponse({ total: 0, completed: 0, pending: 0, overdue: 0, today: 0, highPriority: 0, mediumPriority: 0, lowPriority: 0 }, false, t('api.statsFailed'));
     }
   },
 };
@@ -192,7 +211,7 @@ export const settingsApi = {
   async getSettings(): Promise<ApiResponse<Settings>> {
     try {
       const settingsJson = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      const storedSettings = safeJsonParse(settingsJson, DEFAULT_SETTINGS);
+      const storedSettings = removeRetiredWindowSettings(safeJsonParse(settingsJson, DEFAULT_SETTINGS));
       const { minimalMode: legacyZenMode, ...currentSettings } = storedSettings;
       const settings = {
         ...DEFAULT_SETTINGS,
@@ -202,22 +221,25 @@ export const settingsApi = {
         accentColor: normalizeAccentColor(currentSettings.accentColor),
         closeToTray: currentSettings.closeToTray !== false,
         fontScale: normalizeFontScale(currentSettings.fontScale),
+        fontConfig: normalizeFontConfig(currentSettings.fontConfig),
+        language: normalizeLanguageSetting(currentSettings.language),
         animationsEnabled: currentSettings.animationsEnabled !== false,
         floatingBallAnimationEnabled: currentSettings.floatingBallAnimationEnabled !== false,
+        usageTrackingEnabled: currentSettings.usageTrackingEnabled !== false,
       };
       return createResponse(settings);
-    } catch (error) {
-      return createResponse(DEFAULT_SETTINGS, false, `获取设置失败: ${error}`);
+    } catch {
+      return createResponse(DEFAULT_SETTINGS, false, t('api.settingsLoadFailed'));
     }
   },
 
   // 更新设置
   async updateSettings(settings: Settings): Promise<ApiResponse<boolean>> {
     try {
-      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(removeRetiredWindowSettings(settings)));
       return createResponse(true);
-    } catch (error) {
-      return createResponse(false, false, `更新设置失败: ${error}`);
+    } catch {
+      return createResponse(false, false, t('settingsStore.saveFailed'));
     }
   },
 };
@@ -225,19 +247,22 @@ export const settingsApi = {
 export const usageApi = {
   async getUsageData(): Promise<ApiResponse<UsagePersistedData | null>> {
     try {
-      const usageData = safeJsonParse<UsagePersistedData | null>(localStorage.getItem(STORAGE_KEYS.USAGE), null);
+      const raw = localStorage.getItem(STORAGE_KEYS.USAGE);
+      const usageData: UsagePersistedData | null = raw === null ? null : JSON.parse(raw);
       return createResponse(usageData);
-    } catch (error) {
-      return createResponse(null, false, `获取使用数据失败: ${error}`);
+    } catch {
+      return createResponse(null, false, t('api.usageLoadFailed'));
     }
   },
 
-  async saveUsageData(data: UsagePersistedData): Promise<ApiResponse<boolean>> {
+  async saveUsageData(data: UsagePersistedData, pomodoroOnly = false): Promise<ApiResponse<boolean>> {
     try {
-      localStorage.setItem(STORAGE_KEYS.USAGE, JSON.stringify(data));
+      const raw = pomodoroOnly ? localStorage.getItem(STORAGE_KEYS.USAGE) : null;
+      const existing: UsagePersistedData | null = raw === null ? null : JSON.parse(raw);
+      localStorage.setItem(STORAGE_KEYS.USAGE, JSON.stringify(existing ? { ...existing, pomodoro: data.pomodoro } : data));
       return createResponse(true);
-    } catch (error) {
-      return createResponse(false, false, `保存使用数据失败: ${error}`);
+    } catch {
+      return createResponse(false, false, t('api.usageSaveFailed'));
     }
   },
 
@@ -245,8 +270,8 @@ export const usageApi = {
     try {
       localStorage.removeItem(STORAGE_KEYS.USAGE);
       return createResponse(true);
-    } catch (error) {
-      return createResponse(false, false, `清除使用数据失败: ${error}`);
+    } catch {
+      return createResponse(false, false, t('api.usageClearFailed'));
     }
   },
 };
@@ -261,13 +286,13 @@ export const dataApi = {
       
       const exportData = {
         tasks: JSON.parse(tasksJson),
-        settings: JSON.parse(settingsJson),
+        settings: removeRetiredWindowSettings(JSON.parse(settingsJson)),
         exportDate: new Date().toISOString(),
       };
       
       return createResponse(JSON.stringify(exportData, null, 2));
-    } catch (error) {
-      return createResponse('', false, `导出数据失败: ${error}`);
+    } catch {
+      return createResponse('', false, t('api.exportFailed'));
     }
   },
 
@@ -275,18 +300,33 @@ export const dataApi = {
   async importData(jsonData: string): Promise<ApiResponse<boolean>> {
     try {
       const data = JSON.parse(jsonData);
-      
-      if (data.tasks) {
-        localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(data.tasks));
+      const now = new Date().toISOString();
+      const sanitizeTasks = (rawTasks: Task[]): Task[] =>
+        rawTasks.map((task) => {
+          if (!Array.isArray(task.subtasks)) return task;
+          const normalized = normalizeSubtasks(task.subtasks, now);
+          if (normalized.length > 0) {
+            return { ...task, subtasks: normalized };
+          }
+          const cleanedTask: Task = { ...task };
+          delete cleanedTask.subtasks;
+          return cleanedTask;
+        });
+
+      if (Array.isArray(data)) {
+        localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(sanitizeTasks(data)));
+      } else if (Array.isArray(data?.tasks)) {
+        localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(sanitizeTasks(data.tasks)));
       }
-      
-      if (data.settings) {
-        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(data.settings));
+
+      if (data && !Array.isArray(data) && data.settings) {
+        const settings = removeRetiredWindowSettings(data.settings);
+        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
       }
-      
+
       return createResponse(true);
-    } catch (error) {
-      return createResponse(false, false, `导入数据失败: ${error}`);
+    } catch {
+      return createResponse(false, false, t('api.importFailed'));
     }
   },
 
@@ -296,8 +336,8 @@ export const dataApi = {
       localStorage.removeItem(STORAGE_KEYS.TASKS);
       localStorage.removeItem(STORAGE_KEYS.SETTINGS);
       return createResponse(true);
-    } catch (error) {
-      return createResponse(false, false, `清空数据失败: ${error}`);
+    } catch {
+      return createResponse(false, false, t('settings.clearDataFailed'));
     }
   },
 };

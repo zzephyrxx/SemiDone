@@ -1,9 +1,21 @@
 use crate::models::*;
 use crate::storage::Storage;
-use std::sync::Mutex;
+use crate::sync::SyncService;
+use std::sync::{Arc, Mutex};
 use tauri::{Manager, State};
+use tauri_plugin_notification::NotificationExt;
 
-type StorageState<'a> = State<'a, Mutex<Storage>>;
+type StorageState<'a> = State<'a, Arc<Mutex<Storage>>>;
+
+#[tauri::command]
+pub fn notify_pomodoro(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .map_err(|error| error.to_string())
+}
 
 /// App Store Zen is rendered by AppKit because macOS WKWebView paints an
 /// opaque backing. All task mutations continue through the existing stores.
@@ -27,20 +39,91 @@ pub async fn set_native_zen_panel(window: tauri::WebviewWindow, payload: Option<
     { let _ = (window, payload); Ok(()) }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WindowExpansionPhase {
+    Prepare,
+    Reveal,
+    Reset,
+    Collapse,
+    LogoReveal,
+}
+
+impl WindowExpansionPhase {
+    fn parse(phase: &str) -> Result<Self, String> {
+        match phase {
+            "prepare" => Ok(Self::Prepare),
+            "reveal" => Ok(Self::Reveal),
+            "reset" => Ok(Self::Reset),
+            "collapse" => Ok(Self::Collapse),
+            "logo-reveal" => Ok(Self::LogoReveal),
+            _ => Err("无效的窗口展开阶段".into()),
+        }
+    }
+
+    #[cfg(any(all(target_os = "macos", feature = "app-store"), test))]
+    fn as_ffi_code(self) -> u32 {
+        match self {
+            Self::Prepare => 0,
+            Self::Reveal => 1,
+            Self::Reset => 2,
+            Self::Collapse => 3,
+            Self::LogoReveal => 4,
+        }
+    }
+}
+
+fn clamp_expansion_duration_ms(duration_ms: u32) -> f64 {
+    duration_ms.min(400) as f64
+}
+
+#[cfg(any(all(target_os = "macos", not(feature = "app-store")), test))]
+#[derive(Default)]
+struct DesktopWindowAlphaGuard {
+    saved_alpha: std::collections::HashMap<usize, f64>,
+}
+
+#[cfg(any(all(target_os = "macos", not(feature = "app-store")), test))]
+impl DesktopWindowAlphaGuard {
+    /// Returns the target `NSWindow.alphaValue` to apply, if any.
+    fn apply(
+        &mut self,
+        window_key: usize,
+        phase: WindowExpansionPhase,
+        current_alpha: f64,
+    ) -> Option<f64> {
+        match phase {
+            WindowExpansionPhase::Prepare => {
+                self.saved_alpha.entry(window_key).or_insert_with(|| {
+                    if current_alpha.is_finite() && current_alpha > 0.0 {
+                        current_alpha.min(1.0)
+                    } else {
+                        1.0
+                    }
+                });
+                Some(0.0)
+            }
+            WindowExpansionPhase::Reveal
+            | WindowExpansionPhase::LogoReveal
+            | WindowExpansionPhase::Reset => self.saved_alpha.remove(&window_key),
+            WindowExpansionPhase::Collapse => None,
+        }
+    }
+}
+
+#[cfg(all(target_os = "macos", not(feature = "app-store")))]
+fn desktop_alpha_guard() -> &'static Mutex<DesktopWindowAlphaGuard> {
+    static GUARD: std::sync::OnceLock<Mutex<DesktopWindowAlphaGuard>> = std::sync::OnceLock::new();
+    GUARD.get_or_init(|| Mutex::new(DesktopWindowAlphaGuard::default()))
+}
+
 #[tauri::command]
 pub async fn set_window_expansion_phase(
     window: tauri::WebviewWindow,
     phase: String,
     duration_ms: u32,
 ) -> Result<(), String> {
-    let action = match phase.as_str() {
-        "prepare" => 0,
-        "reveal" => 1,
-        "reset" => 2,
-        "collapse" => 3,
-        "logo-reveal" => 4,
-        _ => return Err("无效的窗口展开阶段".into()),
-    };
+    let parsed = WindowExpansionPhase::parse(&phase)?;
+    let clamped_duration_ms = clamp_expansion_duration_ms(duration_ms);
     #[cfg(all(target_os = "macos", feature = "app-store"))]
     {
         unsafe extern "C" {
@@ -50,6 +133,7 @@ pub async fn set_window_expansion_phase(
                 duration_ms: f64,
             );
         }
+        let action = parsed.as_ffi_code();
         let (send, receive) = std::sync::mpsc::channel();
         let target = window.clone();
         window
@@ -62,7 +146,7 @@ pub async fn set_window_expansion_phase(
                             semidone_window_expansion(
                                 pointer.cast(),
                                 action,
-                                duration_ms.min(400) as f64,
+                                clamped_duration_ms,
                             )
                         };
                     });
@@ -73,9 +157,47 @@ pub async fn set_window_expansion_phase(
             .recv_timeout(std::time::Duration::from_secs(2))
             .map_err(|error| error.to_string())?
     }
-    #[cfg(not(all(target_os = "macos", feature = "app-store")))]
+    #[cfg(all(target_os = "macos", not(feature = "app-store")))]
     {
-        let _ = (window, action, duration_ms);
+        let _ = clamped_duration_ms;
+        let (send, receive) = std::sync::mpsc::channel();
+        let target = window.clone();
+        window
+            .run_on_main_thread(move || {
+                let result = target
+                    .ns_window()
+                    .map_err(|error| error.to_string())
+                    .and_then(|pointer| {
+                        let native = unsafe {
+                            (pointer as *const objc2_app_kit::NSWindow).as_ref()
+                        }
+                        .ok_or_else(|| "macOS 窗口不可用".to_string())?;
+                        let current_alpha = native.alphaValue();
+                        let next_alpha = desktop_alpha_guard()
+                            .lock()
+                            .map_err(|error| error.to_string())?
+                            .apply(pointer as usize, parsed, current_alpha);
+                        if let Some(alpha) = next_alpha {
+                            native.setAlphaValue(alpha);
+                            if alpha > 0.0 {
+                                native.invalidateShadow();
+                            }
+                        }
+                        Ok(())
+                    });
+                let _ = send.send(result);
+            })
+            .map_err(|error| error.to_string())?;
+        receive
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .map_err(|error| error.to_string())?
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        // Windows transparent WebView2 uses DirectComposition; CSS `switching`
+        // hides content cleanly without touching HWND visibility (which flickers
+        // the taskbar and fights WindowPinning) or WS_EX_LAYERED.
+        let _ = (window, parsed, clamped_duration_ms);
         Ok(())
     }
 }
@@ -124,27 +246,36 @@ pub async fn get_tasks(storage: StorageState<'_>) -> Result<ApiResponse<Vec<Task
 pub async fn create_task(
     request: CreateTaskRequest,
     storage: StorageState<'_>,
+    sync: State<'_, SyncService>,
 ) -> Result<ApiResponse<Task>, String> {
-    let storage = storage.lock().map_err(|e| e.to_string())?;
+    let created = {
+        let storage = storage.lock().map_err(|e| e.to_string())?;
 
-    let priority = request
-        .priority
-        .map(|p| Priority::from_string(&p))
-        .unwrap_or(Priority::Medium);
+        let priority = request
+            .priority
+            .map(|p| Priority::from_string(&p))
+            .unwrap_or(Priority::Medium);
 
-    let task = Task::new(
-        request.title,
-        request.description,
-        Some(priority),
-        request.due_date,
-        request.attachments,
-        request.recurrence,
-        false, // is_recurrence_child
-        None,  // parent_task_id
-    );
+        let task = Task::new(
+            request.title,
+            request.description,
+            Some(priority),
+            request.due_date,
+            request.attachments,
+            request.recurrence,
+            false, // is_recurrence_child
+            None,  // parent_task_id
+        )
+        .with_subtasks(request.subtasks);
 
-    match storage.add_task(task) {
-        Ok(task) => Ok(ApiResponse::success(task)),
+        storage.add_task(task)
+    };
+
+    match created {
+        Ok(task) => {
+            sync.notify_local_task_created(&task);
+            Ok(ApiResponse::success(task))
+        }
         Err(e) => Ok(ApiResponse::error(format!("创建待办失败: {}", e))),
     }
 }
@@ -154,11 +285,25 @@ pub async fn update_task(
     id: String,
     updates: UpdateTaskRequest,
     storage: StorageState<'_>,
+    sync: State<'_, SyncService>,
 ) -> Result<ApiResponse<Option<Task>>, String> {
-    let storage = storage.lock().map_err(|e| e.to_string())?;
+    let (prev_task, result) = {
+        let storage = storage.lock().map_err(|e| e.to_string())?;
+        let prev = storage
+            .load_tasks()
+            .ok()
+            .and_then(|list| list.into_iter().find(|t| t.id == id));
+        let updated = storage.update_task(&id, &updates);
+        (prev, updated)
+    };
 
-    match storage.update_task(&id, &updates) {
-        Ok(task) => Ok(ApiResponse::success(task)),
+    match result {
+        Ok(task) => {
+            if let Some(ref updated_task) = task {
+                sync.notify_local_task_updated(prev_task.as_ref(), updated_task);
+            }
+            Ok(ApiResponse::success(task))
+        }
         Err(e) => Ok(ApiResponse::error(format!("更新待办失败: {}", e))),
     }
 }
@@ -167,12 +312,17 @@ pub async fn update_task(
 pub async fn delete_task(
     id: String,
     storage: StorageState<'_>,
+    sync: State<'_, SyncService>,
 ) -> Result<ApiResponse<bool>, String> {
-    let storage = storage.lock().map_err(|e| e.to_string())?;
+    let result = {
+        let storage = storage.lock().map_err(|e| e.to_string())?;
+        storage.delete_task(&id)
+    };
 
-    match storage.delete_task(&id) {
+    match result {
         Ok(deleted) => {
             if deleted {
+                sync.notify_local_task_deleted(&id);
                 Ok(ApiResponse::success(true))
             } else {
                 Ok(ApiResponse::error("待办不存在".to_string()))
@@ -236,10 +386,16 @@ pub async fn get_usage_data(
 #[tauri::command]
 pub async fn save_usage_data(
     usage_data: serde_json::Value,
+    pomodoro_only: Option<bool>,
     storage: StorageState<'_>,
 ) -> Result<ApiResponse<bool>, String> {
     let storage = storage.lock().map_err(|e| e.to_string())?;
-    match storage.save_usage_data(&usage_data) {
+    let saved = if pomodoro_only == Some(true) {
+        storage.save_pomodoro_state(&usage_data)
+    } else {
+        storage.save_usage_data(&usage_data)
+    };
+    match saved {
         Ok(_) => Ok(ApiResponse::success(true)),
         Err(e) => Ok(ApiResponse::error(format!("保存使用数据失败: {}", e))),
     }
@@ -271,14 +427,29 @@ pub async fn export_data(storage: StorageState<'_>) -> Result<ApiResponse<String
 pub async fn import_data(
     json_data: String,
     storage: StorageState<'_>,
+    sync: State<'_, SyncService>,
 ) -> Result<ApiResponse<bool>, String> {
-    let storage = storage.lock().map_err(|e| e.to_string())?;
-
     match serde_json::from_str::<Vec<Task>>(&json_data) {
-        Ok(tasks) => match storage.save_tasks(&tasks) {
-            Ok(_) => Ok(ApiResponse::success(true)),
-            Err(e) => Ok(ApiResponse::error(format!("导入数据失败: {}", e))),
-        },
+        Ok(mut tasks) => {
+            for task in &mut tasks {
+                if let Some(subtasks) = task.subtasks.as_deref() {
+                    task.subtasks = normalize_subtasks(subtasks);
+                }
+            }
+            let (old_tasks, saved) = {
+                let storage = storage.lock().map_err(|e| e.to_string())?;
+                let old = storage.load_tasks().unwrap_or_default();
+                let res = storage.save_tasks(&tasks);
+                (old, res)
+            };
+            match saved {
+                Ok(_) => {
+                    sync.notify_local_tasks_bulk_replaced(&old_tasks, &tasks);
+                    Ok(ApiResponse::success(true))
+                }
+                Err(e) => Ok(ApiResponse::error(format!("导入数据失败: {}", e))),
+            }
+        }
         Err(e) => Ok(ApiResponse::error(format!("解析数据失败: {}", e))),
     }
 }
@@ -287,42 +458,48 @@ pub async fn import_data(
 pub async fn clear_all_data(
     storage: StorageState<'_>,
     lifecycle: State<'_, crate::window_lifecycle::WindowLifecycle>,
+    sync: State<'_, SyncService>,
 ) -> Result<ApiResponse<bool>, String> {
-    let storage = storage.lock().map_err(|e| e.to_string())?;
+    let old_tasks = {
+        let storage = storage.lock().map_err(|e| e.to_string())?;
+        let old = storage.load_tasks().unwrap_or_default();
 
-    // 1. 清空 tasks.json
-    if let Err(e) = storage.save_tasks(&[]) {
-        return Ok(ApiResponse::error(format!("清空待办失败: {}", e)));
-    }
-    println!("[Clear] tasks.json 已清空");
-
-    // 2. 重置 settings.json 为默认值
-    let default_settings = crate::models::Settings::default();
-    if let Err(e) = storage.save_settings(&default_settings) {
-        return Ok(ApiResponse::error(format!("重置设置失败: {}", e)));
-    }
-    lifecycle.set_close_to_tray(default_settings.close_to_tray);
-    println!("[Clear] settings.json 已重置");
-
-    if let Err(e) = storage.clear_usage_data() {
-        return Ok(ApiResponse::error(format!("清空使用数据失败: {}", e)));
-    }
-    println!("[Clear] usage.json 已清空");
-
-    // 3. 删除 attachments 目录
-    let attachments_dir = storage.get_attachments_dir();
-    if attachments_dir.exists() {
-        match std::fs::remove_dir_all(&attachments_dir) {
-            Ok(_) => println!("[Clear] attachments 目录已删除"),
-            Err(e) => println!("[Clear] 删除 attachments 目录失败: {}", e),
+        // 1. 清空 tasks.json
+        if let Err(e) = storage.save_tasks(&[]) {
+            return Ok(ApiResponse::error(format!("清空待办失败: {}", e)));
         }
-        // 重新创建空的 attachments 目录
-        if let Err(e) = storage.ensure_attachments_dir() {
-            println!("[Clear] 重建 attachments 目录失败: {}", e);
-        }
-    }
-    println!("[Clear] 所有数据已清除");
+        println!("[Clear] tasks.json 已清空");
 
+        // 2. 重置 settings.json 为默认值
+        let default_settings = crate::models::Settings::default();
+        if let Err(e) = storage.save_settings(&default_settings) {
+            return Ok(ApiResponse::error(format!("重置设置失败: {}", e)));
+        }
+        lifecycle.set_close_to_tray(default_settings.close_to_tray);
+        println!("[Clear] settings.json 已重置");
+
+        if let Err(e) = storage.clear_usage_data() {
+            return Ok(ApiResponse::error(format!("清空使用数据失败: {}", e)));
+        }
+        println!("[Clear] usage.json 已清空");
+
+        // 3. 删除 attachments 目录
+        let attachments_dir = storage.get_attachments_dir();
+        if attachments_dir.exists() {
+            match std::fs::remove_dir_all(&attachments_dir) {
+                Ok(_) => println!("[Clear] attachments 目录已删除"),
+                Err(e) => println!("[Clear] 删除 attachments 目录失败: {}", e),
+            }
+            // 重新创建空的 attachments 目录
+            if let Err(e) = storage.ensure_attachments_dir() {
+                println!("[Clear] 重建 attachments 目录失败: {}", e);
+            }
+        }
+        println!("[Clear] 所有数据已清除");
+        old
+    };
+
+    sync.notify_local_tasks_bulk_replaced(&old_tasks, &[]);
     Ok(ApiResponse::success(true))
 }
 
@@ -384,8 +561,9 @@ pub async fn open_file_with_system(
                     // 使用系统默认应用打开文件
                     #[cfg(target_os = "windows")]
                     {
+                        let target = file_path.to_string_lossy().replace('/', "\\");
                         match std::process::Command::new("cmd")
-                            .args(&["/C", "start", "", file_path.to_str().unwrap()])
+                            .args(["/C", "start", "", &target])
                             .spawn()
                         {
                             Ok(_) => Ok(ApiResponse::success(true)),
@@ -431,8 +609,9 @@ pub async fn open_file_by_path(file_path: String) -> Result<ApiResponse<bool>, S
     // 使用系统默认应用打开文件
     #[cfg(target_os = "windows")]
     {
+        let target = file_path.replace('/', "\\");
         match std::process::Command::new("cmd")
-            .args(&["/C", "start", "", &file_path])
+            .args(["/C", "start", "", &target])
             .spawn()
         {
             Ok(_) => Ok(ApiResponse::success(true)),
@@ -578,7 +757,13 @@ fn migrate_core_data_files(
     old_dir: &std::path::Path,
     new_dir: &std::path::Path,
 ) -> Result<(), String> {
-    for file_name in ["tasks.json", "settings.json", "usage.json"] {
+    for file_name in [
+        "tasks.json",
+        "settings.json",
+        "usage.json",
+        "sync_state.json",
+        "sync_identity.json",
+    ] {
         move_data_file(old_dir, new_dir, file_name)?;
     }
     Ok(())
@@ -698,6 +883,7 @@ pub async fn set_autostart_enabled(
 ) -> Result<ApiResponse<bool>, String> {
     match crate::autostart::set_enabled(&app, enabled) {
         Ok(actual) => Ok(ApiResponse::success(actual)),
+        Err(error) if error == crate::autostart::DEVELOPMENT_ERROR => Ok(ApiResponse::error(error)),
         Err(error) => Ok(ApiResponse::error(format!("设置自启动状态失败: {error}"))),
     }
 }
@@ -790,9 +976,82 @@ pub async fn set_data_dir(
 
 #[cfg(test)]
 mod tests {
-    use super::migrate_core_data_files;
+    use super::{
+        clamp_expansion_duration_ms, migrate_core_data_files, DesktopWindowAlphaGuard,
+        WindowExpansionPhase,
+    };
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn window_expansion_phase_parses_known_phases_and_clamps_duration() {
+        assert_eq!(
+            WindowExpansionPhase::parse("prepare").unwrap().as_ffi_code(),
+            0
+        );
+        assert_eq!(
+            WindowExpansionPhase::parse("reveal").unwrap().as_ffi_code(),
+            1
+        );
+        assert_eq!(
+            WindowExpansionPhase::parse("reset").unwrap().as_ffi_code(),
+            2
+        );
+        assert_eq!(
+            WindowExpansionPhase::parse("collapse").unwrap().as_ffi_code(),
+            3
+        );
+        assert_eq!(
+            WindowExpansionPhase::parse("logo-reveal")
+                .unwrap()
+                .as_ffi_code(),
+            4
+        );
+        assert!(WindowExpansionPhase::parse("unknown").is_err());
+        assert_eq!(clamp_expansion_duration_ms(0), 0.0);
+        assert_eq!(clamp_expansion_duration_ms(185), 185.0);
+        assert_eq!(clamp_expansion_duration_ms(999), 400.0);
+    }
+
+    #[test]
+    fn desktop_window_alpha_guard_hides_and_restores_without_losing_original_alpha() {
+        let mut guard = DesktopWindowAlphaGuard::default();
+        let window_key = 0x1234usize;
+
+        // Happy path: prepare -> reveal -> idempotent reset.
+        assert_eq!(
+            guard.apply(window_key, WindowExpansionPhase::Prepare, 0.95),
+            Some(0.0)
+        );
+        // Repeated prepare while already hidden must keep original alpha (0.95), not 0.0.
+        assert_eq!(
+            guard.apply(window_key, WindowExpansionPhase::Prepare, 0.0),
+            Some(0.0)
+        );
+        assert_eq!(
+            guard.apply(window_key, WindowExpansionPhase::Collapse, 0.0),
+            None
+        );
+        assert_eq!(
+            guard.apply(window_key, WindowExpansionPhase::Reveal, 0.0),
+            Some(0.95)
+        );
+        // Subsequent reset is a safe no-op once already restored.
+        assert_eq!(
+            guard.apply(window_key, WindowExpansionPhase::Reset, 0.95),
+            None
+        );
+
+        // Error recovery: if reveal never ran, reset restores alpha safely; non-positive initial alpha falls back to 1.0.
+        assert_eq!(
+            guard.apply(window_key, WindowExpansionPhase::Prepare, 0.0),
+            Some(0.0)
+        );
+        assert_eq!(
+            guard.apply(window_key, WindowExpansionPhase::Reset, 0.0),
+            Some(1.0)
+        );
+    }
 
     #[test]
     fn data_directory_migration_moves_usage_with_tasks_and_settings() {

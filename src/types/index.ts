@@ -27,7 +27,6 @@ export interface RecurrenceRule {
 }
 
 // 周几的名称
-export const DAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
 // 附件数据结构
 export interface Attachment {
@@ -38,6 +37,16 @@ export interface Attachment {
   data?: string; // Base64 encoded file data (legacy, for small files)
   path?: string; // File path relative to attachments directory (new)
   createdAt: string;
+}
+
+// 子任务数据结构
+export interface Subtask {
+  id: string;
+  title: string;
+  completed: boolean;
+  order: number;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 // 待办数据结构
@@ -53,6 +62,7 @@ export interface Task {
   completedAt?: string; // 实际完成时间；旧数据缺失时兼容使用 updatedAt
   isPinned?: boolean; // 是否置顶显示；旧数据缺失时按未置顶处理
   attachments?: Attachment[];
+  subtasks?: Subtask[];
   recurrence?: RecurrenceRule;  // 循环规则
   isRecurrenceChild?: boolean; // 是否是循环任务的子任务
   parentTaskId?: string;        // 父任务ID（用于标识循环任务的子任务）
@@ -83,10 +93,42 @@ export interface ZenModeSettings {
   rowOpacity: number;
 }
 
+export type LanguageSetting = 'system' | 'zh-CN' | 'en-US';
+
+export type ResolvedLanguage = 'zh-CN' | 'en-US';
+
+export type AppLanguage = 'zh' | 'en';
+
+export type ZhFontId = 'system' | 'lxgw-wenkai' | 'heiti' | 'kaiti' | 'rounded';
+
+export type EnFontId =
+  | 'system'
+  | 'inter'
+  | 'lora'
+  | 'jetbrains-mono'
+  | 'system-classic'
+  | 'system-serif'
+  | 'system-mono';
+
+export interface SceneFontSelection {
+  zh: ZhFontId;
+  en: EnFontId;
+}
+
+export type LegacyFontScenes = Partial<Record<'ui' | 'task' | 'zen' | 'numeric', Partial<SceneFontSelection>>>;
+
+export interface FontConfig extends SceneFontSelection {
+  numeric: EnFontId;
+  /** Preserve scene choices that cannot all be represented by a shared font. */
+  legacyScenes?: LegacyFontScenes;
+}
+
 export interface Settings {
   theme: Theme;
   accentColor?: string;
   fontScale?: number;
+  fontConfig?: FontConfig;
+  language?: LanguageSetting;
   animationsEnabled?: boolean;
   floatingBallAnimationEnabled?: boolean;
   windowShadowEnabled?: boolean;
@@ -102,12 +144,11 @@ export interface Settings {
   useCapsuleMode: boolean;       // 是否启用胶囊模式
   username?: string;
   avatar?: string;
-  transparentEnabled?: boolean;  // 是否开启透明模式
-  transparentLevel?: number;     // 透明度级别 0-100 (100为完全不透明)
   isEdgeSnapped?: boolean;       // 是否吸附到边缘
   edgePosition?: 'left' | 'right'; // 吸附边缘位置
   autoStart?: boolean;            // 开机自启
   closeToTray?: boolean;          // 关闭窗口时保留在托盘；旧配置默认开启
+  usageTrackingEnabled?: boolean; // 是否启用使用时长统计与记录；旧配置默认开启
   dataDir?: string;              // 自定义数据目录
 }
 
@@ -118,6 +159,7 @@ export interface CreateTaskRequest {
   priority?: Priority;
   dueDate?: string;
   attachments?: Attachment[];
+  subtasks?: Subtask[];
   recurrence?: RecurrenceRule;
 }
 
@@ -131,6 +173,7 @@ export interface UpdateTaskRequest {
   dueDate?: string;
   clearDueDate?: boolean;
   attachments?: Attachment[];
+  subtasks?: Subtask[];
   recurrence?: RecurrenceRule | null;
   clearRecurrence?: boolean;
   isRecurrenceChild?: boolean;
@@ -151,7 +194,7 @@ export interface TaskStats {
 }
 
 // API响应基础结构
-export interface ApiResponse<T = any> {
+export interface ApiResponse<T = unknown> {
   success: boolean;
   data?: T;
   error?: string;
@@ -222,9 +265,11 @@ export interface SortConfig {
 }
 
 // Tauri命令响应类型
-export interface TasksResponse extends ApiResponse<Task[]> {}
-export interface TaskResponse extends ApiResponse<Task> {}
-export interface SettingsResponse extends ApiResponse<Settings> {}
-export interface StatsResponse extends ApiResponse<TaskStats> {}
-export interface UsageResponse extends ApiResponse<UsageRecord[]> {}
-export interface UsageStatsResponse extends ApiResponse<UsageStats> {}
+export type TasksResponse = ApiResponse<Task[]>;
+export type TaskResponse = ApiResponse<Task>;
+export type SettingsResponse = ApiResponse<Settings>;
+export type StatsResponse = ApiResponse<TaskStats>;
+export type UsageResponse = ApiResponse<UsageRecord[]>;
+export type UsageStatsResponse = ApiResponse<UsageStats>;
+
+export * from './sync';

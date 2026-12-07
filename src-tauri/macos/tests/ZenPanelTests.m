@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
 #include <assert.h>
+#include <string.h>
 
 extern bool semidone_set_zen_panel(void *webview, const char *json);
 static NSButton *buttonWithLabel(NSView *view, NSString *label) {
@@ -8,15 +9,15 @@ static NSButton *buttonWithLabel(NSView *view, NSString *label) {
     for (NSView *child in view.subviews) { NSButton *result = buttonWithLabel(child, label); if (result) return result; }
     return nil;
 }
-static NSTextField *taskLabel(NSView *view) {
-    if ([view isKindOfClass:NSTextField.class] && [((NSTextField *)view).stringValue isEqualToString:@"Test task"]) return (NSTextField *)view;
+static NSTextField *labelWithTitle(NSView *view, NSString *title) {
+    if ([view isKindOfClass:NSTextField.class] && [((NSTextField *)view).stringValue isEqualToString:title]) return (NSTextField *)view;
     for (NSView *child in view.subviews) {
-        NSTextField *result = taskLabel(child);
+        NSTextField *result = labelWithTitle(child, title);
         if (result) return result;
     }
     return nil;
 }
-int main(void) {
+int main(int argc, const char *argv[]) {
     @autoreleasepool {
         [NSApplication sharedApplication];
         NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 380, 360)
@@ -30,17 +31,43 @@ int main(void) {
         assert(webview.hidden);
         NSView *panel = window.contentView.subviews.lastObject;
         assert(!panel.opaque);
-        assert(buttonWithLabel(panel, @"Zen 模式配置"));
-        assert(buttonWithLabel(panel, @"完成：Test task"));
-        NSButton *complete = buttonWithLabel(panel, @"完成：Test task");
+        assert(buttonWithLabel(panel, @"Zen Mode Appearance"));
+        assert(buttonWithLabel(panel, @"Complete: Test task"));
+        NSButton *complete = buttonWithLabel(panel, @"Complete: Test task");
         [complete performClick:nil];
         assert(!complete.enabled);
         assert(semidone_set_zen_panel((__bridge void *)webview, payload));
-        assert(buttonWithLabel(panel, @"完成：Test task").enabled);
+        assert(buttonWithLabel(panel, @"Complete: Test task").enabled);
+        const char *localized = "{\"labels\":{\"settings\":\"Zen 模式配置\"},\"tasks\":[{\"id\":\"one\",\"title\":\"Test task\",\"actionLabel\":\"完成：Test task\",\"subtasks\":{\"caption\":\"1/2\",\"label\":\"子任务 1/2\"}}]}";
+        assert(semidone_set_zen_panel((__bridge void *)webview, localized));
+        assert(buttonWithLabel(panel, @"Zen 模式配置"));
+        assert(buttonWithLabel(panel, @"完成：Test task"));
+        NSButton *subtasks = buttonWithLabel(panel, @"子任务 1/2");
+        assert(subtasks && subtasks.enabled && [subtasks.title isEqualToString:@"1/2"]);
+        assert(!subtasks.image && NSMaxX(labelWithTitle(panel, @"Test task").frame) < NSMinX(subtasks.frame));
+        BOOL hasFonts = [NSBundle.mainBundle URLForResource:@"inter" withExtension:@"woff2" subdirectory:@"ZenFonts"] != nil;
+        if (argc > 1 && strcmp(argv[1], "--require-fonts") == 0) assert(hasFonts);
+        if (hasFonts) {
+            const char *fonts = "{\"brandFont\":\"inter\",\"taskFont\":{\"en\":\"lora\",\"zh\":\"lxgw-wenkai\"},\"tasks\":[{\"id\":\"one\",\"title\":\"Test 中国\"}]}";
+            assert(semidone_set_zen_panel((__bridge void *)webview, fonts));
+            assert([labelWithTitle(panel, @"SemiDone").font.fontName hasPrefix:@"Inter"]);
+            NSAttributedString *title = labelWithTitle(panel, @"Test 中国").attributedStringValue;
+            NSFont *latin = [title attribute:NSFontAttributeName atIndex:0 effectiveRange:NULL];
+            assert([latin.fontName hasPrefix:@"Lora"]);
+            for (NSUInteger index = 5; index <= 6; index++) {
+                NSFont *font = [title attribute:NSFontAttributeName atIndex:index effectiveRange:NULL];
+                assert([font.fontName hasPrefix:@"LXGWWenKaiLite"]);
+                assert([font.coveredCharacterSet characterIsMember:[title.string characterAtIndex:index]]);
+            }
+            assert(semidone_set_zen_panel((__bridge void *)webview, "{\"brandFont\":\"jetbrains-mono\"}"));
+            assert([labelWithTitle(panel, @"SemiDone").font.fontName hasPrefix:@"JetBrainsMono"]);
+            puts("Native Zen bundled Latin and mixed Chinese font runs passed");
+        }
+        assert(semidone_set_zen_panel((__bridge void *)webview, payload));
         for (NSNumber *width in @[@280, @380, @650]) {
             [panel setFrameSize:NSMakeSize(width.doubleValue, 360)];
             [panel layout];
-            NSArray *labels = @[@"Zen 模式配置", @"置顶窗口", @"返回完整模式", @"关闭应用"];
+            NSArray *labels = @[@"Zen Mode Appearance", @"Pin window on top", @"Return to full mode", @"Quit app"];
             CGFloat previousRight = 0;
             for (NSString *label in labels) {
                 NSButton *button = buttonWithLabel(panel, label);
@@ -55,7 +82,7 @@ int main(void) {
                 stringByReplacingOccurrencesOfString:@"\"fontSize\":15"
                 withString:[NSString stringWithFormat:@"\"fontSize\":%@", size]];
             assert(semidone_set_zen_panel((__bridge void *)webview, scaledPayload.UTF8String));
-            NSTextField *label = taskLabel(panel);
+            NSTextField *label = labelWithTitle(panel, @"Test task");
             assert(label && fabs(label.font.pointSize - size.doubleValue) < .001);
             assert(label.frame.size.height >= label.font.pointSize);
         }
