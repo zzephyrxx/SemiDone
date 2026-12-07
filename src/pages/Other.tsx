@@ -17,6 +17,7 @@ import DataDirectoryDialog from '../components/settings/DataDirectoryDialog';
 import DataSettingsSection from '../components/settings/DataSettingsSection';
 import { api } from '../api/tauri';
 import { useSettingsStore } from '../store/settingsStore';
+import { useSyncStore } from '../store/syncStore';
 import { useTaskStore } from '../store/taskStore';
 import { useUsageStore } from '../store/usageStore';
 import type { Theme } from '../types';
@@ -41,6 +42,10 @@ export default function Other() {
     toggleAutoStart,
   } = useSettingsStore();
   const loadTasks = useTaskStore(state => state.loadTasks);
+  const syncEnabled = useSyncStore(state => state.status.enabled);
+  const syncBusy = useSyncStore(state => state.busy);
+  const setSyncEnabled = useSyncStore(state => state.setEnabled);
+  const openSyncModal = useSyncStore(state => state.openModal);
   const [appVersion, setAppVersion] = useState(APP_VERSION);
   const [showClearDialog, setShowClearDialog] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
@@ -228,6 +233,10 @@ export default function Other() {
               onUsageTrackingChange={(usageTrackingEnabled) =>
                 void updateSettings({ usageTrackingEnabled })
               }
+              syncEnabled={syncEnabled}
+              syncBusy={syncBusy}
+              onSyncEnabledChange={(enabled) => void setSyncEnabled(enabled)}
+              onOpenSyncConfig={() => openSyncModal()}
               onOpenDirectory={() => void handleOpenDataFolder()}
               onChangeDirectory={openDataDirectoryDialog}
               onExport={() => setShowExportDialog(true)}

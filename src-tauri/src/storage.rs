@@ -2,7 +2,60 @@ use crate::models::{Priority, Settings, Task, TaskStats};
 use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, TimeZone};
 use serde_json;
 use std::fs;
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+pub fn replace_file_atomically(src: &Path, dst: &Path) -> std::io::Result<()> {
+    #[cfg(not(windows))]
+    {
+        fs::rename(src, dst)
+    }
+    #[cfg(windows)]
+    {
+        let mut last_err = None;
+        for attempt in 0..4 {
+            if dst.exists() {
+                let _ = fs::remove_file(dst);
+            }
+            match fs::rename(src, dst) {
+                Ok(()) => return Ok(()),
+                Err(err)
+                    if err.kind() == std::io::ErrorKind::PermissionDenied && attempt < 3 =>
+                {
+                    last_err = Some(err);
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Err(last_err.unwrap_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::Other, "atomic replace failed")
+        }))
+    }
+}
+
+pub fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(parent) = path.parent() {
+        if !parent.exists() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("data");
+    let tmp_path = path.with_file_name(format!(".{}.{}.tmp", file_name, uuid::Uuid::new_v4()));
+    {
+        let mut file = fs::File::create(&tmp_path)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+    }
+    if let Err(err) = replace_file_atomically(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err.into());
+    }
+    Ok(())
+}
 
 pub struct Storage {
     data_dir: PathBuf,
@@ -64,6 +117,17 @@ impl Storage {
 
     pub fn get_data_dir_path(&self) -> String {
         self.data_dir.to_string_lossy().to_string()
+    }
+
+    pub fn data_dir_pathbuf(&self) -> PathBuf {
+        self.data_dir.clone()
+    }
+
+    pub fn resolve_attachment_path(
+        &self,
+        relative: &str,
+    ) -> Result<PathBuf, Box<dyn std::error::Error>> {
+        self.resolve_attachment(relative)
     }
 
     pub fn set_data_dir(&mut self, path: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
@@ -234,7 +298,7 @@ impl Storage {
     pub fn save_tasks(&self, tasks: &[Task]) -> Result<(), Box<dyn std::error::Error>> {
         let file_path = self.get_tasks_file();
         let content = serde_json::to_string_pretty(tasks)?;
-        fs::write(file_path, content)?;
+        atomic_write_bytes(&file_path, content.as_bytes())?;
         Ok(())
     }
 
@@ -253,7 +317,7 @@ impl Storage {
         data: &serde_json::Value,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let content = serde_json::to_string_pretty(data)?;
-        fs::write(self.get_usage_file(), content)?;
+        atomic_write_bytes(&self.get_usage_file(), content.as_bytes())?;
         Ok(())
     }
 
@@ -305,7 +369,7 @@ impl Storage {
             settings.data_dir = None;
         }
         let content = serde_json::to_string_pretty(&settings)?;
-        fs::write(file_path, content)?;
+        atomic_write_bytes(&file_path, content.as_bytes())?;
         self.sync_bootstrap_settings()?;
         Ok(())
     }
@@ -333,7 +397,7 @@ impl Storage {
         bootstrap_settings.data_dir = Some(self.data_dir.to_string_lossy().replace('\\', "/"));
 
         let content = serde_json::to_string_pretty(&bootstrap_settings)?;
-        fs::write(bootstrap_settings_file, content)?;
+        atomic_write_bytes(&bootstrap_settings_file, content.as_bytes())?;
         Ok(())
     }
 

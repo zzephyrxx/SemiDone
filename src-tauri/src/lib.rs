@@ -7,12 +7,14 @@ mod macos_files;
 mod macos_tray;
 mod models;
 mod storage;
+mod sync;
 mod window_interaction;
 mod window_lifecycle;
 mod window_pinning;
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use storage::Storage;
+use sync::SyncService;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{TrayIconBuilder, TrayIconEvent},
@@ -92,7 +94,19 @@ pub fn run() {
             commands::delete_attachment,
             commands::delete_task_attachments,
             commands::set_data_dir,
-            commands::migrate_data_dir
+            commands::migrate_data_dir,
+            sync::commands::get_sync_status,
+            sync::commands::set_sync_enabled,
+            sync::commands::set_sync_mode,
+            sync::commands::set_sync_device_name,
+            sync::commands::start_pairing_host,
+            sync::commands::cancel_pairing_host,
+            sync::commands::start_peer_discovery,
+            sync::commands::stop_peer_discovery,
+            sync::commands::list_discovered_peers,
+            sync::commands::pair_with_peer,
+            sync::commands::trigger_manual_sync,
+            sync::commands::unpair_peer
         ])
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
@@ -110,8 +124,14 @@ pub fn run() {
                 _ => "en-US",
             });
             let close_to_tray = settings.close_to_tray;
-            app.manage(Mutex::new(storage));
+            let shared_storage = Arc::new(Mutex::new(storage));
+            let sync_service = SyncService::new(Arc::clone(&shared_storage), Some(app.handle().clone()));
+            app.manage(shared_storage);
+            app.manage(sync_service.clone());
             app.manage(WindowLifecycle::new(close_to_tray));
+            tauri::async_runtime::spawn(async move {
+                sync_service.start_if_enabled().await;
+            });
             if let Err(error) = autostart::refresh_existing_registration(app.handle()) {
                 log::warn!("Failed to refresh autostart registration: {error}");
             }

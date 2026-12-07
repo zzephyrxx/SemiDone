@@ -2,11 +2,11 @@ import { useI18n } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
-  Clock,
+  Cloud,
+  Droplet,
   Edit3,
   Globe,
   ListTodo,
-  Minimize2,
   Save,
   Settings,
   SlidersHorizontal,
@@ -26,8 +26,8 @@ import { useDraggableDialog } from '../ui/useDraggableDialog';
 import { useSettingsStore } from '../store/settingsStore';
 
 const WELCOME_STORAGE_KEY = `welcome_shown_${APP_VERSION}`;
-const NEW_FEATURE_ICONS = [ListTodo, Globe, Type, Edit3] as const;
-const IMPROVEMENT_ICONS = [Settings, Minimize2, Clock, Save] as const;
+const NEW_FEATURE_ICONS = [Cloud, ListTodo, Globe, Type] as const;
+const IMPROVEMENT_ICONS = [Edit3, Settings, Droplet, Save] as const;
 
 export default function StartupTip() {
   const { t } = useI18n();
@@ -72,7 +72,7 @@ export default function StartupTip() {
           <X size={18} />
         </button>
         <header {...drag.handle} aria-label={t('startupTip.dragAriaLabel')} className="dialog-drag-handle welcome-dialog-header release-header">
-          <span className="welcome-dialog-icon release-mark" aria-hidden="true"><Sparkles size={24} /></span>
+          <span className="welcome-dialog-icon release-mark" aria-hidden="true"><Sparkles size={22} /></span>
           <div>
             <h2 id="welcome-dialog-title">{t('startupTip.welcomeTitle')}</h2>
             <p>V{APP_VERSION}</p>
@@ -88,7 +88,7 @@ export default function StartupTip() {
           <div className="release-groups" aria-label={t('startupTip.highlightsAriaLabel')}>
             <section className="release-group release-group--new" aria-labelledby="release-group-new">
               <div className="release-group-heading">
-                <span className="release-group-icon" aria-hidden="true"><Sparkles size={18} /></span>
+                <span className="release-group-icon" aria-hidden="true"><Sparkles size={15} /></span>
                 <h4 id="release-group-new">{t('startupTip.groupNew')}</h4>
               </div>
               <ul className="release-features">
@@ -96,7 +96,7 @@ export default function StartupTip() {
                   const Icon = NEW_FEATURE_ICONS[index];
                   return (
                     <li key={feature.title}>
-                      <span className="release-feature-icon" aria-hidden="true"><Icon size={18} /></span>
+                      <span className="release-feature-icon" aria-hidden="true"><Icon size={14} /></span>
                       <h5>{t(feature.title)}</h5>
                     </li>
                   );
@@ -106,7 +106,7 @@ export default function StartupTip() {
 
             <section className="release-group release-group--improve" aria-labelledby="release-group-improve">
               <div className="release-group-heading">
-                <span className="release-group-icon" aria-hidden="true"><SlidersHorizontal size={18} /></span>
+                <span className="release-group-icon" aria-hidden="true"><SlidersHorizontal size={15} /></span>
                 <h4 id="release-group-improve">{t('startupTip.groupImprove')}</h4>
               </div>
               <ul className="release-features">
@@ -114,7 +114,7 @@ export default function StartupTip() {
                   const Icon = IMPROVEMENT_ICONS[index];
                   return (
                     <li key={item.title}>
-                      <span className="release-feature-icon" aria-hidden="true"><Icon size={18} /></span>
+                      <span className="release-feature-icon" aria-hidden="true"><Icon size={14} /></span>
                       <h5>{t(item.title)}</h5>
                     </li>
                   );
@@ -124,7 +124,7 @@ export default function StartupTip() {
 
             <section className="release-group release-group--fixes" aria-labelledby="release-group-fixes">
               <div className="release-group-heading">
-                <span className="release-group-icon" aria-hidden="true"><CheckCircle2 size={18} /></span>
+                <span className="release-group-icon" aria-hidden="true"><CheckCircle2 size={15} /></span>
                 <h4 id="release-group-fixes">{t('startupTip.groupFixes')}</h4>
               </div>
               <ul className="release-fix-list">

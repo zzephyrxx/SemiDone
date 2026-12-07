@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "事半·SemiDone";
 "CFBundleName" = "事半·SemiDone";
+"NSLocalNetworkUsageDescription" = "事半·SemiDone 需要访问局域网，以发现并加密同步您已配对设备上的待办任务。";
