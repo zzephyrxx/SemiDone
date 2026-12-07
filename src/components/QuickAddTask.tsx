@@ -269,7 +269,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
   };
 
   return (
-    <div className="p-5 quick-add-card max-h-[90vh] overflow-y-auto">
+    <div className="p-5 quick-add-card w-full min-w-0 max-h-[90vh] overflow-y-auto overflow-x-hidden">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center space-x-2">
           <div className="w-6 h-6 rounded bg-primary flex items-center justify-center">
@@ -289,7 +289,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} onKeyDown={handleKeyDown}>
+      <form onSubmit={handleSubmit} onKeyDown={handleKeyDown} className="min-w-0">
         {/* 待办标题 */}
         <div className="mb-3">
           <div className="relative">
@@ -301,7 +301,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
               placeholder={settings.theme === 'light' ? t('quickAdd.placeholderLight') : t('quickAdd.placeholderDark')}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground placeholder-muted-foreground"
+              className="w-full min-w-0 pl-10 pr-4 py-2.5 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-foreground placeholder-muted-foreground"
               maxLength={100}
             />
           </div>
@@ -634,16 +634,16 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
         )}
 
         {/* 操作按钮 */}
-        <div className="flex items-center justify-between pt-3 border-t border-border">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border">
           <div className="text-xs text-muted-foreground">
             {t('quickAdd.shortcutHint', { shortcut: isMacOS ? '⌘' : 'Ctrl+' })}
           </div>
 
-          <div className="flex space-x-3">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+              className="shrink-0 px-3.5 py-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
               {t('common.cancel')}
             </button>
@@ -653,7 +653,7 @@ export default function QuickAddTask({ onClose }: QuickAddTaskProps) {
               aria-label={isSubmitting ? t('quickAdd.creatingAria') : t('quickAdd.createAria')}
               aria-busy={isSubmitting}
               disabled={!title.trim() || isSubmitting}
-              className="px-6 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center space-x-2"
+              className="shrink-0 px-5 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center space-x-2"
             >
               {isSubmitting ? (
                 <>

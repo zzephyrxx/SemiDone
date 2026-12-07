@@ -14,8 +14,9 @@ export default function AccentColorControls({ value, onChange }: {
   return <div className="accent-color-controls appearance-setting-row">
     <div className="flex items-center gap-2">
       <Paintbrush className="h-5 w-5 text-violet-600 dark:text-violet-400" />
-      <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{t('settings.appearance.accentTitle')}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{t('settings.appearance.accentDesc')}</p></div>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold">{t('settings.appearance.accentTitle')}</p>
+      </div>
     </div>
     <div className="accent-color-options">
       <button type="button" className="accent-color-default" aria-pressed={!value}

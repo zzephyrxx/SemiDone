@@ -316,19 +316,26 @@ export default function AboutSettingsSection({
           <p>
             {t('settings.about.privacyP4')}
           </p>
-          {privacyPolicyUrl && (
-            <button
-              type="button"
-              className="text-primary"
-              onClick={() =>
-                void openExternalUrl(privacyPolicyUrl).catch(() =>
-                  toast.error(t('settings.about.openPrivacyFailed')),
-                )
-              }
-            >
-              {t('settings.about.openPrivacyWeb')}
-            </button>
-          )}
+          <div className="flex items-center justify-between gap-3 pt-1">
+            {privacyPolicyUrl ? (
+              <button
+                type="button"
+                className="text-primary"
+                onClick={() =>
+                  void openExternalUrl(privacyPolicyUrl).catch(() =>
+                    toast.error(t('settings.about.openPrivacyFailed')),
+                  )
+                }
+              >
+                {t('settings.about.openPrivacyWeb')}
+              </button>
+            ) : (
+              <span />
+            )}
+            <time dateTime="2026-12-05" className="text-xs text-muted-foreground tabular-nums">
+              {t('settings.about.privacyUpdatedDate')}
+            </time>
+          </div>
         </div>
       </Overlay>
     </>

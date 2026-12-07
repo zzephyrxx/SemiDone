@@ -80,7 +80,7 @@ it('switches the interface language and uses the same scalable, content-sized tr
   }
 
   render(<Harness />);
-  const chinese = screen.getByRole('combobox', { name: '界面语言' });
+  const chinese = screen.getByRole('combobox', { name: '语言' });
   expect(chinese).toHaveTextContent('简体中文');
   expect(chinese).toHaveClass('ui-select-trigger', 'settings-language-select');
   fireEvent.click(chinese);

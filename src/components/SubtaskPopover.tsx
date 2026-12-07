@@ -1,8 +1,7 @@
 import { useI18n } from '../i18n';
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { CheckCircle, Circle } from '../ui/icons';
 import { Overlay } from '../ui/Overlay';
-import { Surface } from '../ui/Surface';
 import type { Subtask } from '../types';
 import {
   getSubtaskProgress,
@@ -12,7 +11,6 @@ import {
 
 interface SubtaskPopoverProps {
   open: boolean;
-  inline?: boolean;
   onClose: () => void;
   anchor: RefObject<HTMLElement>;
   returnFocus?: RefObject<HTMLElement>;
@@ -22,11 +20,12 @@ interface SubtaskPopoverProps {
   readOnly?: boolean;
   onUpdateSubtasks?: (nextSubtasks: Subtask[]) => Promise<boolean>;
   id?: string;
+  material?: 'auto' | 'frosted' | 'solid';
+  dialogClassName?: string;
 }
 
 export default function SubtaskPopover({
   open,
-  inline = false,
   onClose,
   anchor,
   returnFocus,
@@ -36,6 +35,8 @@ export default function SubtaskPopover({
   readOnly = false,
   onUpdateSubtasks,
   id,
+  material = 'auto',
+  dialogClassName = '',
 }: SubtaskPopoverProps) {
   const { t } = useI18n();
   const label = t('subtasks.popoverLabel', { title: taskTitle });
@@ -64,10 +65,6 @@ export default function SubtaskPopover({
     setItems(sortSubtasks(subtasks));
   }, [subtasks]);
 
-  useLayoutEffect(() => {
-    if (open && inline) contentRef.current?.focus({ preventScroll: true });
-  }, [open, inline, taskId]);
-
   useEffect(() => {
     if (!open) return;
 
@@ -81,22 +78,14 @@ export default function SubtaskPopover({
     const handleBlur = () => {
       onClose();
     };
-    const handleOutsideClick = (event: MouseEvent) => {
-      const target = event.target;
-      if (target instanceof Node && !contentRef.current?.contains(target) && !anchor.current?.contains(target)) {
-        onClose();
-      }
-    };
 
-    if (inline) document.addEventListener('click', handleOutsideClick, true);
-    else window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('scroll', handleScroll, true);
     window.addEventListener('blur', handleBlur);
     return () => {
-      if (inline) document.removeEventListener('click', handleOutsideClick, true);
-      else window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('scroll', handleScroll, true);
       window.removeEventListener('blur', handleBlur);
     };
-  }, [open, inline, onClose, anchor]);
+  }, [open, onClose]);
 
   const progress = getSubtaskProgress(items);
 
@@ -131,8 +120,8 @@ export default function SubtaskPopover({
 
   const content = (
     <div
-      ref={inline ? undefined : contentRef}
-      id={inline ? undefined : id}
+      ref={contentRef}
+      id={id}
       className="subtask-popover p-2.5 flex flex-col gap-2"
       onClick={(e) => e.stopPropagation()}
     >
@@ -157,7 +146,7 @@ export default function SubtaskPopover({
       </div>
 
       <ul
-        className={`subtask-popover-list space-y-1 pr-0.5${inline ? '' : ' max-h-60 overflow-y-auto'}`}
+        className="subtask-popover-list space-y-1 pr-0.5 max-h-60 overflow-y-auto"
         aria-label={t('subtasks.quickListAriaLabel')}
       >
         {items.map((subtask, index) => (
@@ -194,15 +183,6 @@ export default function SubtaskPopover({
     </div>
   );
 
-  if (inline) {
-    return open && (
-      <Surface role="dialog" material="solid" htmlRole="dialog" aria-label={label} tabIndex={-1}
-        className="zen-subtask-popover subtask-popover-size" elementRef={contentRef} id={id}>
-        {content}
-      </Surface>
-    );
-  }
-
   return (
     <Overlay
       label={label}
@@ -210,8 +190,9 @@ export default function SubtaskPopover({
       onClose={onClose}
       returnFocus={returnFocus ?? anchor}
       anchor={anchor}
+      material={material}
       overlayClassName="ui-overlay--popover"
-      dialogClassName="ui-overlay-dialog--subtasks subtask-popover-size"
+      dialogClassName={`ui-overlay-dialog--subtasks subtask-popover-size ${dialogClassName}`.trim()}
     >
       {content}
     </Overlay>

@@ -75,17 +75,6 @@ html[data-zen-mode='true'] #root {
 .zen-task-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 5.4px 9px 9px; }
 .zen-task-list > ul { display: flex; flex-direction: column; gap: calc(var(--zen-effective-font-size) * .28); list-style: none; margin: 0; padding: 0; }
 .zen-task-row { background: var(--zen-row); border-radius: 10px; }
-.zen-subtask-popover.ui-surface {
-  margin: 0 calc(var(--zen-effective-font-size) * .6) calc(var(--zen-effective-font-size) * .48) auto;
-  --anchored-available-width: calc(100% - var(--zen-effective-font-size) * 1.2);
-  border-radius: 14px;
-  background: var(--zen-background-solid);
-  background: color-mix(in srgb, var(--zen-background-solid) 93%, var(--zen-text));
-  color: var(--zen-text);
-  box-shadow: 0 4px 12px rgb(0 0 0 / .14);
-}
-.zen-subtask-popover.ui-surface::after { border-color: color-mix(in srgb, var(--zen-text) 28%, transparent); }
-.zen-task-row:has(> .zen-subtask-popover) { display: flow-root; }
 .zen-task-content { display: flex; align-items: center; gap: calc(var(--zen-effective-font-size) * .6); padding: calc(var(--zen-effective-font-size) * .48) calc(var(--zen-effective-font-size) * .6); cursor: default; }
 .zen-task-toggle {
   position: relative;

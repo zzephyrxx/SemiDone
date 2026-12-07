@@ -107,7 +107,6 @@ export default function AppearanceSettingsSection({
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-foreground">{t('settings.appearance.liquidGlassTitle')}</p>
-              <p className="mt-0.5 text-xs leading-4 text-muted-foreground">{t('settings.appearance.liquidGlassDesc')}</p>
             </div>
             <SettingSwitch
               label={t('settings.appearance.liquidGlassAria')}
@@ -129,7 +128,6 @@ export default function AppearanceSettingsSection({
             icon={<SquareDashed className="h-5 w-5 text-slate-500" />}
             iconClass="bg-slate-500/10"
             title={t('settings.appearance.windowShadowTitle')}
-            description={t('settings.appearance.windowShadowDesc')}
             control={(
               <SettingSwitch
                 label={t('settings.appearance.windowShadowAria')}

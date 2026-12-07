@@ -46,6 +46,7 @@ html[data-theme] body { background-image: none; }
 .workspace-shell {
   --page-inset-top: 6.4px;
   --page-inset-inline: 18px;
+  --workspace-scrollbar-width: 6px;
   --type-body: calc(13px * var(--ui-font-scale, 1));
   --type-section: calc(14px * var(--ui-font-scale, 1));
   --type-caption: calc(11px * var(--ui-font-scale, 1));
@@ -87,11 +88,11 @@ html[data-theme] body { background-image: none; }
 .workspace-nav-link.is-active { color: hsl(var(--primary)); }
 .workspace-nav-update-dot { position: absolute; top: 6px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 1.5px hsl(var(--card)); pointer-events: none; }
 .workspace-nav-footer { display: none; }
-.workspace-content { padding-top: 65.4px; flex: 1; min-height: 0; min-width: 0; overflow: auto; scrollbar-gutter: stable; }
+.workspace-content { padding-top: 65.4px; flex: 1; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: scroll; scrollbar-gutter: stable; }
 
 .workspace-content--home { padding-top: 0; overflow: hidden; scrollbar-gutter: auto; }
 .home-page { max-width: 880px; margin: 0 auto; width: 100%; min-width: 0; overflow-x: hidden; overflow-y: scroll; overflow-anchor: none; scrollbar-gutter: stable; scroll-padding-top: 42px; }
-.workspace-page, .home-page-content { padding: var(--page-inset-top) var(--page-inset-inline) 12px; }
+.workspace-page, .home-page-content { padding: var(--page-inset-top) calc(var(--page-inset-inline) - var(--workspace-scrollbar-width)) 12px var(--page-inset-inline); }
 .home-page-content { padding-top: calc(65.4px + var(--page-inset-top)); display: flex; flex-direction: column; min-height: 100%; gap: 12px; }
 .home-context-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 20px; flex-shrink: 0; font-size: calc(11px * var(--ui-font-scale, 1)); color: hsl(var(--muted-foreground)); }
 .home-context-row time { flex-shrink: 0; }
@@ -144,7 +145,7 @@ html[data-theme] body { background-image: none; }
 .home-filters { margin-bottom: -5px; }
 .home-task-list.home-task-list--page { flex: none; overflow: visible; }
 .home-task-list { flex: 1; scrollbar-gutter: stable; overflow-anchor: none; }
-.home-task-row { padding: 0 2px 4px 0; }
+.home-task-row { padding: 0 0 4px 0; }
 .workspace-shell .home-task-row .task-card {
   height: 100%; padding: 10px 12px; border-radius: 16px;
   background: hsl(var(--card)); background-image: none;
@@ -230,7 +231,7 @@ html[data-theme='dark'] .task-card-subtasks-badge.is-complete[aria-expanded='tru
 .settings-sections h2 { font-size: calc(13px * var(--ui-font-scale, 1)); font-weight: 600; }
 .settings-sections [role='switch'][aria-checked='true'] { background: hsl(var(--primary)); }
 .settings-sections [role='switch'][aria-checked='false'] { background: hsl(var(--muted)); }
-.settings-sections .settings-tile { min-height: 70px; border: 0; background: hsl(var(--background) / .65); }
+.settings-sections .settings-tile { min-height: 54px; border: 0; background: hsl(var(--background) / .65); }
 .settings-tile > div:first-child { background: hsl(var(--accent)); }
 
 .settings-sections .appearance-grid > .min-\[480px\]\:col-span-2 { grid-column: 1 / -1; }

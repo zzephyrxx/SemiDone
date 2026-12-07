@@ -43,8 +43,9 @@ html[data-ui-motion='false'] .ui-selection-host[data-nav-pressed='true'] { --sel
 .workspace-page-transition { min-width: 0; min-height: 100%; }
 .workspace-content--home > .workspace-page-transition { height: 100%; min-height: 0; }
 
-.ui-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: hsl(var(--foreground) / .22); }
-.ui-overlay-dialog { width: 100%; max-width: 520px; max-height: calc(100dvh - 32px); outline: none; }
+.ui-overlay { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 16px; background: hsl(var(--foreground) / .22); }
+.ui-overlay-dialog { width: 100%; min-width: 0; max-width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); outline: none; }
+.ui-overlay-dialog > .ui-surface { width: 100%; min-width: 0; max-width: 100%; }
 .ui-overlay-dialog.ui-overlay-dialog--date { max-width: 306px; overflow-y: auto; }
 .ui-overlay-dialog--date .due-date-picker { padding: 14.4px; }
 .ui-overlay-dialog--date .due-date-picker > * + * { margin-top: 10.8px; }
@@ -66,6 +67,8 @@ html[data-theme='dark'][data-liquid-glass-dialogs='true'] .ui-overlay.ui-overlay
 .ui-overlay-dialog.ui-overlay-dialog--priority > .ui-surface { border-radius: 12px; box-shadow: 0 8px 24px hsl(var(--foreground) / .12); }
 .subtask-popover-size,
 .ui-overlay--anchored .ui-overlay-dialog--subtasks {
+  display: flex;
+  flex-direction: column;
   --subtask-popover-width: 276px;
   --subtask-popover-limit: min(100%, var(--subtask-popover-width), var(--anchored-available-width, 100%));
   width: max-content;
@@ -73,7 +76,18 @@ html[data-theme='dark'][data-liquid-glass-dialogs='true'] .ui-overlay.ui-overlay
   max-width: var(--subtask-popover-limit);
 }
 .ui-overlay-dialog--subtasks { color: hsl(var(--foreground)); }
-.ui-overlay-dialog.ui-overlay-dialog--subtasks > .ui-surface { border-radius: 14px; box-shadow: 0 8px 24px hsl(var(--foreground) / .14); }
+.ui-overlay-dialog.ui-overlay-dialog--subtasks > .ui-surface {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px hsl(var(--foreground) / .14);
+}
+.ui-overlay-dialog--subtasks .subtask-popover { min-height: 0; flex: 1 1 auto; }
+.ui-overlay-dialog--subtasks .subtask-popover-list { min-height: 0; flex: 1 1 auto; overscroll-behavior: contain; }
+.ui-overlay-dialog--zen-subtasks > .ui-surface[data-material='solid'] { background: hsl(var(--card)); }
+.ui-overlay-dialog--zen-subtasks > .ui-surface::after { border-color: hsl(var(--border)); }
 .subtask-popover-title { overflow-wrap: anywhere; }
 .subtask-popover-progress,
 .subtask-popover-item button:not(:disabled):hover { background: color-mix(in srgb, currentColor 10%, transparent); }
@@ -168,7 +182,8 @@ html[data-theme='dark'][data-liquid-glass-dialogs='true'] .ui-overlay.ui-overlay
 .ui-overlay-dialog.ui-overlay-dialog--confirm { max-width: 400px; }
 .ui-overlay-dialog.ui-overlay-dialog--pomodoro { max-width: 248px; overflow-y: auto; }
 .ui-overlay-dialog--pomodoro .ui-surface[data-material='solid'] { background: hsl(var(--card)); }
-.ui-overlay-dialog .quick-add-card { border-radius: 20px; max-height: calc(100dvh - 32px); }
+.ui-overlay-dialog.ui-overlay-dialog--quick-add { max-width: min(460px, calc(100vw - 32px)); }
+.ui-overlay-dialog .quick-add-card { width: 100%; min-width: 0; overflow-x: hidden; border-radius: 20px; max-height: calc(100dvh - 32px); }
 /* Keep the horizontal exit inside its original row; transformed cards must
    not increase the page's scrollable width while they are retained. */
 .home-task-row.is-leaving { pointer-events: none; overflow: clip; }
@@ -206,8 +221,8 @@ html[data-window-shape='bar'] #root { clip-path: inset(1px round var(--window-ra
 .home-task-row .task-card.is-editing { height: auto; min-height: 0; cursor: default; }
 .task-edit-form .task-description-input { font-size: calc(12px * var(--ui-font-scale)); line-height: 1.5; }
 .task-edit-form textarea { display: block; }
-.autosize-textarea-wrap { position: relative; width: 100%; }
-.autosize-textarea { display: block; resize: none; }
+.autosize-textarea-wrap { position: relative; width: 100%; min-width: 0; max-width: 100%; }
+.autosize-textarea { display: block; width: 100%; min-width: 0; max-width: 100%; resize: none; }
 .autosize-textarea--resizable { padding-bottom: 18px; }
 .autosize-textarea-handle {
   position: absolute;

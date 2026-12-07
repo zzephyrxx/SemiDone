@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { addDays, format } from 'date-fns';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Overlay } from '../ui/Overlay';
 import QuickAddTask from './QuickAddTask';
 import { useTaskStore } from '../store/taskStore';
 import { useSettingsStore } from '../store/settingsStore';
@@ -189,5 +192,30 @@ describe('QuickAddTask default priority and due date controls', () => {
     const saved: Task[] = JSON.parse(localStorage.getItem('windows-todo-tasks')!);
     expect(saved).toHaveLength(1);
     expect(saved[0].title).toBe('防重复提交测试');
+  });
+
+  it('constrains the QuickAddTask overlay dialog width within narrow windows', () => {
+    const style = document.createElement('style');
+    style.textContent = readFileSync(resolve('src/styles', 'ui.css'), 'utf8');
+    document.head.append(style);
+
+    try {
+      render(
+        <Overlay open label="新建待办" onClose={vi.fn()} dialogClassName="ui-overlay-dialog--quick-add">
+          <QuickAddTask onClose={vi.fn()} />
+        </Overlay>,
+      );
+
+      const dialog = screen.getByRole('dialog', { name: '新建待办' });
+      const overlay = dialog.parentElement!;
+      const card = dialog.querySelector('.quick-add-card') as HTMLElement;
+      expect(getComputedStyle(overlay).gridTemplateColumns).toBe('minmax(0, 1fr)');
+      expect(getComputedStyle(dialog).minWidth).toBe('0px');
+      expect(getComputedStyle(dialog).maxWidth).toBe('min(460px, calc(100vw - 32px))');
+      expect(getComputedStyle(card).minWidth).toBe('0px');
+      expect(getComputedStyle(card).overflowX).toBe('hidden');
+    } finally {
+      style.remove();
+    }
   });
 });
