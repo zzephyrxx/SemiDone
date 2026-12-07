@@ -1,9 +1,13 @@
 import { getResolvedLanguage, t } from '../i18n/runtime';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type {
+  ActivePairingHost,
   ApiResponse,
   CreateTaskRequest,
+  DiscoveredPeer,
   Settings,
+  SyncMode,
+  SyncStatusSnapshot,
   Task,
   TaskStats,
   UpdateTaskRequest,
@@ -200,6 +204,21 @@ export const dataDirApi = {
   migrateDataDir: (newPath: string) => invokeDesktopOnly<boolean>('migrate_data_dir', { newPath }),
 };
 
+export const syncApi = {
+  getStatus: () => invokeDesktopOnly<SyncStatusSnapshot>('get_sync_status'),
+  setEnabled: (enabled: boolean) => invokeDesktopOnly<SyncStatusSnapshot>('set_sync_enabled', { enabled }),
+  setMode: (mode: SyncMode) => invokeDesktopOnly<SyncStatusSnapshot>('set_sync_mode', { mode }),
+  setDeviceName: (deviceName: string) => invokeDesktopOnly<SyncStatusSnapshot>('set_sync_device_name', { deviceName }),
+  startPairingHost: () => invokeDesktopOnly<ActivePairingHost>('start_pairing_host'),
+  cancelPairingHost: () => invokeDesktopOnly<SyncStatusSnapshot>('cancel_pairing_host'),
+  startPeerDiscovery: () => invokeDesktopOnly<DiscoveredPeer[]>('start_peer_discovery'),
+  stopPeerDiscovery: () => invokeDesktopOnly<boolean>('stop_peer_discovery'),
+  listDiscoveredPeers: () => invokeDesktopOnly<DiscoveredPeer[]>('list_discovered_peers'),
+  pairWithPeer: (addr: string, pin: string) => invokeDesktopOnly<SyncStatusSnapshot>('pair_with_peer', { addr, pin }),
+  triggerManualSync: () => invokeDesktopOnly<SyncStatusSnapshot>('trigger_manual_sync'),
+  unpairPeer: (deviceId: string) => invokeDesktopOnly<SyncStatusSnapshot>('unpair_peer', { deviceId }),
+};
+
 export const api = {
   tasks: taskApi,
   settings: settingsApi,
@@ -208,6 +227,7 @@ export const api = {
   autostart: autostartApi,
   attachment: attachmentApi,
   dataDir: dataDirApi,
+  sync: syncApi,
 };
 
 export default api;

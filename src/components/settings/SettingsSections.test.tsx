@@ -188,17 +188,22 @@ describe('settings page sections', () => {
     expect(within(section).queryByRole('switch', { name: '色散效果' })).not.toBeInTheDocument();
   });
 
-  it('keeps data actions, usage tracking switch, and disabled sync placeholder visible', () => {
+  it('keeps data actions, usage tracking switch, and interactive LAN sync controls visible', () => {
     const onOpenDirectory = vi.fn();
     const onChangeDirectory = vi.fn();
     const onExport = vi.fn();
     const onClear = vi.fn();
     const onUsageTrackingChange = vi.fn();
-    render(
+    const onSyncEnabledChange = vi.fn();
+    const onOpenSyncConfig = vi.fn();
+    const { rerender } = render(
       <DataSettingsSection
         dataDir="C:/SemiDone/SemiDoneData"
         usageTrackingEnabled
         onUsageTrackingChange={onUsageTrackingChange}
+        syncEnabled={false}
+        onSyncEnabledChange={onSyncEnabledChange}
+        onOpenSyncConfig={onOpenSyncConfig}
         onOpenDirectory={onOpenDirectory}
         onChangeDirectory={onChangeDirectory}
         onExport={onExport}
@@ -221,10 +226,32 @@ describe('settings page sections', () => {
     expect(onUsageTrackingChange).toHaveBeenCalledWith(false);
 
     const syncSwitch = within(section).getByRole('switch', { name: '同步' });
-    expect(syncSwitch).toBeDisabled();
+    expect(syncSwitch).not.toBeDisabled();
     expect(syncSwitch).not.toBeChecked();
     expect(within(section).getByText('同步')).toBeVisible();
-    expect(within(section).getByText('敬请期待')).toBeVisible();
+    expect(within(section).queryByText('敬请期待')).not.toBeInTheDocument();
+    expect(within(section).queryByRole('button', { name: '配置' })).not.toBeInTheDocument();
+    fireEvent.click(syncSwitch);
+    expect(onSyncEnabledChange).toHaveBeenCalledWith(true);
+
+    rerender(
+      <DataSettingsSection
+        dataDir="C:/SemiDone/SemiDoneData"
+        usageTrackingEnabled
+        onUsageTrackingChange={onUsageTrackingChange}
+        syncEnabled
+        onSyncEnabledChange={onSyncEnabledChange}
+        onOpenSyncConfig={onOpenSyncConfig}
+        onOpenDirectory={onOpenDirectory}
+        onChangeDirectory={onChangeDirectory}
+        onExport={onExport}
+        onClear={onClear}
+      />,
+    );
+    const configBtn = within(section).getByRole('button', { name: '配置' });
+    expect(configBtn).toBeVisible();
+    fireEvent.click(configBtn);
+    expect(onOpenSyncConfig).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByRole('button', { name: '打开数据目录' }));
     fireEvent.click(screen.getByRole('button', { name: '更改' }));

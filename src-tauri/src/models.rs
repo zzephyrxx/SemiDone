@@ -1,5 +1,6 @@
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -14,6 +15,8 @@ pub struct Subtask {
     pub created_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<String>,
+    #[serde(flatten, default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 pub fn normalize_subtasks(subtasks: &[Subtask]) -> Option<Vec<Subtask>> {
@@ -51,6 +54,7 @@ pub fn normalize_subtasks(subtasks: &[Subtask]) -> Option<Vec<Subtask>> {
                 order: 0,
                 created_at,
                 updated_at,
+                extra: item.extra.clone(),
             })
         })
         .enumerate()
@@ -67,7 +71,7 @@ pub fn normalize_subtasks(subtasks: &[Subtask]) -> Option<Vec<Subtask>> {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Attachment {
     pub id: String,
     pub name: String,
@@ -80,9 +84,11 @@ pub struct Attachment {
     pub path: Option<String>,
     #[serde(rename = "createdAt")]
     pub created_at: String,
+    #[serde(flatten, default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Priority {
     High,
@@ -110,7 +116,7 @@ impl Priority {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RecurrenceType {
     Day,
@@ -138,7 +144,7 @@ impl RecurrenceType {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecurrenceRule {
     #[serde(rename = "type")]
     pub recurrence_type: RecurrenceType,
@@ -174,7 +180,7 @@ impl Theme {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Task {
     pub id: String,
     pub title: String,
@@ -207,6 +213,8 @@ pub struct Task {
     pub parent_task_id: Option<String>,
     #[serde(rename = "recurrenceChildCreated", default)]
     pub recurrence_child_created: bool,
+    #[serde(flatten, default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Task {
@@ -238,6 +246,7 @@ impl Task {
             is_recurrence_child,
             parent_task_id,
             recurrence_child_created: false,
+            extra: BTreeMap::new(),
         }
     }
 

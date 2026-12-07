@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Plus, Search, X, ListTodo } from '../ui/icons';
 import { useTaskStore } from '../store/taskStore';
 import { useSettingsStore } from '../store/settingsStore';
+import { useSyncStore } from '../store/syncStore';
 import { useShallow } from 'zustand/react/shallow';
 
 import AnimatedTaskList from '../components/AnimatedTaskList';
@@ -12,6 +13,7 @@ import TaskStats from '../components/TaskStats';
 import TaskFilter from '../components/TaskFilter';
 import QuickAddTask from '../components/QuickAddTask';
 import UsageButton from '../components/UsageButton';
+import OverviewSyncButton from '../components/OverviewSyncButton';
 import HomeContextHeader from '../components/HomeContextHeader';
 
 export default function Home() {
@@ -42,6 +44,8 @@ export default function Home() {
 
   const theme = useSettingsStore(state => state.settings.theme);
   const usageTrackingEnabled = useSettingsStore(state => state.settings.usageTrackingEnabled !== false);
+  const hasPairedSync = useSyncStore(state => state.status.enabled && Boolean(state.status.peer));
+  const showOverviewFooter = usageTrackingEnabled || hasPairedSync;
   const completedCount = useTaskStore(state => state.stats.completed);
   const [narrowWindow, setNarrowWindow] = useState(() => window.innerWidth < 840);
   useEffect(() => {
@@ -90,11 +94,20 @@ export default function Home() {
       <HomeContextHeader />
       <Surface
         htmlRole="region"
-        className={`home-overview${usageTrackingEnabled ? '' : ' home-overview--compact'}`}
+        className={`home-overview${showOverviewFooter ? '' : ' home-overview--compact'}`}
         aria-label={usageTrackingEnabled ? t('home.overviewAndUsageLabel') : t('home.overviewLabel')}
       >
         <TaskStats collapsed={statsBarCollapsed} onCollapsedChange={setStatsBarCollapsed} />
-        {usageTrackingEnabled && <UsageButton />}
+        {showOverviewFooter && (
+          <div className="overview-footer-row">
+            {usageTrackingEnabled ? (
+              <UsageButton />
+            ) : (
+              <span className="overview-footer-spacer" aria-hidden="true" />
+            )}
+            {hasPairedSync && <OverviewSyncButton />}
+          </div>
+        )}
       </Surface>
 
       {/* Search and Add Task Row */}

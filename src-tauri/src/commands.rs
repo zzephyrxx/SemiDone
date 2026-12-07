@@ -1,10 +1,11 @@
 use crate::models::*;
 use crate::storage::Storage;
-use std::sync::Mutex;
+use crate::sync::SyncService;
+use std::sync::{Arc, Mutex};
 use tauri::{Manager, State};
 use tauri_plugin_notification::NotificationExt;
 
-type StorageState<'a> = State<'a, Mutex<Storage>>;
+type StorageState<'a> = State<'a, Arc<Mutex<Storage>>>;
 
 #[tauri::command]
 pub fn notify_pomodoro(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
@@ -245,28 +246,36 @@ pub async fn get_tasks(storage: StorageState<'_>) -> Result<ApiResponse<Vec<Task
 pub async fn create_task(
     request: CreateTaskRequest,
     storage: StorageState<'_>,
+    sync: State<'_, SyncService>,
 ) -> Result<ApiResponse<Task>, String> {
-    let storage = storage.lock().map_err(|e| e.to_string())?;
+    let created = {
+        let storage = storage.lock().map_err(|e| e.to_string())?;
 
-    let priority = request
-        .priority
-        .map(|p| Priority::from_string(&p))
-        .unwrap_or(Priority::Medium);
+        let priority = request
+            .priority
+            .map(|p| Priority::from_string(&p))
+            .unwrap_or(Priority::Medium);
 
-    let task = Task::new(
-        request.title,
-        request.description,
-        Some(priority),
-        request.due_date,
-        request.attachments,
-        request.recurrence,
-        false, // is_recurrence_child
-        None,  // parent_task_id
-    )
-    .with_subtasks(request.subtasks);
+        let task = Task::new(
+            request.title,
+            request.description,
+            Some(priority),
+            request.due_date,
+            request.attachments,
+            request.recurrence,
+            false, // is_recurrence_child
+            None,  // parent_task_id
+        )
+        .with_subtasks(request.subtasks);
 
-    match storage.add_task(task) {
-        Ok(task) => Ok(ApiResponse::success(task)),
+        storage.add_task(task)
+    };
+
+    match created {
+        Ok(task) => {
+            sync.notify_local_task_created(&task);
+            Ok(ApiResponse::success(task))
+        }
         Err(e) => Ok(ApiResponse::error(format!("创建待办失败: {}", e))),
     }
 }
@@ -276,11 +285,25 @@ pub async fn update_task(
     id: String,
     updates: UpdateTaskRequest,
     storage: StorageState<'_>,
+    sync: State<'_, SyncService>,
 ) -> Result<ApiResponse<Option<Task>>, String> {
-    let storage = storage.lock().map_err(|e| e.to_string())?;
+    let (prev_task, result) = {
+        let storage = storage.lock().map_err(|e| e.to_string())?;
+        let prev = storage
+            .load_tasks()
+            .ok()
+            .and_then(|list| list.into_iter().find(|t| t.id == id));
+        let updated = storage.update_task(&id, &updates);
+        (prev, updated)
+    };
 
-    match storage.update_task(&id, &updates) {
-        Ok(task) => Ok(ApiResponse::success(task)),
+    match result {
+        Ok(task) => {
+            if let Some(ref updated_task) = task {
+                sync.notify_local_task_updated(prev_task.as_ref(), updated_task);
+            }
+            Ok(ApiResponse::success(task))
+        }
         Err(e) => Ok(ApiResponse::error(format!("更新待办失败: {}", e))),
     }
 }
@@ -289,12 +312,17 @@ pub async fn update_task(
 pub async fn delete_task(
     id: String,
     storage: StorageState<'_>,
+    sync: State<'_, SyncService>,
 ) -> Result<ApiResponse<bool>, String> {
-    let storage = storage.lock().map_err(|e| e.to_string())?;
+    let result = {
+        let storage = storage.lock().map_err(|e| e.to_string())?;
+        storage.delete_task(&id)
+    };
 
-    match storage.delete_task(&id) {
+    match result {
         Ok(deleted) => {
             if deleted {
+                sync.notify_local_task_deleted(&id);
                 Ok(ApiResponse::success(true))
             } else {
                 Ok(ApiResponse::error("待办不存在".to_string()))
@@ -399,9 +427,8 @@ pub async fn export_data(storage: StorageState<'_>) -> Result<ApiResponse<String
 pub async fn import_data(
     json_data: String,
     storage: StorageState<'_>,
+    sync: State<'_, SyncService>,
 ) -> Result<ApiResponse<bool>, String> {
-    let storage = storage.lock().map_err(|e| e.to_string())?;
-
     match serde_json::from_str::<Vec<Task>>(&json_data) {
         Ok(mut tasks) => {
             for task in &mut tasks {
@@ -409,8 +436,17 @@ pub async fn import_data(
                     task.subtasks = normalize_subtasks(subtasks);
                 }
             }
-            match storage.save_tasks(&tasks) {
-                Ok(_) => Ok(ApiResponse::success(true)),
+            let (old_tasks, saved) = {
+                let storage = storage.lock().map_err(|e| e.to_string())?;
+                let old = storage.load_tasks().unwrap_or_default();
+                let res = storage.save_tasks(&tasks);
+                (old, res)
+            };
+            match saved {
+                Ok(_) => {
+                    sync.notify_local_tasks_bulk_replaced(&old_tasks, &tasks);
+                    Ok(ApiResponse::success(true))
+                }
                 Err(e) => Ok(ApiResponse::error(format!("导入数据失败: {}", e))),
             }
         }
@@ -422,42 +458,48 @@ pub async fn import_data(
 pub async fn clear_all_data(
     storage: StorageState<'_>,
     lifecycle: State<'_, crate::window_lifecycle::WindowLifecycle>,
+    sync: State<'_, SyncService>,
 ) -> Result<ApiResponse<bool>, String> {
-    let storage = storage.lock().map_err(|e| e.to_string())?;
+    let old_tasks = {
+        let storage = storage.lock().map_err(|e| e.to_string())?;
+        let old = storage.load_tasks().unwrap_or_default();
 
-    // 1. 清空 tasks.json
-    if let Err(e) = storage.save_tasks(&[]) {
-        return Ok(ApiResponse::error(format!("清空待办失败: {}", e)));
-    }
-    println!("[Clear] tasks.json 已清空");
-
-    // 2. 重置 settings.json 为默认值
-    let default_settings = crate::models::Settings::default();
-    if let Err(e) = storage.save_settings(&default_settings) {
-        return Ok(ApiResponse::error(format!("重置设置失败: {}", e)));
-    }
-    lifecycle.set_close_to_tray(default_settings.close_to_tray);
-    println!("[Clear] settings.json 已重置");
-
-    if let Err(e) = storage.clear_usage_data() {
-        return Ok(ApiResponse::error(format!("清空使用数据失败: {}", e)));
-    }
-    println!("[Clear] usage.json 已清空");
-
-    // 3. 删除 attachments 目录
-    let attachments_dir = storage.get_attachments_dir();
-    if attachments_dir.exists() {
-        match std::fs::remove_dir_all(&attachments_dir) {
-            Ok(_) => println!("[Clear] attachments 目录已删除"),
-            Err(e) => println!("[Clear] 删除 attachments 目录失败: {}", e),
+        // 1. 清空 tasks.json
+        if let Err(e) = storage.save_tasks(&[]) {
+            return Ok(ApiResponse::error(format!("清空待办失败: {}", e)));
         }
-        // 重新创建空的 attachments 目录
-        if let Err(e) = storage.ensure_attachments_dir() {
-            println!("[Clear] 重建 attachments 目录失败: {}", e);
-        }
-    }
-    println!("[Clear] 所有数据已清除");
+        println!("[Clear] tasks.json 已清空");
 
+        // 2. 重置 settings.json 为默认值
+        let default_settings = crate::models::Settings::default();
+        if let Err(e) = storage.save_settings(&default_settings) {
+            return Ok(ApiResponse::error(format!("重置设置失败: {}", e)));
+        }
+        lifecycle.set_close_to_tray(default_settings.close_to_tray);
+        println!("[Clear] settings.json 已重置");
+
+        if let Err(e) = storage.clear_usage_data() {
+            return Ok(ApiResponse::error(format!("清空使用数据失败: {}", e)));
+        }
+        println!("[Clear] usage.json 已清空");
+
+        // 3. 删除 attachments 目录
+        let attachments_dir = storage.get_attachments_dir();
+        if attachments_dir.exists() {
+            match std::fs::remove_dir_all(&attachments_dir) {
+                Ok(_) => println!("[Clear] attachments 目录已删除"),
+                Err(e) => println!("[Clear] 删除 attachments 目录失败: {}", e),
+            }
+            // 重新创建空的 attachments 目录
+            if let Err(e) = storage.ensure_attachments_dir() {
+                println!("[Clear] 重建 attachments 目录失败: {}", e);
+            }
+        }
+        println!("[Clear] 所有数据已清除");
+        old
+    };
+
+    sync.notify_local_tasks_bulk_replaced(&old_tasks, &[]);
     Ok(ApiResponse::success(true))
 }
 
@@ -519,8 +561,9 @@ pub async fn open_file_with_system(
                     // 使用系统默认应用打开文件
                     #[cfg(target_os = "windows")]
                     {
+                        let target = file_path.to_string_lossy().replace('/', "\\");
                         match std::process::Command::new("cmd")
-                            .args(&["/C", "start", "", file_path.to_str().unwrap()])
+                            .args(["/C", "start", "", &target])
                             .spawn()
                         {
                             Ok(_) => Ok(ApiResponse::success(true)),
@@ -566,8 +609,9 @@ pub async fn open_file_by_path(file_path: String) -> Result<ApiResponse<bool>, S
     // 使用系统默认应用打开文件
     #[cfg(target_os = "windows")]
     {
+        let target = file_path.replace('/', "\\");
         match std::process::Command::new("cmd")
-            .args(&["/C", "start", "", &file_path])
+            .args(["/C", "start", "", &target])
             .spawn()
         {
             Ok(_) => Ok(ApiResponse::success(true)),
@@ -713,7 +757,13 @@ fn migrate_core_data_files(
     old_dir: &std::path::Path,
     new_dir: &std::path::Path,
 ) -> Result<(), String> {
-    for file_name in ["tasks.json", "settings.json", "usage.json"] {
+    for file_name in [
+        "tasks.json",
+        "settings.json",
+        "usage.json",
+        "sync_state.json",
+        "sync_identity.json",
+    ] {
         move_data_file(old_dir, new_dir, file_name)?;
     }
     Ok(())

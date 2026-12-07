@@ -6,5 +6,11 @@
   <string>en</string>
   <key>CFBundleDisplayName</key>
   <string>事半·SemiDone</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>SemiDone uses the local network to discover and sync tasks with your paired devices.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_semidone-sync._tcp</string>
+  </array>
 </dict>
 </plist>

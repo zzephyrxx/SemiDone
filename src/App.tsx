@@ -8,9 +8,11 @@ import Other from './pages/Other';
 import UsageStats from './pages/UsageStats';
 import TaskCalendar from './pages/TaskCalendar';
 import StartupTip from './components/StartupTip';
+import SyncModal from './components/settings/SyncModal';
 import { useGlobalInteractionGuards } from './hooks/useGlobalInteractionGuards';
 import { usePinnedWindowGuard } from './hooks/usePinnedWindowGuard';
 import { useSettingsStore } from './store/settingsStore'
+import { useSyncStore } from './store/syncStore'
 import { useUpdateStore } from './store/updateStore'
 import { isAppStore } from './platform/distribution'
 import { Toaster } from 'sonner'
@@ -48,6 +50,10 @@ function App() {
   }, [loadSettings])
 
   useEffect(() => {
+    void useSyncStore.getState().init();
+  }, [])
+
+  useEffect(() => {
     if (isAppStore) return;
     void useUpdateStore.getState().checkOnStartup();
   }, [])
@@ -80,6 +86,7 @@ function App() {
       <LiquidGlassRuntime />
       <RouterProvider router={router} />
       <StartupTip />
+      <SyncModal />
       <TooltipLayer />
       {!compact && <Toaster containerAriaLabel={t('app.notifications')} richColors position="top-center" duration={2000} />}
     </>

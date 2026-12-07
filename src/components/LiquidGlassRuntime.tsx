@@ -75,10 +75,12 @@ export default function LiquidGlassRuntime() {
 
   useEffect(() => {
     const root = document.documentElement;
+    const isWin = !isMacOS && typeof navigator !== 'undefined' && (/Win/.test(navigator.platform) || /Windows/i.test(navigator.userAgent));
+    root.dataset.platform = isMacOS ? 'macos' : isWin ? 'windows' : 'other';
     root.style.setProperty('--ui-font-scale', String(fontScale / 100));
     root.dataset.uiMotion = String(!reduced);
     root.dataset.windowShape = shape;
-    return () => { root.style.removeProperty('--ui-font-scale'); delete root.dataset.uiMotion; delete root.dataset.windowShape; };
+    return () => { delete root.dataset.platform; root.style.removeProperty('--ui-font-scale'); delete root.dataset.uiMotion; delete root.dataset.windowShape; };
   }, [fontScale, reduced, shape]);
 
   useEffect(() => {

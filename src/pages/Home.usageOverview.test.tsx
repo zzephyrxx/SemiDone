@@ -104,7 +104,8 @@ it('applies the 10px today usage size inside workspace-shell without being overr
     expect(getComputedStyle(summaryButton!).fontSize).toBe('calc(10px * var(--ui-font-scale, 1))');
     expect(getComputedStyle(screen.getByText(/今日使用/)).fontSize).toBe('calc(10px * var(--ui-font-scale, 1))');
     expect(getComputedStyle(summaryButton!.querySelector('strong')!).fontSize).toBe('calc(10px * var(--ui-font-scale, 1))');
-    expect(getComputedStyle(summaryButton!.querySelector('.usage-summary-state')!).fontSize).toBe('calc(10px * var(--ui-font-scale, 1))');
+    expect(summaryButton!.querySelector('.usage-summary-state')).toBeNull();
+    expect(summaryButton!.querySelector('[data-animated-icon="chevron-right"]')).toBeNull();
 
     act(() => {
       useUsageStore.setState(state => ({
@@ -115,6 +116,8 @@ it('applies the 10px today usage size inside workspace-shell without being overr
 
     expect(summaryButton).toHaveAttribute('data-pomodoro-active', 'true');
     expect(getComputedStyle(summaryButton!).fontSize).toBe('calc(11px * var(--ui-font-scale, 1))');
+    expect(summaryButton!.querySelector('.usage-summary-state')).not.toBeNull();
+    expect(summaryButton!.querySelector('[data-animated-icon="chevron-right"]')).toBeNull();
   } finally {
     style.remove();
   }

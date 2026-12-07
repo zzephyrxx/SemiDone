@@ -11,6 +11,7 @@ import {
 import { toast } from 'sonner';
 import { ArrowLeft, Edit3, Save, Trash2, Calendar, Flag, Type, AlignLeft, Clock, CheckCircle, Circle, Repeat, Clock12, Info } from '../ui/icons';
 import { useTaskStore } from '../store/taskStore';
+import { useSyncStore } from '../store/syncStore';
 import ConfirmDialog from '../components/ConfirmDialog';
 import DeleteConfirmDialog from '../components/DeleteConfirmDialog';
 import RecurrenceEditor from '../components/RecurrenceEditor';
@@ -68,6 +69,9 @@ export default function TaskDetail() {
   const navigate = useNavigate();
   const dataRouterContext = useContext(UNSAFE_DataRouterContext);
   const { tasks, updateTask, deleteTask, toggleTaskComplete } = useTaskStore();
+  const remoteUpdateStamp = useSyncStore((state) => (id ? state.remoteTaskUpdates[id] : undefined));
+  const acknowledgeRemoteTaskUpdate = useSyncStore((state) => state.acknowledgeRemoteTaskUpdate);
+  const [hasRemoteConflict, setHasRemoteConflict] = useState(false);
 
   const [task, setTask] = useState(() => tasks.find(t => t.id === id));
   const [title, setTitle] = useState('');
@@ -203,6 +207,8 @@ export default function TaskDetail() {
         if (switchedTask) {
           void cleanupNewlyAddedAttachments();
           setIsEditing(false);
+          setHasRemoteConflict(false);
+          if (id) acknowledgeRemoteTaskUpdate(id);
           setShowDatePicker(false);
           setOriginalAttachments([]);
           setNewlyAddedAttachments([]);
@@ -215,7 +221,7 @@ export default function TaskDetail() {
       bypassBlockerRef.current = true;
       navigate('/');
     }
-  }, [id, tasks, navigate, cleanupNewlyAddedAttachments]);
+  }, [id, tasks, navigate, cleanupNewlyAddedAttachments, acknowledgeRemoteTaskUpdate]);
 
   const resetDraftFromTask = useCallback((sourceTask: Task) => {
     setTitle(sourceTask.title);
@@ -229,7 +235,23 @@ export default function TaskDetail() {
     setNewlyAddedAttachments([]);
     setSubtasks(sortSubtasks(sourceTask.subtasks));
     setRecurrence(sourceTask.recurrence);
+    setHasRemoteConflict(false);
   }, []);
+
+  useEffect(() => {
+    if (!id || !remoteUpdateStamp) return;
+    const latestTask = tasks.find((item) => item.id === id);
+    if (!latestTask) return;
+    if (isEditingRef.current && shouldBlockRef.current) {
+      setHasRemoteConflict(true);
+    } else {
+      if (isEditingRef.current) {
+        resetDraftFromTask(latestTask);
+      }
+      setHasRemoteConflict(false);
+      acknowledgeRemoteTaskUpdate(id);
+    }
+  }, [id, remoteUpdateStamp, tasks, resetDraftFromTask, acknowledgeRemoteTaskUpdate]);
 
   if (!task) {
     return (
@@ -312,6 +334,8 @@ export default function TaskDetail() {
       }
 
       setIsEditing(false);
+      setHasRemoteConflict(false);
+      if (id) acknowledgeRemoteTaskUpdate(id);
       setShowDatePicker(false);
       // 清空原始附件列表和新上传列表
       setOriginalAttachments([]);
@@ -343,6 +367,8 @@ export default function TaskDetail() {
       await cleanupNewlyAddedAttachments();
       resetDraftFromTask(task);
       setIsEditing(false);
+      setHasRemoteConflict(false);
+      if (id) acknowledgeRemoteTaskUpdate(id);
     }
     shouldBlockRef.current = false;
     bypassBlockerRef.current = true;
@@ -366,6 +392,8 @@ export default function TaskDetail() {
       await cleanupNewlyAddedAttachments();
       resetDraftFromTask(task);
       setIsEditing(false);
+      setHasRemoteConflict(false);
+      if (id) acknowledgeRemoteTaskUpdate(id);
       shouldBlockRef.current = false;
       const action = pendingLeaveAction;
       setPendingLeaveAction(null);
@@ -542,6 +570,37 @@ export default function TaskDetail() {
           )}
         </div>
       </div>
+
+      {hasRemoteConflict && isEditing && (
+        <div
+          role="status"
+          className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-foreground"
+        >
+          <span className="font-medium">{t('sync.remoteConflict.message')}</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                resetDraftFromTask(task);
+                if (id) acknowledgeRemoteTaskUpdate(id);
+              }}
+              className="rounded-lg bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              {t('sync.remoteConflict.loadLatest')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setHasRemoteConflict(false);
+                if (id) acknowledgeRemoteTaskUpdate(id);
+              }}
+              className="rounded-lg border border-border/70 bg-background/80 px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+            >
+              {t('sync.remoteConflict.keepLocal')}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 待办详情：两栏布局 */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

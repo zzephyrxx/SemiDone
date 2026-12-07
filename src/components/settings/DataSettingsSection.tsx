@@ -18,6 +18,10 @@ interface DataSettingsSectionProps {
   dataDir: string;
   usageTrackingEnabled?: boolean;
   onUsageTrackingChange?: (enabled: boolean) => void;
+  syncEnabled?: boolean;
+  syncBusy?: boolean;
+  onSyncEnabledChange?: (enabled: boolean) => void;
+  onOpenSyncConfig?: () => void;
   onOpenDirectory: () => void;
   onChangeDirectory: () => void;
   onExport: () => void;
@@ -59,6 +63,10 @@ export default function DataSettingsSection({
   dataDir,
   usageTrackingEnabled = true,
   onUsageTrackingChange,
+  syncEnabled = false,
+  syncBusy = false,
+  onSyncEnabledChange,
+  onOpenSyncConfig,
   onOpenDirectory,
   onChangeDirectory,
   onExport,
@@ -98,19 +106,25 @@ export default function DataSettingsSection({
           icon={<Cloud className="h-5 w-5 text-sky-600 dark:text-sky-400" />}
           iconClass="bg-sky-500/10"
           title={t('settings.data.syncTitle')}
-          badge={(
-            <span className="settings-coming-soon-badge inline-flex items-center rounded-full border border-border/70 bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-              {t('common.comingSoon')}
-            </span>
-          )}
           actions={(
-            <SettingSwitch
-              label={t('settings.data.syncAria')}
-              checked={false}
-              disabled
-              onChange={() => {}}
-              accentClass="bg-primary"
-            />
+            <>
+              {syncEnabled && (
+                <GlassButton
+                  type="button"
+                  onClick={() => onOpenSyncConfig?.()}
+                  className={`${baseButtonClass} text-primary hover:text-primary/80`}
+                >
+                  {t('sync.configure')}
+                </GlassButton>
+              )}
+              <SettingSwitch
+                label={t('settings.data.syncAria')}
+                checked={syncEnabled}
+                disabled={syncBusy}
+                onChange={() => onSyncEnabledChange?.(!syncEnabled)}
+                accentClass="bg-primary"
+              />
+            </>
           )}
         />
 
