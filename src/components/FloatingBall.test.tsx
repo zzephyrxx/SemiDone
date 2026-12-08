@@ -50,7 +50,7 @@ it('keeps the liquid glass logo animation independent of interface animations', 
     })),
   );
   expect(container.querySelector('.liquid-glass-logo')).not.toBeInTheDocument();
-  expect(screen.getByAltText('事半·SemiDone')).toBeVisible();
+  expect(screen.getByAltText('SemiDone')).toBeVisible();
 
   act(() =>
     useSettingsStore.setState(state => ({
@@ -79,7 +79,7 @@ it('allows floating-ball animation to be disabled independently of interface ani
   }));
   const { container } = render(<FloatingBall onExpand={vi.fn()} />);
   expect(container.querySelector('.liquid-glass-logo')).not.toBeInTheDocument();
-  expect(screen.getByAltText('事半·SemiDone')).toBeVisible();
+  expect(screen.getByAltText('SemiDone')).toBeVisible();
 });
 
 it('blocks floating-ball context menus and right-button dragging while retaining left-click expansion', () => {
@@ -88,7 +88,7 @@ it('blocks floating-ball context menus and right-button dragging while retaining
   }));
   const expand = vi.fn(), context = vi.fn();
   render(<div onContextMenu={context}><FloatingBall onExpand={expand} onClose={vi.fn()} /></div>);
-  const image = screen.getByAltText('事半·SemiDone');
+  const image = screen.getByAltText('SemiDone');
   expect(fireEvent.contextMenu(image)).toBe(false);
   expect(context).not.toHaveBeenCalled();
   fireEvent.mouseDown(image, { button: 2 });
@@ -106,7 +106,7 @@ it('starts native movement only after a left drag and does not expand on the rel
   }));
   const expand = vi.fn();
   render(<FloatingBall onExpand={expand} onClose={vi.fn()} />);
-  const image = screen.getByAltText('事半·SemiDone');
+  const image = screen.getByAltText('SemiDone');
   fireEvent.mouseDown(image, { button: 2, clientX: 10, clientY: 10 });
   fireEvent.mouseMove(document, { clientX: 20, clientY: 20 });
   expect(native.drag).not.toHaveBeenCalled();

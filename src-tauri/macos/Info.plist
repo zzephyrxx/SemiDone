@@ -5,7 +5,9 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>事半·SemiDone</string>
+  <string>SemiDone</string>
+  <key>CFBundleIconName</key>
+  <string>AppIcon</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>SemiDone uses the local network to discover and sync tasks with your paired devices.</string>
   <key>NSBonjourServices</key>

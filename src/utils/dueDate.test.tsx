@@ -228,10 +228,10 @@ describe('cross-app dueDate consistency across taskStore, localStorage, TaskItem
     });
 
     const anchorCall = appendSpy.mock.calls.find(
-      ([node]) => node instanceof HTMLAnchorElement && node.download.startsWith('事半SemiDone_'),
+      ([node]) => node instanceof HTMLAnchorElement && node.download.startsWith('SemiDone_'),
     );
     expect(anchorCall).toBeDefined();
-    expect((anchorCall![0] as HTMLAnchorElement).download).toBe('事半SemiDone_周报_2026-12-07_2026-12-13.md');
+    expect((anchorCall![0] as HTMLAnchorElement).download).toBe('SemiDone_周报_2026-12-07_2026-12-13.md');
     expect(clickSpy).toHaveBeenCalledOnce();
     vi.unstubAllGlobals();
   });
