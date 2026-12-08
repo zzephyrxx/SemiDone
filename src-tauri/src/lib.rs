@@ -14,11 +14,11 @@ mod window_pinning;
 
 use std::sync::{Arc, Mutex};
 use storage::Storage;
-use sync::SyncService;
+use sync::{SyncEventEmitter, SyncService};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{TrayIconBuilder, TrayIconEvent},
-    Manager, WindowEvent,
+    Emitter, Manager, WindowEvent,
 };
 #[cfg(not(feature = "app-store"))]
 use tauri_plugin_autostart::MacosLauncher;
@@ -66,6 +66,7 @@ pub fn run() {
             commands::set_window_topmost,
             commands::set_window_pin_mode,
             commands::is_primary_mouse_down,
+            commands::get_runtime_platform_info,
             commands::get_tasks,
             commands::reassert_window_topmost,
             commands::create_task,
@@ -125,7 +126,11 @@ pub fn run() {
             });
             let close_to_tray = settings.close_to_tray;
             let shared_storage = Arc::new(Mutex::new(storage));
-            let sync_service = SyncService::new(Arc::clone(&shared_storage), Some(app.handle().clone()));
+            let sync_app_handle = app.handle().clone();
+            let sync_emitter: SyncEventEmitter = Arc::new(move |event, payload| {
+                let _ = sync_app_handle.emit(event, payload);
+            });
+            let sync_service = SyncService::new(Arc::clone(&shared_storage), Some(sync_emitter));
             app.manage(shared_storage);
             app.manage(sync_service.clone());
             app.manage(WindowLifecycle::new(close_to_tray));

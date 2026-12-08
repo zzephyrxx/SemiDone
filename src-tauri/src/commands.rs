@@ -1087,6 +1087,56 @@ mod tests {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimePlatformInfo {
+    pub os: String,
+    pub arch: String,
+    pub macos_major_version: Option<u32>,
+    pub use_macos_legacy_glass: bool,
+}
+
+pub fn should_use_macos_legacy_glass(
+    os: &str,
+    arch: &str,
+    macos_major_version: Option<u32>,
+) -> bool {
+    if os != "macos" {
+        return false;
+    }
+    if arch != "aarch64" {
+        return true;
+    }
+    macos_major_version.map(|major| major < 26).unwrap_or(false)
+}
+
+#[cfg(target_os = "macos")]
+fn detect_macos_major_version() -> Option<u32> {
+    let major = objc2_foundation::NSProcessInfo::processInfo()
+        .operatingSystemVersion()
+        .majorVersion;
+    u32::try_from(major).ok().filter(|&v| v > 0)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn detect_macos_major_version() -> Option<u32> {
+    None
+}
+
+#[tauri::command]
+pub fn get_runtime_platform_info() -> RuntimePlatformInfo {
+    let os = std::env::consts::OS.to_string();
+    let arch = std::env::consts::ARCH.to_string();
+    let macos_major_version = detect_macos_major_version();
+    let use_macos_legacy_glass = should_use_macos_legacy_glass(&os, &arch, macos_major_version);
+    RuntimePlatformInfo {
+        os,
+        arch,
+        macos_major_version,
+        use_macos_legacy_glass,
+    }
+}
+
 #[tauri::command]
 pub fn is_primary_mouse_down() -> bool {
     #[cfg(target_os = "macos")]
@@ -1096,5 +1146,20 @@ pub fn is_primary_mouse_down() -> bool {
     #[cfg(not(target_os = "macos"))]
     {
         false
+    }
+}
+
+#[cfg(test)]
+mod runtime_platform_tests {
+    use super::should_use_macos_legacy_glass;
+
+    #[test]
+    fn enables_legacy_glass_on_macos_under_26_or_intel_only() {
+        assert!(!should_use_macos_legacy_glass("macos", "aarch64", Some(26)));
+        assert!(!should_use_macos_legacy_glass("macos", "aarch64", Some(27)));
+        assert!(should_use_macos_legacy_glass("macos", "aarch64", Some(15)));
+        assert!(should_use_macos_legacy_glass("macos", "x86_64", Some(26)));
+        assert!(should_use_macos_legacy_glass("macos", "x86_64", Some(15)));
+        assert!(!should_use_macos_legacy_glass("windows", "x86_64", None));
     }
 }

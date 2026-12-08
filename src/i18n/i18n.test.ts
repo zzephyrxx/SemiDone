@@ -100,7 +100,7 @@ describe('SemiDone localization', () => {
 
     useSettingsStore.setState(state => ({ settings: { ...state.settings, language: 'zh-CN' } }));
     expect(document.documentElement.lang).toBe('zh-CN');
-    expect(document.title).toBe('事半·SemiDone');
+    expect(document.title).toBe('SemiDone');
     expect(t('nav.settings')).toBe('设置');
   });
 
