@@ -10,7 +10,7 @@ pub(crate) struct AppLanguageLabels {
 pub(crate) fn labels(language: &str) -> AppLanguageLabels {
     if language == "zh-CN" {
         AppLanguageLabels {
-            title: "事半·SemiDone",
+            title: "SemiDone",
             show_window: "显示窗口",
             quit: "退出",
         }
@@ -56,7 +56,7 @@ mod tests {
         assert_eq!(
             labels("zh-CN"),
             AppLanguageLabels {
-                title: "事半·SemiDone",
+                title: "SemiDone",
                 show_window: "显示窗口",
                 quit: "退出",
             }

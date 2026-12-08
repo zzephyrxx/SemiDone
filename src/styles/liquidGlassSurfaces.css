@@ -83,6 +83,62 @@ html[data-platform='windows'][data-theme='dark'] .ui-surface[data-glass-preset='
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .26), inset 0 -1px 0 rgb(255 255 255 / .08) !important;
 }
 
+/* macOS < 26 (Safari 18 WKWebView) & Intel macOS compatibility mode:
+   Skip heavy SVG displacement filters for smooth Intel GPU performance and clean rounded corners,
+   using macOS-tuned pure GPU backdrop-filter with distinct Standard vs Extreme presets.
+   macOS 26+ Apple Silicon remains 100% untouched. */
+html[data-glass-compat='macos-legacy'] .ui-surface[data-glass-renderer='rdev'] > .rdev-glass-layer {
+  display: none !important;
+}
+html[data-glass-compat='macos-legacy'] .ui-surface[data-material='glass'],
+html[data-glass-compat='macos-legacy'][data-liquid-glass-dialogs] .workspace-shell .ui-surface[data-material='glass']:is(.home-overview, .task-card, .task-card.completed, .card, .settings-tile, .titlebar) {
+  background-clip: padding-box;
+  -webkit-backdrop-filter: blur(var(--compat-glass-blur, 24px)) saturate(var(--compat-glass-saturate, 150%)) contrast(var(--compat-glass-contrast, 1)) brightness(var(--compat-glass-brightness, 1)) !important;
+  backdrop-filter: blur(var(--compat-glass-blur, 24px)) saturate(var(--compat-glass-saturate, 150%)) contrast(var(--compat-glass-contrast, 1)) brightness(var(--compat-glass-brightness, 1)) !important;
+}
+html[data-glass-compat='macos-legacy'] .ui-surface[data-glass-preset='standard'] {
+  --glass-fill-top: .72;
+  --glass-fill-bottom: .52;
+  --glass-highlight: .58;
+  --compat-glass-blur: 24px;
+  --compat-glass-saturate: 150%;
+  --compat-glass-contrast: 1;
+  --compat-glass-brightness: 1;
+}
+html[data-glass-compat='macos-legacy'] .ui-surface[data-glass-preset='extreme'] {
+  --glass-fill-top: .46;
+  --glass-fill-bottom: .24;
+  --glass-highlight: .72;
+  --compat-glass-blur: 10px;
+  --compat-glass-saturate: 195%;
+  --compat-glass-contrast: 1.05;
+  --compat-glass-brightness: 1.04;
+}
+html[data-glass-compat='macos-legacy'] .ui-surface[data-glass-preset='extreme']:not(.ui-surface--selection) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .72), inset 0 -1px 0 rgb(255 255 255 / .24) !important;
+}
+html[data-glass-compat='macos-legacy'][data-theme='dark'] .ui-surface[data-glass-preset='standard'] {
+  --glass-fill-top: .68;
+  --glass-fill-bottom: .46;
+  --glass-highlight: .12;
+  --compat-glass-blur: 24px;
+  --compat-glass-saturate: 150%;
+  --compat-glass-contrast: 1;
+  --compat-glass-brightness: 1;
+}
+html[data-glass-compat='macos-legacy'][data-theme='dark'] .ui-surface[data-glass-preset='extreme'] {
+  --glass-fill-top: .40;
+  --glass-fill-bottom: .20;
+  --glass-highlight: .22;
+  --compat-glass-blur: 10px;
+  --compat-glass-saturate: 195%;
+  --compat-glass-contrast: 1.05;
+  --compat-glass-brightness: 1.07;
+}
+html[data-glass-compat='macos-legacy'][data-theme='dark'] .ui-surface[data-glass-preset='extreme']:not(.ui-surface--selection) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), inset 0 -1px 0 rgb(255 255 255 / .10) !important;
+}
+
 .ui-selection-indicator--fill { z-index: 0; background: hsl(var(--card) / .92); border: 1px solid hsl(var(--foreground) / .12); }
 html[data-liquid-glass-dialogs='true'] .ui-selection-indicator--fill {
   background: linear-gradient(150deg, rgb(255 255 255 / var(--selection-gloss)), rgb(255 255 255 / .04)), hsl(var(--card) / var(--selection-base-fill)) !important;

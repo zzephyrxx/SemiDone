@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isDesktopRuntime } from '../api/tauri';
 import { isMacOS } from '../platform/runtime';
+import { probeMacosLegacyGlass, useMacosLegacyGlass } from '../platform/glassCompat';
 import { isAppStore } from '../platform/distribution';
 import { useSettingsStore } from '../store/settingsStore';
 import type { LiquidGlassSettings } from '../types';
@@ -38,6 +39,21 @@ function VectorField({ href, result, geometry }: { href: string; result: string;
 export default function LiquidGlassRuntime() {
   const shadowEnabled = useSettingsStore(state => state.settings.windowShadowEnabled ?? isAppStore);
   const shadowQueue = useRef<Promise<void>>(Promise.resolve());
+  const macosLegacyGlass = useMacosLegacyGlass();
+  useEffect(() => {
+    void probeMacosLegacyGlass();
+  }, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (macosLegacyGlass) {
+      root.dataset.glassCompat = 'macos-legacy';
+    } else {
+      delete root.dataset.glassCompat;
+    }
+    return () => {
+      delete root.dataset.glassCompat;
+    };
+  }, [macosLegacyGlass]);
   useEffect(() => {
     if (!isDesktopRuntime || !isMacOS) return;
     shadowQueue.current = shadowQueue.current.then(() => getCurrentWindow().setShadow(shadowEnabled))
@@ -100,7 +116,7 @@ export default function LiquidGlassRuntime() {
     };
   }, [blurPixels, liquidGlass.dispersion, liquidGlass.enabled, surfaceFilter]);
 
-  return liquidGlass.enabled && (liquidGlass.strength > 0 || liquidGlass.magnify > 0 || liquidGlass.dispersion)
+  return !macosLegacyGlass && liquidGlass.enabled && (liquidGlass.strength > 0 || liquidGlass.magnify > 0 || liquidGlass.dispersion)
     ? <LiquidGlassFilters settings={liquidGlass} /> : null;
 }
 

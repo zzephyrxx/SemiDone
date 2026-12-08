@@ -30,7 +30,6 @@ use chrono::Utc;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::Emitter;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
@@ -71,22 +70,24 @@ enum LocalChangeKind {
     ModeChanged,
 }
 
+pub type SyncEventEmitter = Arc<dyn Fn(&str, serde_json::Value) + Send + Sync>;
+
 #[derive(Clone)]
 pub struct SyncService {
     storage: Arc<Mutex<Storage>>,
-    app_handle: Option<tauri::AppHandle>,
+    event_emitter: Option<SyncEventEmitter>,
     inner: Arc<Mutex<SyncInner>>,
     local_change_tx: broadcast::Sender<LocalChangeKind>,
 }
 
 impl SyncService {
-    pub fn new(storage: Arc<Mutex<Storage>>, app_handle: Option<tauri::AppHandle>) -> Self {
-        Self::new_with_options(storage, app_handle, true)
+    pub fn new(storage: Arc<Mutex<Storage>>, event_emitter: Option<SyncEventEmitter>) -> Self {
+        Self::new_with_options(storage, event_emitter, true)
     }
 
     pub fn new_with_options(
         storage: Arc<Mutex<Storage>>,
-        app_handle: Option<tauri::AppHandle>,
+        event_emitter: Option<SyncEventEmitter>,
         use_mdns: bool,
     ) -> Self {
         let data_dir = storage
@@ -110,7 +111,7 @@ impl SyncService {
         let (local_change_tx, _) = broadcast::channel(64);
         Self {
             storage,
-            app_handle,
+            event_emitter,
             inner: Arc::new(Mutex::new(SyncInner {
                 identity,
                 state,
@@ -222,29 +223,31 @@ impl SyncService {
         }
     }
 
+    fn emit_event<T: serde::Serialize>(&self, event: &str, payload: T) {
+        if let Some(emitter) = &self.event_emitter {
+            if let Ok(value) = serde_json::to_value(payload) {
+                emitter(event, value);
+            }
+        }
+    }
+
     fn emit_status(&self) {
-        if let Some(app) = &self.app_handle {
+        if self.event_emitter.is_some() {
             let status = self.get_status();
-            let _ = app.emit("sync://state-changed", status);
+            self.emit_event("sync://state-changed", status);
         }
     }
 
     fn emit_discovered(&self, peers: Vec<DiscoveredPeer>) {
-        if let Some(app) = &self.app_handle {
-            let _ = app.emit("sync://discovered-peers", peers);
-        }
+        self.emit_event("sync://discovered-peers", peers);
     }
 
     fn emit_tasks_merged(&self, event: SyncTasksMergedEvent) {
-        if let Some(app) = &self.app_handle {
-            let _ = app.emit("sync://tasks-merged", event);
-        }
+        self.emit_event("sync://tasks-merged", event);
     }
 
     fn emit_notice(&self, notice: SyncNoticeEvent) {
-        if let Some(app) = &self.app_handle {
-            let _ = app.emit("sync://notice", notice);
-        }
+        self.emit_event("sync://notice", notice);
     }
 
     pub async fn set_enabled(&self, enabled: bool) -> Result<SyncStatusSnapshot, String> {
@@ -2202,5 +2205,31 @@ mod tests {
         svc_mac.set_enabled(false).await.unwrap();
         let _ = std::fs::remove_dir_all(dir_win);
         let _ = std::fs::remove_dir_all(dir_mac);
+    }
+
+    #[tokio::test]
+    async fn emits_status_events_through_abstract_emitter() {
+        let dir = std::env::temp_dir().join(format!("semidone-sync-emit-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = Arc::new(Mutex::new(Storage::new_in_container(dir.clone()).unwrap()));
+        let events: Arc<Mutex<Vec<(String, serde_json::Value)>>> = Arc::new(Mutex::new(Vec::new()));
+        let captured = Arc::clone(&events);
+        let emitter: SyncEventEmitter = Arc::new(move |event, payload| {
+            captured.lock().unwrap().push((event.to_string(), payload));
+        });
+        let svc = SyncService::new_with_options(storage, Some(emitter), false);
+
+        svc.set_enabled(true).await.unwrap();
+        svc.set_enabled(false).await.unwrap();
+
+        let emitted = events.lock().unwrap();
+        assert!(emitted.iter().any(|(name, payload)| {
+            name == "sync://state-changed" && payload["enabled"] == serde_json::Value::Bool(true)
+        }));
+        assert!(emitted.iter().any(|(name, payload)| {
+            name == "sync://state-changed" && payload["enabled"] == serde_json::Value::Bool(false)
+        }));
+
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
