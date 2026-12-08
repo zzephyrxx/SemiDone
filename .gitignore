@@ -33,9 +33,11 @@ public/gzhLogo.png
 public/wxdashang.jpg
 public/zfbdashang.jpg
 
-# Keep the project changelog under version control
+# Keep the project changelog and README screenshots under version control
 !/docs/
 /docs/*
+!/docs/screenshots/
+!/docs/screenshots/*.png
 !/docs/更新日志.md
 !/docs/v7.0-prototype.md
 !/docs/v7.0-tray-fix.md
