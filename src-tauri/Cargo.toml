@@ -1,7 +1,7 @@
 [package]
 name = "SemiDone"
 version = "8.0.0"
-description = "事半·SemiDone"
+description = "SemiDone"
 authors = ["yurou"]
 license = ""
 repository = ""

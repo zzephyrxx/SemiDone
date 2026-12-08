@@ -1,6 +1,6 @@
 export const zhCNMessages = {
   // App & Brand
-  'app.windowTitle': '事半·SemiDone',
+  'app.windowTitle': 'SemiDone',
   'app.footerTagline': '本地保存，安心专注',
 
   // Common
@@ -60,7 +60,7 @@ export const zhCNMessages = {
 
   // Floating Ball
   'floatingBall.expandAriaLabel': '展开 SemiDone',
-  'floatingBall.logoAlt': '事半·SemiDone',
+  'floatingBall.logoAlt': 'SemiDone',
 
   // Startup Tip / Welcome Dialog
   'startupTip.dismissAriaLabel': '关闭欢迎弹窗',
@@ -404,7 +404,7 @@ export const zhCNMessages = {
   'dialog.reportExportBtn': '导出报告',
   'dialog.reportSelectRangeError': '请选择完整的时间范围',
   'dialog.reportExportFailed': '导出失败，请重试',
-  'dialog.reportFilePrefix': '事半SemiDone',
+  'dialog.reportFilePrefix': 'SemiDone',
   'dialog.reportPeriodWeek': '周报',
   'dialog.reportPeriodMonth': '月报',
 

@@ -6,10 +6,11 @@
       "dmg"
     ],
     "macOS": {
-      "minimumSystemVersion": "26.0",
+      "minimumSystemVersion": "15.0",
       "signingIdentity": "-",
       "infoPlist": "macos/Info.plist",
       "files": {
+        "Resources/Assets.car": "macos/Assets.car",
         "Resources/en.lproj/InfoPlist.strings": "macos/en.lproj/InfoPlist.strings",
         "Resources/zh.lproj/InfoPlist.strings": "macos/zh.lproj/InfoPlist.strings"
       }
@@ -20,7 +21,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "事半·SemiDone",
+        "title": "SemiDone",
         "width": 550,
         "height": 800,
         "minWidth": 400,

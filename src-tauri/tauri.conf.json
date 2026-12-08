@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "identifier": "com.tauri.windows-todo",
-  "productName": "事半·SemiDone",
+  "productName": "SemiDone",
   "version": "8.0.0",
   "build": {
     "beforeDevCommand": "vite",
@@ -82,7 +82,7 @@
       {
         "fullscreen": false,
         "resizable": true,
-        "title": "事半·SemiDone",
+        "title": "SemiDone",
         "width": 550,
         "height": 1000,
         "minWidth": 400,
