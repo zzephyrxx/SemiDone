@@ -1,5 +1,6 @@
-# Dependencies
+# Dependencies & test output
 node_modules/
+coverage/
 
 # Build output
 dist/
@@ -9,45 +10,43 @@ dist/
 src-tauri/target/
 src-tauri/gen/
 
-# Deployment
+# Deployment & packages
 release/
 .vercel/
 .netlify/
-
-# Dependencies and test output
-node_modules/
-coverage/
-/dist/assets/
-/dist/index.html
-
-# Personal/Development files
 *.exe
+*.dmg
+*.pkg
+
+# Local env & secrets (keep .env.appstore)
+.env
+.env.local
+.env.*.local
+
+# AI tools & local IDE settings
+.claude/
+.trae/
+CLAUDE.md
+AGENTS.md
+
+# Local development notes & previews
+MACOS.md
+APP_STORE.md
+APP_STORE_READINESS_*.md
+v7-preview.html
+start.txt
 *.pptx
 *.docx
-start.txt
-CLAUDE.md
-docs/
-public/gzh.jpg
-public/xhs.png
-public/gzhLogo.png
+
+# Deprecated personal payment QR codes
 public/wxdashang.jpg
 public/zfbdashang.jpg
 
-# Keep the project changelog and README screenshots under version control
-!/docs/
+# Ignore internal docs/drafts except changelog and README screenshots
 /docs/*
 !/docs/screenshots/
 !/docs/screenshots/*.png
 !/docs/更新日志.md
-!/docs/v7.0-prototype.md
-!/docs/v7.0-tray-fix.md
-!/docs/v7.0-ui-deep-audit.md
-!/docs/v7.0-ui-round2.md
-!/docs/v7.0-ui-round3.md
-!/docs/v7.0-glass-fix.md
-!/docs/v7-glass-check.html
-!/docs/v7-glass-scene.html
-!/docs/v7*.md
 
 # OS generated files
 .DS_Store
@@ -58,15 +57,13 @@ public/zfbdashang.jpg
 ehthumbs.db
 Thumbs.db
 
-start.txt
-
 # User data
 user-data/
 *.db
 *.sqlite
 
 # Native Swift/macOS build products
-native/macos/.build/
-native/macos/.swiftpm/
+macos/
+native/
 *.xcuserstate
 xcuserdata/

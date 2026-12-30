@@ -78,7 +78,7 @@ npm ci
 npm run dev
 ```
 
-Run `npm run check` and `npm test` to verify types and tests. Package macOS builds with `npm run build:mac` (Apple Silicon), `npm run build:mac:intel` (Intel), or `npm run build:mac:all` (both architectures), and Windows builds with `npm run build:tauri`. See [MACOS.md](./MACOS.md) for platform details.
+Run `npm run check` and `npm test` to verify types and tests. Package macOS builds with `npm run build:mac` (Apple Silicon), `npm run build:mac:intel` (Intel), or `npm run build:mac:all` (both architectures), and Windows builds with `npm run build:tauri`.
 
 ## Support the Author
 

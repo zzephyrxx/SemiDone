@@ -78,7 +78,7 @@ npm ci
 npm run dev
 ```
 
-运行 `npm run check` 和 `npm test` 进行检查。macOS 打包可使用 `npm run build:mac`（Apple 芯片）、`npm run build:mac:intel`（Intel）或 `npm run build:mac:all`（双架构），Windows 使用 `npm run build:tauri` 打包。更多平台细节见 [macOS 开发说明](./MACOS.md)。
+运行 `npm run check` 和 `npm test` 进行检查。macOS 打包可使用 `npm run build:mac`（Apple 芯片）、`npm run build:mac:intel`（Intel）或 `npm run build:mac:all`（双架构），Windows 使用 `npm run build:tauri` 打包。
 
 ## 支持作者
 
